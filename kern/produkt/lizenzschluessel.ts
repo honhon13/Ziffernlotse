@@ -12,4 +12,6 @@
  * Solange die Liste leer ist, nimmt das Programm keine Lizenz an und läuft nur
  * im Testzeitraum.
  */
-export const LIZENZ_OEFFENTLICH: readonly string[] = []
+export const LIZENZ_OEFFENTLICH: readonly string[] = [
+  '+145bGkYYVvtKm8hTuu/mKzzyS3upmTKAlyfurAq4gA=',
+]
