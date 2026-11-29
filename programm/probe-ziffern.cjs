@@ -1,0 +1,349 @@
+'use strict'
+
+/**
+ * Probe der Zifferneingabe im echten Fenster — nur für Entwicklung und Bau.
+ *
+ *   npx electron probe-ziffern.cjs        (unter Linux mit xvfb-run davor)
+ *
+ * Startet einen Nachbau des Produktdienstes (Versionsauskunft und KI-Route),
+ * lädt das Programm dagegen und geht den Weg einer Benutzerin: Einrichtung
+ * beim ersten Start, Ziffer suchen, eintragen, Lizenz eintragen, KI fragen,
+ * Vorschlag übernehmen, Werte zurücksetzen. Geprüft wird auch, was auf der Platte landet — und im
+ * zweiten Durchgang (ZL_PROBE_ZWEITER=1, derselbe Datenordner), dass die
+ * Einträge einen Neustart überstehen.
+ *
+ * Mit ZL_PROBE_ABGELAUFEN=1 (eigener, leerer Datenordner) beginnt das Programm
+ * nach dem Ende des Testzeitraums: Prüfung und Zifferneingabe müssen gesperrt
+ * sein und sich mit einer Lizenz öffnen.
+ *
+ * Die Lizenzen stellt sich die Probe mit einem eigenen Schlüsselpaar aus; den
+ * öffentlichen Teil nimmt das Programm nur im Entwicklungslauf an.
+ *
+ * Der Datenordner ist ein eigener (ZL_PROBE_ORDNER), nie der des Programms.
+ * Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
+ */
+
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const { app, BrowserWindow } = require('electron')
+
+const crypto = require('node:crypto')
+// Das Schlüsselpaar der Probe liegt im Datenordner der Probe: Der zweite Durchgang braucht dasselbe.
+const ordnerFrueh = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-probe-'))
+fs.mkdirSync(ordnerFrueh, { recursive: true })
+const paardatei = path.join(ordnerFrueh, 'probe-schluessel.pem')
+if (!fs.existsSync(paardatei)) fs.writeFileSync(paardatei, crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' }))
+const privat = crypto.createPrivateKey(fs.readFileSync(paardatei))
+const paar = { privateKey: privat, publicKey: crypto.createPublicKey(privat) }
+process.env.ZL_PROBE_OEFFENTLICH = paar.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
+const tag = (verschiebung) => new Date(Date.now() + verschiebung * 86_400_000).toISOString().slice(0, 10)
+/** Stellt eine Lizenz aus — von Hand, ohne den Code des Programms: So prüft die Probe auch das Format. */
+function lizenz(angaben, schluessel = paar.privateKey) {
+  const daten = Buffer.from(JSON.stringify({ nr: 'ZL-PROBE-1', kunde: 'Praxis Probe', bis: tag(200), merkmale: [], regionen: ['kvwl'], ausgestellt: tag(0), ...angaben }), 'utf8')
+  return `ZL1-${daten.toString('base64url')}.${crypto.sign(null, daten, schluessel).toString('base64url')}`
+}
+const OHNE_KI = lizenz({})
+const MIT_KI = lizenz({ nr: 'ZL-PROBE-2', merkmale: ['ki'] })
+const FREMD = lizenz({ merkmale: ['ki'] }, crypto.generateKeyPairSync('ed25519').privateKey)
+const ABGELAUFEN = lizenz({ bis: tag(-40) })
+const ANDERER_BEZIRK = lizenz({ regionen: ['kvno'] })
+// Der Dienst der Probe kennt die Lizenz mit KI über eine Datei — so gilt sie auch im zweiten Durchgang (neues Schlüsselpaar).
+const abgelaufen = process.env.ZL_PROBE_ABGELAUFEN === '1'
+const ordner = ordnerFrueh
+const zweiter = process.env.ZL_PROBE_ZWEITER === '1'
+app.setPath('userData', ordner)
+if (abgelaufen) {
+  // Eingerichtet, aber der erste Start liegt 40 Tage zurück.
+  fs.mkdirSync(ordner, { recursive: true })
+  fs.writeFileSync(path.join(ordner, 'einstellungen.json'), JSON.stringify({ eingerichtet: true }))
+  fs.writeFileSync(path.join(ordner, 'lizenz.json'), JSON.stringify({ ersterStart: tag(-40), zuletzt: tag(-1) }))
+}
+
+const gesehen = { fragen: [], ausweise: [] }
+const dienst = http.createServer((anfrage, antwort) => {
+  if (anfrage.url === '/api/programm/version') {
+    antwort.setHeader('Content-Type', 'application/json')
+    return antwort.end(JSON.stringify({ version: null, veroeffentlichtAm: null, dateien: {} }))
+  }
+  if (anfrage.url !== '/api/programm/ki') {
+    antwort.statusCode = 404
+    return antwort.end()
+  }
+  const ausweis = anfrage.headers.authorization ?? ''
+  gesehen.ausweise.push(ausweis)
+  antwort.setHeader('Content-Type', 'application/json')
+  if (!ausweis.startsWith('Bearer ZL1-')) {
+    antwort.statusCode = 401
+    return antwort.end(JSON.stringify({ fehler: 'Die Lizenz wird nicht angenommen.' }))
+  }
+  if (anfrage.method === 'GET') return antwort.end(JSON.stringify({ ok: true, eingerichtet: true }))
+  let koerper = ''
+  anfrage.on('data', (stueck) => (koerper += stueck))
+  anfrage.on('end', () => {
+    gesehen.fragen.push(JSON.parse(koerper))
+    antwort.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
+    const zeilen = [
+      { art: 'suche', anfrage: 'Gespräch' },
+      { art: 'text', text: 'Für ein Gespräch von 20 Minuten passt die **03230** — je vollendete 10 Minuten, also zweimal.\n\n' },
+      { art: 'text', text: '- Dokumentation der Dauer nicht vergessen\n\nZIFFER|03230|Problemorientiertes ärztliches Gespräch|10|TQ\n' },
+      { art: 'quellen', quellen: [{ titel: 'EBM, GOP 03230', url: 'https://beispiel.invalid' }] },
+      { art: 'ende', vollstaendig: true },
+    ]
+    let i = 0
+    const sende = () => {
+      if (i >= zeilen.length) return antwort.end()
+      antwort.write(`${JSON.stringify(zeilen[i++])}\n`)
+      setTimeout(sende, 120)
+    }
+    sende()
+  })
+})
+
+const fehler = []
+const pruefe = (bedingung, was) => {
+  console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
+  if (!bedingung) fehler.push(was)
+}
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+dienst.listen(0, '127.0.0.1', () => {
+  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${dienst.address().port}`
+  require('./main.cjs')
+
+  app.whenReady().then(async () => {
+    await warte(1500)
+    const fenster = BrowserWindow.getAllWindows()[0]
+    const js = (code) => fenster.webContents.executeJavaScript(code)
+    const bis = async (code, was, hoechstens = 6000) => {
+      for (let t = 0; t < hoechstens; t += 100) {
+        if (await js(code).catch(() => false)) return pruefe(true, was)
+        await warte(100)
+      }
+      pruefe(false, was)
+    }
+    const klick = (auswahl) => js(`document.querySelector(${JSON.stringify(auswahl)}).click()`)
+    const knopf = (text) => js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`)
+    const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    const taste = (auswahl, name) => js(`document.querySelector(${JSON.stringify(auswahl)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`)
+    const text = () => js(`document.getElementById('wurzel').innerText`)
+    const datei = () => JSON.parse(fs.readFileSync(path.join(ordner, 'zifferneingabe.json'), 'utf8'))
+    let bildnummer = 0
+    const bild = async (name) => {
+      if (!process.env.ZL_PROBE_BILDER) return
+      // Kurz warten: Das Foto zeigt sonst noch das Bild vor der letzten Änderung.
+      await warte(300)
+      fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
+      fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `${zweiter ? 'neustart-' : ''}${String(++bildnummer).padStart(2, '0')}-${name}.png`), (await fenster.webContents.capturePage()).toPNG())
+    }
+
+    const lizenzdatei = () => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(ordner, 'lizenz.json'), 'utf8'))
+      } catch {
+        return {}
+      }
+    }
+    const trageLizenzEin = async (schluessel) => {
+      await tippe('#lizenz-eingabe', schluessel)
+      await klick('#lizenz-eintragen')
+    }
+
+    try {
+      if (abgelaufen) {
+        // ── Nach dem Testzeitraum: gesperrt, bis eine Lizenz eingetragen ist ──
+        await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet')`, 'nach 30 Tagen ohne Lizenz ist die Prüfung gesperrt')
+        pruefe(!(await js(`!!document.querySelector('input[type=file]')`)), 'gesperrt gibt es kein Feld zum Laden einer Probeabrechnung')
+        await bild('gesperrt')
+        await knopf('Zifferneingabe')
+        await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet') && !document.getElementById('ziffernsuche')`, 'auch die Zifferneingabe ist gesperrt')
+        await knopf('Regelwerk')
+        await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
+        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 10, 'zehn Regeln sind als „nur KVWL" gekennzeichnet')
+        await bild('regelwerk')
+        await knopf('Prüfung')
+        await knopf('Lizenz eintragen')
+        await bis(`!!document.getElementById('lizenz-eingabe')`, 'der Knopf der Sperrseite führt zur Lizenz')
+        await trageLizenzEin(ABGELAUFEN)
+        await bis(`document.getElementById('wurzel').innerText.includes('abgelaufen. Bitte den Schlüssel der Verlängerung')`, 'eine abgelaufene Lizenz wird nicht angenommen')
+        await trageLizenzEin(ANDERER_BEZIRK)
+        await bis(`document.getElementById('wurzel').innerText.includes('anderen KV-Bezirk')`, 'eine Lizenz für einen anderen KV-Bezirk wird nicht angenommen')
+        pruefe(lizenzdatei().schluessel === undefined, 'abgelehnte Lizenzen werden nicht gespeichert')
+        await trageLizenzEin(OHNE_KI)
+        await bis(`document.getElementById('wurzel').innerText.includes('Lizenz gültig bis')`, 'eine gültige Lizenz wird angenommen')
+        await knopf('Prüfung')
+        await bis(`!!document.querySelector('input[type=file]')`, 'mit Lizenz ist die Prüfung wieder offen')
+        await bild('entsperrt')
+      } else if (zweiter) {
+        // Die Einstellungen des ersten Durchgangs gelten nach dem Neustart: Reihenfolge, schmale Leiste, Startreiter.
+        await bis(`!!document.getElementById('ziffernsuche')`, 'das Programm öffnet mit dem eingestellten Reiter')
+        pruefe(!(await js(`!!document.querySelector('dialog.einrichtung')`)), 'die Einrichtung erscheint kein zweites Mal')
+        pruefe((await js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)) === 'Zifferneingabe,Prüfung', 'Reihenfolge und Ausblenden überstehen den Neustart')
+        pruefe(await js(`document.querySelector('.rahmen').classList.contains('schmal')`), 'die schmale Leiste übersteht den Neustart')
+        pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz übersteht den Neustart')
+        await knopf('Einstellungen')
+        await klick('#standard')
+        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 3 && !document.querySelector('.rahmen').classList.contains('schmal')`, '„Einstellungen zurücksetzen" stellt den Standard wieder her')
+        pruefe(!(await js(`!!document.querySelector('dialog.einrichtung')`)) && (await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'Zurücksetzen lässt Praxis und Einrichtung stehen')
+        await knopf('Zifferneingabe')
+        await bis(`!!document.getElementById('ziffernsuche')`, 'Zifferneingabe öffnet sich')
+        // Derselbe Datenordner wie im ersten Durchgang: Die Einträge müssen noch da sein.
+        pruefe(/2 × .*Gespräch/.test(await text()) || (await js(`document.querySelectorAll('details.tag').length`)) === 1, 'Einträge überstehen den Neustart')
+        pruefe(datei().eintraege.length === 1, 'die Datei enthält weiter den Eintrag')
+        await bild('nach-neustart')
+        await knopf('Werte zurücksetzen')
+        await bis(`!!document.querySelector('dialog.frage[open]')`, 'das Fenster zum Zurücksetzen erscheint')
+        await bild('zuruecksetzen')
+        await klick('#zuruecksetzen-bestaetigen')
+        await bis(`document.getElementById('wurzel').innerText.includes('Zurückgesetzt')`, 'Zurücksetzen meldet Erfolg')
+        await warte(300)
+        pruefe(datei().eintraege.length === 0, 'die Datei ist nach dem Zurücksetzen leer')
+        pruefe((await js(`document.querySelectorAll('details.tag').length`)) === 0, 'die Liste der Tage ist leer')
+        pruefe(await js(`document.getElementById('zuruecksetzen').disabled`), 'der Knopf ist danach ausgegraut')
+        await bild('nach-zuruecksetzen')
+      } else {
+        // ── Erster Start: Einrichtung ──
+        await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
+        pruefe(await js(`document.getElementById('einrichtung-fertig').disabled`), '„Loslegen" geht erst nach der Bestätigung')
+        pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl', 'wählbar ist nur der KV-Bezirk Westfalen-Lippe; die anderen stehen als „in Vorbereitung" da')
+        await bild('einrichtung')
+        await tippe('#einrichtung-praxis', 'Praxis Probe am Markt')
+        await js(`(() => { const s = document.getElementById('einrichtung-software'); s.value = 'andere'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+        await bis(`document.querySelector('dialog.einrichtung').innerText.includes('Erprobt ist der Leser bisher an Dateien aus InterARZT')`, 'ein anderes Praxissystem bringt den Hinweis auf den erprobten Leser')
+        pruefe((await js(`document.getElementById('einrichtung-praxis').value`)) === 'Praxis Probe am Markt', 'der getippte Praxisname bleibt beim Wechsel der Auswahl stehen')
+        await klick('#einrichtung-verstanden')
+        await klick('#einrichtung-fertig')
+        await bis(`!document.querySelector('dialog.einrichtung')`, 'nach „Loslegen" ist die Einrichtung geschlossen')
+        await warte(300)
+        const eingerichtet = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
+        pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'der Praxisname steht in der Seitenleiste')
+        pruefe((await js(`document.querySelector('.lizenzzeile').title`)) === 'Testzeitraum — noch 30 Tage', 'ohne Lizenz läuft der Testzeitraum von 30 Tagen')
+        pruefe(/^\d{4}-\d{2}-\d{2}$/.test(lizenzdatei().ersterStart ?? ''), 'der erste Start ist vermerkt')
+        await bild('pruefung')
+
+        await knopf('Zifferneingabe')
+        await bis(`!!document.getElementById('ziffernsuche')`, 'Zifferneingabe öffnet sich')
+        await bild('leer')
+        // Suchen und in die Auswahl nehmen.
+        await tippe('#ziffernsuche', 'Gespräch')
+        await bis(`document.querySelectorAll('.trefferknopf').length > 0`, 'die Suche findet Ziffern')
+        await bild('suche')
+        await tippe('#ziffernsuche', '03230')
+        await taste('#ziffernsuche', 'Enter')
+        await bis(`document.querySelectorAll('.auswahl li').length === 1`, 'die Eingabetaste nimmt die Ziffer in die Auswahl')
+        await klick('.auswahl .zaehler button:last-child')
+        await bis(`document.querySelector('.auswahl .zaehler b').textContent === '2'`, 'die Anzahl lässt sich erhöhen')
+        // Versichertenpauschale: erst mit Altersklasse eintragbar.
+        await tippe('#ziffernsuche', '03000')
+        await taste('#ziffernsuche', 'Enter')
+        await knopf('2 Ziffern eintragen')
+        await bis(`document.getElementById('wurzel').innerText.includes('bitte das Alter wählen')`, 'ohne Altersklasse wird die 03000 nicht eingetragen')
+        await bild('auswahl')
+        await js(`[...document.querySelectorAll('.auswahl li')].at(-1).querySelector('button[aria-label$="aus der Auswahl nehmen"]').click()`)
+        await knopf('Eintragen')
+        await bis(`document.getElementById('wurzel').innerText.includes('1 Ziffer für')`, 'Eintragen meldet Erfolg')
+        await warte(300)
+        const d = datei()
+        pruefe(d.eintraege.length === 1 && d.eintraege[0].gop === '03230' && d.eintraege[0].anzahl === 2, 'der Eintrag steht in der Datei')
+        pruefe((await text()).includes('20 Min.'), 'das Tagesprofil zeigt 20 Minuten')
+        await bild('eingetragen')
+
+        // KI im Testzeitraum: ein Zusatz zur Lizenz — nichts geht hinaus.
+        await knopf('✨ KI fragen')
+        await bis(`document.querySelector('.karte.ki').innerText.includes('Zusatz zur Lizenz')`, 'ohne Lizenz erklärt die KI-Karte, dass sie ein Zusatz ist')
+        pruefe(!(await js(`!!document.getElementById('ki-frage')`)), 'ohne Lizenz gibt es kein Fragefeld')
+        await bild('ki-ohne-lizenz')
+
+        // ── Lizenz eintragen ──
+        await knopf('Einstellungen')
+        await bis(`!!document.getElementById('lizenz-eingabe')`, 'die Einstellungen zeigen die Karte „Lizenz"')
+        await bild('einstellungen')
+        await trageLizenzEin(FREMD)
+        await bis(`document.getElementById('wurzel').innerText.includes('unvollständig oder nicht echt')`, 'eine Lizenz mit fremder Unterschrift wird abgewiesen')
+        await trageLizenzEin(`${OHNE_KI.slice(0, -6)}AAAAAA`)
+        await bis(`document.getElementById('wurzel').innerText.includes('unvollständig oder nicht echt')`, 'eine veränderte Lizenz wird abgewiesen')
+        pruefe(lizenzdatei().schluessel === undefined, 'abgewiesene Lizenzen werden nicht gespeichert')
+        await trageLizenzEin(OHNE_KI)
+        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (Zusatz)')`, 'eine Lizenz ohne KI wird angenommen und nennt die KI als Zusatz')
+        pruefe(!(await js(`!!document.getElementById('ki-pruefen')`)), 'ohne den Zusatz gibt es keine KI-Prüfung')
+        // Wie aus einer E-Mail kopiert: mit Zeilenumbrüchen und Leerzeichen.
+        await trageLizenzEin(`  ${MIT_KI.slice(0, 50)}\n${MIT_KI.slice(50, 120)} \r\n${MIT_KI.slice(120)}\n`)
+        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-2') && !!document.getElementById('ki-pruefen')`, 'die Verlängerung mit KI ersetzt die Lizenz — Zeilenumbrüche vom Einfügen stören nicht')
+        pruefe(lizenzdatei().schluessel === MIT_KI, 'der Schlüssel liegt im Datenordner')
+        pruefe(!JSON.stringify(await js(`window.ziffernlotse.lizenz.stand()`)).includes('ZL1-'), 'das Fenster bekommt den Schlüssel nicht zu sehen')
+        pruefe(gesehen.ausweise.length === 0, 'für die Lizenzprüfung ging nichts an den Dienst')
+        await klick('#ki-pruefen')
+        await bis(`document.getElementById('lizenz').innerText.includes('Der Dienst nimmt die Lizenz an')`, '„KI-Verbindung prüfen" fragt den Dienst')
+        pruefe(gesehen.ausweise.length === 1 && gesehen.ausweise[0] === `Bearer ${MIT_KI}`, 'der Ausweis beim Dienst ist der Lizenzschlüssel')
+        await bild('lizenz')
+
+        // ── KI fragen ──
+        await knopf('Zifferneingabe')
+        await bis(`!!document.getElementById('ki-frage')`, 'mit dem Zusatz erscheint das Fragefeld')
+        // Der Riegel gegen Namen greift vor dem Senden.
+        await tippe('#ki-frage', 'Frau Müller, Gespräch 20 Minuten')
+        await knopf('Fragen')
+        await bis(`document.getElementById('wurzel').innerText.includes('offenbar einen Namen')`, 'eine Frage mit Namen geht nicht hinaus')
+        pruefe(gesehen.fragen.length === 0, 'beim Dienst ist nichts angekommen')
+        await tippe('#ki-frage', 'Patientin, 54 Jahre, Gespräch 20 Minuten wegen Rückenschmerzen')
+        await knopf('Fragen')
+        await bis(`document.querySelectorAll('.vorschlaege button').length === 1`, 'die Antwort kommt an und bringt einen Vorschlag mit', 8000)
+        const seite = await text()
+        pruefe(seite.includes('passt die 03230') && !seite.includes('ZIFFER|'), 'der Text steht da, die Maschinenzeile nicht')
+        pruefe(gesehen.fragen.length === 1 && gesehen.fragen[0].verlauf.length === 1 && gesehen.fragen[0].verlauf[0].text.startsWith('Patientin'), 'hinaus ging genau die Frage')
+        pruefe(!JSON.stringify(datei()).includes('Gespräch 20 Minuten'), 'in der Datei steht nichts aus dem KI-Gespräch')
+        await bild('ki-antwort')
+        await klick('.vorschlaege button')
+        await bis(`document.querySelectorAll('.auswahl li').length === 1`, 'der Vorschlag kommt in die Auswahl')
+        await js(`document.querySelector('.auswahl button[aria-label$="aus der Auswahl nehmen"]').click()`)
+
+        // Mit einer (erfundenen) Probeabrechnung: Zählwerte übernehmen — nur wenn eine Datei angegeben ist.
+        if (process.env.ZL_PROBE_CON) {
+          const bytes = [...fs.readFileSync(process.env.ZL_PROBE_CON)]
+          await knopf('Prüfung')
+          await js(`(() => { const feld = document.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JSON.stringify(bytes)})], 'probe.CON')); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+          await bis(`document.querySelectorAll('.kachel').length > 0`, 'die Probeabrechnung ist gelesen', 15000)
+          await bild('ergebnis')
+          await knopf('Zifferneingabe')
+          await bis(`[...document.querySelectorAll('button')].some((b) => /^Zählwerte .* übernehmen$/.test(b.textContent.trim()))`, 'die Zifferneingabe bietet die Zählwerte an')
+          await js(`[...document.querySelectorAll('button')].find((b) => /^Zählwerte .* übernehmen$/.test(b.textContent.trim())).click()`)
+          await bis(`document.getElementById('wurzel').innerText.includes('Probeabrechnung bis')`, 'die Zählwerte sind übernommen')
+          await warte(300)
+          const mit = datei()
+          pruefe(Object.keys(mit.abrechnung).length === 1 && Object.values(mit.abrechnung)[0].ziffern.every((x) => Object.keys(x).sort().join() === 'anzahl,gop,tag'), 'gespeichert sind nur Tag, Ziffer und Anzahl')
+          await bild('probeabrechnung')
+        }
+
+        // Einstellungen: Reihenfolge der Reiter ändern, Leiste schmal — beides landet in der Datei.
+        const reiterfolge = () => js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)
+        pruefe((await reiterfolge()) === 'Prüfung,Zifferneingabe,Regelwerk', 'die Seitenleiste zeigt die Reiter in der Standardfolge')
+        await knopf('Einstellungen')
+        await bis(`!!document.getElementById('hoch-ziffern')`, 'die Einstellungen öffnen sich')
+        await klick('#hoch-ziffern')
+        await bis(`document.querySelector('.seitenleiste nav .reiter').textContent.trim() === 'Zifferneingabe'`, 'Zifferneingabe rückt in der Seitenleiste nach oben')
+        await klick('#zeigen-regelwerk')
+        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 2`, 'ein ausgeblendeter Reiter verschwindet aus der Leiste')
+        await js(`(() => { const s = document.getElementById('startreiter'); s.value = 'ziffern'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+        await klick('#schmal')
+        await bis(`document.querySelector('.rahmen').classList.contains('schmal')`, 'die Seitenleiste wird schmal')
+        await klick('#update-suchen')
+        await bis(`document.getElementById('wurzel').innerText.includes('auf dem neuesten Stand')`, '„Nach Updates suchen" antwortet')
+        await bild('einstellungen-geaendert')
+        await warte(300)
+        const gespeichert = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        pruefe(gespeichert.reihenfolge.join() === 'ziffern,pruefung,regelwerk' && gespeichert.ausgeblendet.join() === 'regelwerk' && gespeichert.schmal === true && gespeichert.start === 'ziffern', 'die Einstellungen stehen in der Datei')
+
+        // Das Fenster selbst hat weiter kein Netz.
+        const netz = await js(`fetch(${JSON.stringify(process.env.ZL_DIENST_PROBE + '/api/programm/ki')}).then(() => 'offen', () => 'zu')`)
+        pruefe(netz === 'zu', 'das Fenster selbst erreicht den Dienst nicht')
+      }
+    } catch (e) {
+      pruefe(false, `Ablauf ohne Ausnahme (${e instanceof Error ? e.message : e})`)
+    }
+
+    console.log(fehler.length === 0 ? 'PROBE ZIFFERN: in Ordnung' : `PROBE ZIFFERN: GESCHEITERT — ${fehler.join('; ')}`)
+    app.exit(fehler.length === 0 ? 0 : 1)
+  })
+})

@@ -1,0 +1,53 @@
+# Ziffernlotse
+
+Prüft die Probeabrechnung (.CON) einer Arztpraxis auf dem Rechner der Praxis: was zu streichen, nachzutragen oder zu prüfen ist. Die Abrechnungsdaten verlassen den Rechner nicht.
+
+Dieses Repository enthält das ganze Produkt:
+
+| Ordner | Was |
+|---|---|
+| `kern/` | Leser, Regelwerk, Zifferneingabe — der fachliche Kern, ohne Fenster und ohne Server |
+| `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
+| `programm/` | Das Programm für Windows und Mac (Electron) |
+| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage (Next.js) |
+| `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
+| `docs/` | Betrieb und Erweiterung |
+
+## Stand
+
+- Regelwerk für **hausärztliche Praxen im Bezirk der KV Westfalen-Lippe**. Andere Bezirke und Fachgruppen stehen im Programm als „in Vorbereitung" — die Stellen dafür sind angelegt (`docs/erweitern.md`).
+- **30 Tage Test** ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
+- **KI-Frage** als Zusatz zur Lizenz, über den Produktdienst.
+- Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
+
+## In Betrieb nehmen
+
+Die Schritte stehen in `docs/betrieb.md`. Kurz:
+
+1. `npm run lizenz -- schluesselpaar` — Schlüsselpaar für Lizenzen erzeugen, die geänderte Datei pushen.
+2. Dieses Repository bei Vercel als Projekt anlegen, die Variablen aus `.env.example` setzen.
+3. Die Adresse des Dienstes als Repository-Variable `ZIFFERNLOTSE_DIENST` eintragen und den Bau anstoßen.
+4. Lizenzen ausstellen: `npm run lizenz -- ausstellen --nr … --kunde … --bis …`.
+
+## Entwickeln
+
+```
+npm ci
+npm test                 # Regelwerk, Lizenz, Dienst
+npm run dev              # Website und Dienst unter http://localhost:3000
+
+cd programm
+npm install
+npm start                # baut und startet das Programm
+```
+
+Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
+
+## Was vor dem Verkauf noch offen ist
+
+Nicht Teil dieses Repositorys und nicht durch Code zu lösen:
+
+- **Rechtliches:** AGB, Datenschutzerklärung und Impressum sind Entwürfe. Haftung, Nutzungsrechte am EBM (KBV) und die Frage einer Zertifizierung sind zu klären.
+- **Signierte Installationsdateien:** Dafür braucht es gekaufte Zertifikate (Windows-Codesignatur, Apple Developer ID). Bis dahin warnen Windows und macOS beim ersten Start.
+- **Bezahlung:** Lizenzen werden von Hand ausgestellt. Ein Zahlungsanbieter lässt sich später an `werkzeuge/lizenz.ts` anschließen.
+- **Fachliche Abnahme** des Regelwerks und Erprobung des Lesers an Dateien anderer Praxissoftware.

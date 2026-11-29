@@ -1,0 +1,205 @@
+import { REGELN } from '@kern/kvabrechnung/regeln'
+import { TESTTAGE } from '@kern/produkt/lizenzstand'
+import { PRODUKTNAME } from '@kern/produkt/marke'
+import { REGIONEN, STANDARDPROFIL, giltFuer } from '@kern/produkt/regionen'
+import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
+import { anbieter } from '@/lib/anbieter'
+import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
+
+// Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt.
+export const revalidate = 600
+
+const ARTEN = [
+  { farbe: 'var(--rot)', titel: 'Streichen', text: 'Ziffern, die sich ausschließen, zu oft stehen oder deren Voraussetzung fehlt.' },
+  { farbe: 'var(--gruen)', titel: 'Nachtragen', text: 'Zuschläge und Pauschalen, die nach der Datei zustehen, aber fehlen.' },
+  { farbe: 'var(--gelb)', titel: 'Prüfen', text: 'Auffälliges, das nur der Blick in die Akte klären kann.' },
+  { farbe: 'var(--lila)', titel: 'Potenzial', text: 'Leistungen, die bei diesen Patienten möglich wären — etwa Vorsorgen und Impfungen.' },
+]
+
+export default async function Startseite() {
+  const a = anbieter()
+  const auskunft = await ladeProgrammstand()
+  const stand = auskunft.ok ? auskunft.stand : null
+  const regeln = REGELN.filter((r) => giltFuer(r.id, STANDARDPROFIL)).length
+  const bezirk = REGIONEN.find((r) => r.id === STANDARDPROFIL.region)!
+  const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
+
+  return (
+    <>
+      <section className="buehne">
+        <div className="breite">
+          <div>
+            <h1>Die Probeabrechnung prüfen, bevor die KV es tut.</h1>
+            <p className="unter">
+              {PRODUKTNAME} liest die Probeabrechnung Ihrer Praxis und zeigt je Patient, was zu streichen, nachzutragen oder zu prüfen ist — auf Ihrem Rechner. Die Abrechnungsdaten verlassen ihn nicht.
+            </p>
+            <div className="knoepfe">
+              <a className="knopf haupt" href="#laden">
+                {TESTTAGE} Tage kostenlos testen
+              </a>
+              <a className="knopf leise" href="#funktionen">
+                Was es prüft
+              </a>
+            </div>
+            <p className="klein">
+              Für hausärztliche Praxen im Bezirk der KV {bezirk.name} · Windows und Mac · ohne Anmeldung
+            </p>
+          </div>
+          <div className="muster" aria-hidden="true">
+            <h3>Beispiel: ein Quartal, vier Arten von Hinweisen</h3>
+            <ul>
+              <li>
+                <i style={{ background: 'var(--rot)' }} />
+                <span>03230 neben 35110 am selben Tag</span>
+                <b>streichen</b>
+              </li>
+              <li>
+                <i style={{ background: 'var(--gruen)' }} />
+                <span>Chronikerzuschlag 03220 fehlt</span>
+                <b>nachtragen</b>
+              </li>
+              <li>
+                <i style={{ background: 'var(--gelb)' }} />
+                <span>03221 ohne zweiten Kontakt</span>
+                <b>prüfen</b>
+              </li>
+              <li>
+                <i style={{ background: 'var(--lila)' }} />
+                <span>Gesundheitsuntersuchung möglich</span>
+                <b>Potenzial</b>
+              </li>
+            </ul>
+            <p className="anmerkung">Erfundene Beispiele. Jeder Hinweis nennt die Fundstelle im EBM.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="block" id="funktionen">
+        <div className="breite">
+          <h2>Was {PRODUKTNAME} für Sie tut</h2>
+          <p className="einleitung">
+            {regeln} Regeln aus dem EBM {EBM_STAND} und dem Symbolnummernverzeichnis der KV {bezirk.name} — von Hand abgeleitet, jede mit Fundstelle. Geprüft wird das jüngste Quartal; die Vorquartale dienen als Vorgeschichte.
+          </p>
+          <div className="arten">
+            {ARTEN.map((art) => (
+              <div key={art.titel} style={{ borderTopColor: art.farbe }}>
+                <b>{art.titel}</b>
+                <span>{art.text}</span>
+              </div>
+            ))}
+          </div>
+          <div className="spalten">
+            <div className="kachel">
+              <h3>Prüfung</h3>
+              <p>Probeabrechnung (.CON) laden, Ergebnis je Patient mit Datum und Ziffer. Erledigtes abhaken, nach Art, Datum oder Namen filtern, Ziffer per Klick kopieren.</p>
+            </div>
+            <div className="kachel">
+              <h3>Zifferneingabe</h3>
+              <p>Ziffern eintragen und das Zeitprofil im Blick behalten: Tages- und Quartalsgrenzen nach den Prüfzeiten des EBM. Unzulässige Kombinationen werden gleich abgewiesen — mit Begründung.</p>
+            </div>
+            <div className="kachel">
+              <h3>Immer der aktuelle EBM</h3>
+              <p>Gibt die KBV eine neue Fassung heraus, bringt das nächste Update sie mit. Das Programm lädt es beim Start von selbst und meldet die neue Fassung.</p>
+            </div>
+          </div>
+          <p className="hinweis">
+            Ein Hinweis ist ein Prüfauftrag, kein Befund: Ob eine Ziffer gestrichen oder nachgetragen wird, entscheiden Sie anhand der Akte. Die Verantwortung für die Abrechnung bleibt bei der Praxis.
+          </p>
+        </div>
+      </section>
+
+      <section className="block grau" id="datenschutz">
+        <div className="breite">
+          <h2>Die Abrechnung bleibt in der Praxis</h2>
+          <p className="einleitung">Eine Probeabrechnung enthält Namen, Geburtsdaten und Diagnosen. Deshalb ist {PRODUKTNAME} ein Programm für Ihren Rechner und kein Portal.</p>
+          <div className="sicher">
+            <span aria-hidden="true" style={{ fontSize: 28 }}>
+              🔒
+            </span>
+            <div>
+              <strong>Kein Upload, kein Konto, kein Server mit Patientendaten</strong>
+              Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Auch die Lizenz wird auf Ihrem Rechner geprüft — das Programm meldet sich dafür nirgends.
+            </div>
+          </div>
+          <div className="spalten zwei">
+            <div className="kachel">
+              <h3>Was den Rechner verlässt</h3>
+              <ul>
+                <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
+                <li>Nur mit dem Zusatz „KI-Frage“ und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld tippen. Nichts aus einer Probeabrechnung.</li>
+              </ul>
+            </div>
+            <div className="kachel">
+              <h3>Was auf dem Rechner bleibt</h3>
+              <ul>
+                <li>Die Probeabrechnungen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
+                <li>Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="block" id="laden">
+        <div className="breite">
+          <h2>Herunterladen und {TESTTAGE} Tage testen</h2>
+          <p className="einleitung">
+            Ohne Anmeldung und ohne Zahlungsdaten. Beim ersten Start wählen Sie KV-Bezirk und Fachgruppe — dann laden Sie die Probeabrechnung aus Ihrer Praxissoftware.
+            {stand ? ` Aktuell ist die Fassung ${stand.version}${datum ? ` vom ${datum}` : ''}${stand.ebm ? ` mit dem EBM ${stand.ebm.stand}` : ''}.` : ''}
+          </p>
+          <div className="laden">
+            {(Object.keys(PLATTFORMEN) as Plattform[]).map((p) => (
+              <div className="kachel" key={p}>
+                <h3>{PLATTFORMEN[p].titel}</h3>
+                <p>{PLATTFORMEN[p].system}</p>
+                {stand?.dateien[p] ? (
+                  <a className="knopf haupt" href={`/api/programm/laden/${p}?art=einrichtung`}>
+                    Für {PLATTFORMEN[p].titel} laden
+                  </a>
+                ) : (
+                  <p className="warnung">Diese Fassung steht gerade nicht bereit. Bitte später noch einmal versuchen.</p>
+                )}
+                <small>
+                  {p === 'windows'
+                    ? 'Beim ersten Start meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.'
+                    : 'Das Abbild öffnen und das Programm in „Programme“ ziehen. Beim ersten Start in den Systemeinstellungen unter „Datenschutz & Sicherheit“ einmal „Dennoch öffnen“ wählen.'}
+                </small>
+              </div>
+            ))}
+          </div>
+          <p className="hinweis">Die Meldungen erscheinen, weil die Installationsdateien noch nicht mit einem Herstellerzertifikat signiert sind. Updates prüft das Programm selbst anhand einer Prüfsumme.</p>
+        </div>
+      </section>
+
+      <section className="block grau" id="lizenz">
+        <div className="breite">
+          <h2>Lizenz</h2>
+          <p className="einleitung">Nach dem Testzeitraum arbeitet {PRODUKTNAME} mit einer Lizenz je Praxis, die für einen festen Zeitraum gilt. Sie erhalten einen Lizenzschlüssel und tragen ihn in den Einstellungen ein — fertig.</p>
+          <div className="spalten zwei">
+            <div className="kachel">
+              <h3>Enthalten</h3>
+              <ul>
+                <li>Prüfung, Zifferneingabe und Regelwerk</li>
+                <li>Alle Updates — neue EBM-Fassungen und neue Regeln</li>
+                <li>Regeln für den Bezirk der KV {bezirk.name}; weitere Bezirke sind in Vorbereitung</li>
+              </ul>
+            </div>
+            <div className="kachel">
+              <h3>Zusatz: KI-Frage</h3>
+              <p>Einen Fall in eigenen Worten beschreiben und Ziffernvorschläge mit Fundstelle im EBM erhalten. Nur der getippte Text geht hinaus; gespeichert wird das Gespräch nirgends.</p>
+            </div>
+          </div>
+          <p className="hinweis">
+            {a.email ? (
+              <>
+                Preise und Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>
+              </>
+            ) : (
+              'Preise und Bestellweg folgen in Kürze.'
+            )}
+          </p>
+        </div>
+      </section>
+    </>
+  )
+}

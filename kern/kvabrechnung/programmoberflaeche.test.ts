@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { PROGRAMMREITER, ebmWechsel, leseEinstellungen, setzeSichtbar, sichtbareReiter, standardeinstellungen, startreiter, verschiebe } from './programmoberflaeche'
+
+describe('Einstellungen des Programms', () => {
+  it('beginnt mit allen Reitern in der hinterlegten Reihenfolge', () => {
+    const e = standardeinstellungen()
+    expect(sichtbareReiter(e)).toEqual(PROGRAMMREITER.map((r) => r.id))
+    expect(startreiter(e)).toBe('pruefung')
+    expect(leseEinstellungen(JSON.parse(JSON.stringify(e)))).toEqual(e)
+  })
+
+  it('liest tolerant: Unbekanntes fällt weg, Fehlendes kommt aus dem Standard', () => {
+    for (const unsinn of [null, undefined, 3, 'x', [], { reihenfolge: 'nein', ausgeblendet: 7, start: {}, schrift: 'riesig' }]) expect(leseEinstellungen(unsinn)).toEqual(standardeinstellungen())
+    // Eine ältere Datei kennt einen neuen Reiter noch nicht: Er kommt ans Ende. Ein abgeschaffter fällt weg.
+    const alt = leseEinstellungen({ reihenfolge: ['ziffern', 'gibt-es-nicht', 'ziffern', 'pruefung'], ausgeblendet: ['gibt-es-nicht'], start: 'gibt-es-nicht' })
+    expect(alt.reihenfolge).toEqual(['ziffern', 'pruefung', 'regelwerk'])
+    expect(alt.ausgeblendet).toEqual([])
+    expect(alt.start).toBe('ziffern')
+    // Alles ausgeblendet gibt es nicht.
+    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['pruefung', 'ziffern', 'regelwerk'] }))).toHaveLength(3)
+    // Ein ausgeblendeter Reiter kann nicht der feste Start sein.
+    expect(leseEinstellungen({ ausgeblendet: ['pruefung'], start: 'pruefung' }).start).toBe('ziffern')
+  })
+
+  it('verschiebt Reiter und bleibt an den Rändern stehen', () => {
+    let e = verschiebe(standardeinstellungen(), 'ziffern', -1)
+    expect(e.reihenfolge).toEqual(['ziffern', 'pruefung', 'regelwerk'])
+    expect(verschiebe(e, 'ziffern', -1)).toBe(e)
+    e = verschiebe(e, 'ziffern', 1)
+    e = verschiebe(e, 'ziffern', 1)
+    expect(e.reihenfolge).toEqual(['pruefung', 'regelwerk', 'ziffern'])
+    expect(verschiebe(e, 'ziffern', 1)).toBe(e)
+  })
+
+  it('blendet aus, aber nie den letzten Reiter', () => {
+    let e = setzeSichtbar(standardeinstellungen(), 'pruefung', false)
+    expect(sichtbareReiter(e)).toEqual(['ziffern', 'regelwerk'])
+    // Der feste Startreiter weicht aus.
+    expect(e.start).toBe('ziffern')
+    e = setzeSichtbar(e, 'regelwerk', false)
+    expect(setzeSichtbar(e, 'ziffern', false)).toBe(e)
+    expect(sichtbareReiter(setzeSichtbar(e, 'pruefung', true))).toEqual(['pruefung', 'ziffern'])
+  })
+
+  it('öffnet mit dem festen oder dem zuletzt benutzten Reiter', () => {
+    const e = { ...standardeinstellungen(), start: 'zuletzt' as const }
+    expect(startreiter(e)).toBe('pruefung')
+    expect(startreiter({ ...e, zuletzt: 'ziffern' })).toBe('ziffern')
+    // Der zuletzt benutzte ist inzwischen ausgeblendet: der erste sichtbare.
+    expect(startreiter(setzeSichtbar({ ...e, zuletzt: 'ziffern' }, 'ziffern', false))).toBe('pruefung')
+    expect(startreiter({ ...standardeinstellungen(), start: 'regelwerk' })).toBe('regelwerk')
+  })
+
+  it('merkt sich, ob Probeabrechnungen gespeichert werden — Standard: ja', () => {
+    expect(standardeinstellungen().abrechnungenSpeichern).toBe(true)
+    expect(leseEinstellungen({}).abrechnungenSpeichern).toBe(true)
+    expect(leseEinstellungen({ abrechnungenSpeichern: false }).abrechnungenSpeichern).toBe(false)
+    expect(leseEinstellungen({ abrechnungenSpeichern: 'nein' }).abrechnungenSpeichern).toBe(true)
+  })
+
+  it('erkennt eine neue EBM-Fassung — und schweigt beim ersten Start', () => {
+    expect(ebmWechsel(null, '4/2026', '01.10.2026')).toBeNull()
+    expect(ebmWechsel('4/2026|01.10.2026', '4/2026', '01.10.2026')).toBeNull()
+    expect(ebmWechsel('4/2026|01.10.2026', '1/2027', '02.01.2027')).toEqual({ bisher: '4/2026', jetzt: '1/2027' })
+    // Dasselbe Quartal, von der KBV berichtigt neu herausgegeben.
+    expect(ebmWechsel('4/2026|01.10.2026', '4/2026', '15.11.2026')).toEqual({ bisher: '4/2026 (Fassung vom 01.10.2026)', jetzt: '4/2026 (Fassung vom 15.11.2026)' })
+    expect(leseEinstellungen({ ebmGesehen: '4/2026|01.10.2026' }).ebmGesehen).toBe('4/2026|01.10.2026')
+    expect(leseEinstellungen({ ebmGesehen: 7 }).ebmGesehen).toBeNull()
+  })
+})

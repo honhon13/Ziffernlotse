@@ -1,0 +1,198 @@
+import { quartalsbeginn, quartalVonDatum, verschiebeQuartal, istQuartal } from '../kvabrechnung/quartal'
+import type { Quartal } from '../kvabrechnung/typen'
+import { verbinde, type Tagesziffer, type Verbund } from './abrechnung'
+import { ebmZeit, istEbmZiffer } from './ebmzeiten'
+import { EIGNUNGEN, bewerte, werktage, type Eignung, type Uebernahmeposten, type Vorschaubasis, type Zeitstand } from './zeitprofil'
+
+/**
+ * Die Zifferneingabe des Programms „KV-Prüfung": derselbe Rechenweg wie in der
+ * Webanwendung (`zeitspeicher.ts`), aber ohne Datenbank — der Stand ist EIN
+ * Objekt, das das Programm als Datei im Datenordner des Rechners ablegt.
+ *
+ * ── Was im Stand steht ──────────────────────────────────────────────────────
+ *   eintraege   was die Praxis einträgt: Ziffer, Tag, Anzahl, Prüfzeit
+ *   zeiten      Prüfzeiten der Praxis für Ziffern außerhalb des EBM
+ *   abrechnung  je Quartal die Zählwerte einer geladenen Probeabrechnung:
+ *               wie oft jede Ziffer an jedem Tag steht
+ * Nirgends ein Patient, ein Name oder eine Diagnose.
+ *
+ * ── Tolerant lesen, streng schreiben ────────────────────────────────────────
+ * `leseLokalenStand` wirft nie: Was an einer Datei nicht passt, fällt weg, der
+ * Rest bleibt. So macht eine beschädigte Zeile nicht ein ganzes Quartal
+ * unlesbar.
+ *
+ * Diese Datei rechnet nur — sie kennt weder Datei noch Fenster.
+ */
+
+export interface LokalerEintrag {
+  id: string
+  /** `JJJJ-MM-TT`. */
+  tag: string
+  gop: string
+  bezeichnung: string
+  anzahl: number
+  pruefzeitMinuten: number
+  eignung: Eignung
+}
+
+export interface LokaleZeit {
+  bezeichnung: string
+  pruefzeitMinuten: number
+  eignung: Eignung
+}
+
+export interface LokaleAbrechnung {
+  /** Wann die Zählwerte übernommen wurden (ISO-Zeitpunkt). */
+  uebernommenAm: string
+  ziffern: Tagesziffer[]
+}
+
+export interface LokalerStand {
+  fassung: 1
+  eintraege: LokalerEintrag[]
+  zeiten: Record<string, LokaleZeit>
+  abrechnung: Partial<Record<Quartal, LokaleAbrechnung>>
+}
+
+export const leererStand = (): LokalerStand => ({ fassung: 1, eintraege: [], zeiten: {}, abrechnung: {} })
+
+const istTag = (wert: unknown): wert is string => typeof wert === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(wert) && !Number.isNaN(Date.parse(wert))
+const ganz = (wert: unknown, von: number, bis: number): wert is number => typeof wert === 'number' && Number.isInteger(wert) && wert >= von && wert <= bis
+const istEignung = (wert: unknown): wert is Eignung => EIGNUNGEN.includes(wert as Eignung)
+const text = (wert: unknown, laenge: number) => (typeof wert === 'string' ? wert.trim().slice(0, laenge) : '')
+
+function leseZeit(roh: unknown): LokaleZeit | null {
+  const z = (roh ?? {}) as Record<string, unknown>
+  if (!ganz(z.pruefzeitMinuten, 0, 600) || !istEignung(z.eignung)) return null
+  return { bezeichnung: text(z.bezeichnung, 160), pruefzeitMinuten: z.pruefzeitMinuten, eignung: z.eignung }
+}
+
+export function leseLokalenStand(roh: unknown): LokalerStand {
+  const stand = leererStand()
+  const r = (roh ?? {}) as Record<string, unknown>
+
+  const gesehen = new Set<string>()
+  for (const eintrag of Array.isArray(r.eintraege) ? r.eintraege : []) {
+    const e = (eintrag ?? {}) as Record<string, unknown>
+    const zeit = leseZeit(e)
+    if (typeof e.id !== 'string' || e.id.length === 0 || e.id.length > 64 || gesehen.has(e.id)) continue
+    if (!istTag(e.tag) || typeof e.gop !== 'string' || !/^\d{5}[A-Z]?$/.test(e.gop) || !ganz(e.anzahl, 1, 200) || !zeit) continue
+    gesehen.add(e.id)
+    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit })
+  }
+
+  for (const [gop, roheZeit] of Object.entries(r.zeiten && typeof r.zeiten === 'object' ? (r.zeiten as Record<string, unknown>) : {})) {
+    const zeit = leseZeit(roheZeit)
+    // Der EBM geht vor: Für seine Ziffern gibt es keine Zeit der Praxis.
+    if (/^\d{5}[A-Z]?$/.test(gop) && zeit && !istEbmZiffer(gop)) stand.zeiten[gop] = zeit
+  }
+
+  for (const [quartal, roheAbrechnung] of Object.entries(r.abrechnung && typeof r.abrechnung === 'object' ? (r.abrechnung as Record<string, unknown>) : {})) {
+    if (!istQuartal(quartal)) continue
+    const a = (roheAbrechnung ?? {}) as Record<string, unknown>
+    const { beginn, ende } = quartalsgrenzen(quartal)
+    const summen = new Map<string, number>()
+    for (const zeile of Array.isArray(a.ziffern) ? a.ziffern : []) {
+      const z = (zeile ?? {}) as Record<string, unknown>
+      if (!istTag(z.tag) || z.tag < beginn || z.tag > ende || typeof z.gop !== 'string' || !/^\d{5}$/.test(z.gop) || !ganz(z.anzahl, 1, 100_000)) continue
+      summen.set(`${z.tag}|${z.gop}`, z.anzahl)
+    }
+    if (summen.size === 0) continue
+    stand.abrechnung[quartal] = {
+      uebernommenAm: typeof a.uebernommenAm === 'string' && !Number.isNaN(Date.parse(a.uebernommenAm)) ? a.uebernommenAm : new Date(0).toISOString(),
+      ziffern: [...summen.entries()].map(([schluessel, anzahl]) => ({ tag: schluessel.slice(0, 10), gop: schluessel.slice(11), anzahl })),
+    }
+  }
+  return stand
+}
+
+const alsTag = (datum: Date) => datum.toISOString().slice(0, 10)
+
+export function quartalsgrenzen(quartal: Quartal): { beginn: string; ende: string } {
+  const beginn = quartalsbeginn(quartal)
+  return { beginn, ende: alsTag(new Date(Date.parse(quartalsbeginn(verschiebeQuartal(quartal, 1))) - 86_400_000)) }
+}
+
+/** Die Zeit einer Ziffer: aus dem EBM, sonst die der Praxis. `undefined`: unbekannt — oder eine Versichertenpauschale ohne Altersklasse. */
+export function zeitVon(stand: LokalerStand, gop: string): LokaleZeit | undefined {
+  return istEbmZiffer(gop) ? ebmZeit(gop) : stand.zeiten[gop]
+}
+
+export interface Quartalsbild {
+  quartal: Quartal
+  beginn: string
+  ende: string
+  verbund: Verbund
+  stand: Zeitstand
+  abrechnung: LokaleAbrechnung | null
+}
+
+/** Ein Quartal, wie die Seite es zeigt — gerechnet wie `ladeQuartal` der Webanwendung. */
+export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: string): Quartalsbild {
+  const { beginn, ende } = quartalsgrenzen(quartal)
+  const abrechnung = stand.abrechnung[quartal] ?? null
+  const eigene = stand.eintraege.filter((e) => e.tag >= beginn && e.tag <= ende)
+  const verbund = verbinde(abrechnung?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop) }, eigene)
+  // Vollständig ist das Profil bis zum jüngsten Tag, für den etwas vorliegt.
+  const juengster = verbund.posten.reduce<string | null>((max, p) => (max === null || p.tag > max ? p.tag : max), verbund.abgedecktBis)
+  return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute), abrechnung }
+}
+
+/** Der Stand, auf den eine Auswahl für `tag` aufsetzt. */
+export function vorschaubasis(stand: LokalerStand, tag: string, heute: string): Vorschaubasis | null {
+  const quartal = quartalVonDatum(tag)
+  if (!quartal) return null
+  const bild = quartalsbild(stand, quartal, heute)
+  const laufend = heute >= bild.beginn && heute <= bild.ende
+  return {
+    tag,
+    tagMinuten: bild.stand.tage.find((t) => t.tag === tag)?.tagesprofil ?? 0,
+    quartal: bild.stand.quartal,
+    tageUeber: bild.stand.tageUeberGrenze.length,
+    laufend,
+    werktageVergangen: laufend ? werktage(bild.beginn, heute) : 0,
+    werktageGesamt: werktage(bild.beginn, bild.ende),
+    abgedecktBis: bild.verbund.abgedecktBis,
+  }
+}
+
+/** Trägt die Posten für einen Tag ein; Zeiten für Ziffern außerhalb des EBM merkt sich die Praxis dabei. */
+export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string): LokalerStand {
+  const zeiten = { ...stand.zeiten }
+  for (const p of posten) {
+    if (!istEbmZiffer(p.gop)) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
+  }
+  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p }))] }
+}
+
+export function loescheEintrag(stand: LokalerStand, id: string): LokalerStand {
+  return { ...stand, eintraege: stand.eintraege.filter((e) => e.id !== id) }
+}
+
+/** Ersetzt die Zählwerte eines Quartals durch die einer geladenen Probeabrechnung. */
+export function uebernehmeAbrechnung(stand: LokalerStand, quartal: Quartal, ziffern: readonly Tagesziffer[], jetzt: Date): LokalerStand {
+  const abrechnung = { ...stand.abrechnung }
+  if (ziffern.length === 0) delete abrechnung[quartal]
+  else abrechnung[quartal] = { uebernommenAm: jetzt.toISOString(), ziffern: [...ziffern] }
+  return { ...stand, abrechnung }
+}
+
+export interface Bestand {
+  eintraege: number
+  /** Quartale mit Zählwerten einer Probeabrechnung. */
+  abrechnungen: number
+  zeiten: number
+}
+
+export function bestandVon(stand: LokalerStand): Bestand {
+  return { eintraege: stand.eintraege.length, abrechnungen: Object.keys(stand.abrechnung).length, zeiten: Object.keys(stand.zeiten).length }
+}
+
+/**
+ * „Werte zurücksetzen": löscht alle eingetragenen Ziffern, über alle Quartale.
+ * Die Zählwerte der Probeabrechnungen gehen nur auf Wunsch mit; die Prüfzeiten
+ * der Praxis bleiben — sie sind Einrichtung, keine Werte.
+ */
+export function setzeZurueck(stand: LokalerStand, mitAbrechnung: boolean): LokalerStand {
+  return { ...stand, eintraege: [], abrechnung: mitAbrechnung ? {} : stand.abrechnung }
+}

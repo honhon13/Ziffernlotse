@@ -1,0 +1,301 @@
+# Baut das Programm „Ziffernlotse" für Windows und Apple Silicon.
+#
+# ── Was er tut ──────────────────────────────────────────────────────────────
+# Das Programm (Ordner `programm/`) ist ein Fenster um den Leser und das
+# Regelwerk aus `kern/`. Dieser Lauf prüft zuerst alle Tests, baut dann auf
+# einem Windows- und einem Apple-Silicon-Rechner von GitHub je eine
+# Installationsdatei, probt sie dort und legt beide als Veröffentlichung
+# („Release") im Repository ab. Der Produktdienst (Website) bietet immer die
+# jüngste zum Herunterladen an, und das Programm aktualisiert sich daraus.
+#
+# ── Die Adresse des Dienstes ────────────────────────────────────────────────
+# Repository-Variable `ZIFFERNLOTSE_DIENST` (Settings → Secrets and variables →
+# Actions → Variables), zum Beispiel https://ziffernlotse.de. Sie wird in das
+# Programm eingebaut. Fehlt sie, baut der Lauf trotzdem — das Programm sucht
+# dann nicht nach Updates und bietet keine KI-Frage an.
+#
+# ── Wann ────────────────────────────────────────────────────────────────────
+#   · von selbst, sobald sich auf `main` das Regelwerk, das Impfverzeichnis
+#     oder das Programm ändert;
+#   · auf Knopfdruck unter Actions → „Run workflow".
+#
+# ── Ohne Signatur ───────────────────────────────────────────────────────────
+# Die Dateien sind nicht mit einem gekauften Zertifikat signiert. Windows
+# zeigt beim ersten Start „Der Computer wurde durch Windows geschützt", macOS
+# verlangt einmal „Dennoch öffnen". Die Website erklärt beides. Die macOS-App
+# wird „ad hoc" signiert — ohne das startet auf Apple Silicon gar nichts.
+#
+# Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
+
+name: Ziffernlotse bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'programm/**'
+      - 'kern/**'
+      - '.github/workflows/programm.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: programm
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      ebm: ${{ steps.version.outputs.ebm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Abhängigkeiten installieren
+        run: npm ci
+      - name: Tests des Regelwerks
+        run: npx vitest run
+      - name: Version festlegen
+        id: version
+        # Jahr und Monat, dann die laufende Nummer des Laufs: 1.2611.7
+        run: |
+          echo "version=1.$(date -u +%y%m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # Die EBM-Fassung, die in diesem Bau steckt. Sie steht im Text der Veröffentlichung:
+          # Ist sie neuer als die im Programm, holt es sich das Update beim Start von selbst.
+          stand="$(sed -n 's/^export const EBM_STAND = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
+          erstellt="$(sed -n 's/^export const EBM_ERSTELLT = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
+          test -n "$stand" && test -n "$erstellt"
+          echo "ebm=$stand (erstellt $erstellt)" >> "$GITHUB_OUTPUT"
+
+  bauen:
+    needs: pruefen
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rechner: windows-latest
+            ziel: win
+          - rechner: macos-latest
+            ziel: mac
+    runs-on: ${{ matrix.rechner }}
+    timeout-minutes: 30
+    env:
+      PROGRAMM_VERSION: ${{ needs.pruefen.outputs.version }}
+      ZIFFERNLOTSE_DIENST: ${{ vars.ZIFFERNLOTSE_DIENST }}
+      # Nichts signieren und nichts veröffentlichen, was electron-builder von selbst versuchen würde.
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        working-directory: programm
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Abhängigkeiten des Programms installieren
+        run: npm install --no-audit --no-fund
+      - name: Version eintragen
+        run: npm pkg set version="$PROGRAMM_VERSION"
+
+      - name: Windows-Installationsdatei bauen
+        if: matrix.ziel == 'win'
+        run: npm run paket:win
+
+      - name: macOS-App bauen, signieren (ad hoc) und als Abbild verpacken
+        if: matrix.ziel == 'mac'
+        run: |
+          npm run paket:mac
+          test "$(uname -m)" = "arm64"
+          app="$(find ausgabe -maxdepth 2 -name '*.app' | head -1)"
+          test -n "$app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          # Startprobe: Das Programm muss hochfahren und oben bleiben. Ein Absturz
+          # beim Start (wie mit einer zu alten Electron-Fassung) fällt so hier auf
+          # und nicht erst in der Praxis.
+          bin="$(find "$app/Contents/MacOS" -maxdepth 1 -type f | head -1)"
+          "$bin" > start.log 2>&1 &
+          pid=$!
+          sleep 12
+          if ! kill -0 "$pid" 2>/dev/null; then echo "Das Programm ist beim Start beendet worden:"; cat start.log; exit 1; fi
+          kill "$pid" || true
+          sw_vers
+          mkdir abbild
+          cp -R "$app" abbild/
+          ln -s /Applications abbild/Programme
+          hdiutil create -volname "Ziffernlotse" -srcfolder abbild -ov -format UDZO ausgabe/Ziffernlotse-AppleSilicon.dmg
+          # Für die Selbstaktualisierung: das App-Paket als Archiv (ditto erhält Signatur und Verknüpfungen).
+          ditto -c -k --keepParent "$app" ausgabe/Ziffernlotse-AppleSilicon.zip
+
+      - name: Probe der Selbstaktualisierung (macOS)
+        if: matrix.ziel == 'mac'
+        # Spielt den Austausch wirklich durch: „installierte" App an einem Ort,
+        # Archiv entpacken, Tauschskript laufen lassen, die ausgetauschte App starten.
+        run: |
+          probe="$RUNNER_TEMP/probe"; rm -rf "$probe"; mkdir -p "$probe/Programme"
+          app="$(find ausgabe -maxdepth 2 -name '*.app' | head -1)"
+          cp -R "$app" "$probe/Programme/"
+          ziel="$probe/Programme/$(basename "$app")"
+          echo "alt" > "$ziel/Contents/Resources/marke.txt"
+          node -e '
+            const a = require("./aktualisierung.cjs"); const fs = require("node:fs"); const path = require("node:path")
+            const [archiv, ziel] = process.argv.slice(1)
+            const lage = a.macPaket(path.join(ziel, "Contents", "MacOS", "x"))
+            if (!lage.ok) throw new Error(lage.grund)
+            const ordner = a.arbeitsordner()
+            const neu = a.entpackeMac(archiv, ordner)
+            fs.writeFileSync(path.join(ordner, "wege.txt"), [a.schreibeMacTauschskript(ordner), lage.paket, neu].join("\n"))
+            console.log(ordner)
+          ' "$PWD/ausgabe/Ziffernlotse-AppleSilicon.zip" "$ziel" > ordner.txt
+          ordner="$(tail -1 ordner.txt)"
+          skript="$(sed -n 1p "$ordner/wege.txt")"; alt="$(sed -n 2p "$ordner/wege.txt")"; neu="$(sed -n 3p "$ordner/wege.txt")"
+          /bin/sh "$skript" 999999 "$alt" "$neu" ohne-start
+          test ! -e "$ziel/Contents/Resources/marke.txt" || { echo "Das alte Paket ist noch da."; exit 1; }
+          test ! -e "$ziel.alt" || { echo "Die Ablage ist nicht aufgeräumt."; exit 1; }
+          codesign --verify --deep --strict "$ziel"
+          bin="$(find "$ziel/Contents/MacOS" -maxdepth 1 -type f | head -1)"
+          "$bin" > start2.log 2>&1 &
+          pid=$!; sleep 12
+          if ! kill -0 "$pid" 2>/dev/null; then echo "Die ausgetauschte App startet nicht:"; cat start2.log; exit 1; fi
+          kill "$pid" || true
+          echo "Austausch und Neustart in Ordnung."
+
+      - name: Probe des Einzugs in den Ordner Programme (macOS)
+        if: matrix.ziel == 'mac'
+        # Wie in der Praxis: Abbild öffnen, Programm daraus starten. Es muss von selbst nach
+        # „Programme" ziehen und von dort laufen; ein zweiter Start aus dem Abbild darf
+        # nichts mehr kopieren, sondern nur dorthin wechseln.
+        run: |
+          ziel="/Applications/Ziffernlotse.app"; rm -rf "$ziel"
+          hdiutil attach ausgabe/Ziffernlotse-AppleSilicon.dmg -nobrowse -quiet
+          im_abbild="$(find /Volumes/Ziffernlotse -maxdepth 1 -name '*.app' | head -1)"; test -n "$im_abbild"
+          laeuft_aus_programme() { pgrep -f "^$ziel/Contents/MacOS/" > /dev/null; }
+          "$im_abbild/Contents/MacOS/Ziffernlotse" > einzug1.log 2>&1 &
+          for i in $(seq 1 40); do laeuft_aus_programme && break; sleep 1; done
+          test -d "$ziel" || { echo "Das Programm ist nicht nach Programme gezogen."; cat einzug1.log; exit 1; }
+          laeuft_aus_programme || { echo "Das Programm läuft nicht aus Programme."; cat einzug1.log; exit 1; }
+          codesign --verify --deep --strict "$ziel"
+          sleep 3
+          ! pgrep -f "^/Volumes/Ziffernlotse/" > /dev/null || { echo "Das Exemplar aus dem Abbild läuft noch."; exit 1; }
+          pkill -f "^$ziel/Contents/MacOS/" || true; sleep 2
+          stempel="$(stat -f %m "$ziel/Contents/Info.plist")"; touch -t 202001010000 "$ziel/Contents/Resources/probe-marke"
+          "$im_abbild/Contents/MacOS/Ziffernlotse" > einzug2.log 2>&1 &
+          for i in $(seq 1 40); do laeuft_aus_programme && break; sleep 1; done
+          laeuft_aus_programme || { echo "Der zweite Start hat nicht nach Programme übergeben."; cat einzug2.log; exit 1; }
+          test -e "$ziel/Contents/Resources/probe-marke" || { echo "Der zweite Start hat das Programm unnötig neu kopiert."; exit 1; }
+          pkill -f "^$ziel/Contents/MacOS/" || true
+          hdiutil detach /Volumes/Ziffernlotse -quiet || true
+          rm -rf "$ziel"
+          echo "Einzug und Übergabe in Ordnung (Info.plist $stempel)."
+
+      - name: Probe der Aktualisierung im Fenster
+        # Das echte Programm gegen einen Nachbau des Produktdienstes: Klick auf
+        # „Update installieren", und die Leiste muss jeden Schritt zeigen (programm/probe.cjs).
+        run: |
+          npx electron probe.cjs 2>&1 | tee probe.log | grep -E "LEISTE|KLICK|PROBE" || true
+          grep -q "PROBE: in Ordnung" probe.log
+          ZL_PROBE_FEHLER=1 npx electron probe.cjs 2>&1 | tee probe2.log | grep -E "LEISTE|KLICK|PROBE" || true
+          grep -q "PROBE: in Ordnung" probe2.log
+          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz eintragen, KI fragen — dann Neustart mit demselben
+          # Datenordner: Die Einträge müssen noch da sein, und „Werte zurücksetzen" leert sie.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/ziffernprobe"; rm -rf "$ZL_PROBE_ORDNER"
+          npx electron probe-ziffern.cjs 2>&1 | tee probe3.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE ZIFFERN: in Ordnung" probe3.log
+          ZL_PROBE_ZWEITER=1 npx electron probe-ziffern.cjs 2>&1 | tee probe4.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE ZIFFERN: in Ordnung" probe4.log
+          # Nach dem Testzeitraum: Prüfung und Zifferneingabe gesperrt, mit einer Lizenz wieder offen.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/lizenzprobe"; rm -rf "$ZL_PROBE_ORDNER"
+          ZL_PROBE_ABGELAUFEN=1 npx electron probe-ziffern.cjs 2>&1 | tee probe6.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE ZIFFERN: in Ordnung" probe6.log
+          # Gespeicherte Probeabrechnungen, zulässige Auswahlen, neuer EBM — drei Starts mit demselben Datenordner.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/speicherprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          for phase in 1 2 3; do
+            ZL_PROBE_PHASE=$phase npx electron probe-speicher.cjs 2>&1 | tee "probe5-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
+            grep -q "PROBE SPEICHER: in Ordnung" "probe5-$phase.log"
+          done
+
+      - name: Probe der stillen Einrichtung (Windows)
+        if: matrix.ziel == 'win'
+        # So installiert sich ein Update: Einrichtung still, danach muss das Programm da sein und starten.
+        shell: pwsh
+        run: |
+          $einrichtung = Join-Path $PWD 'ausgabe\Ziffernlotse-Setup.exe'
+          # Kein Rest aus den Proben davor darf noch laufen — eine laufende Fassung hält die Einrichtung auf.
+          Get-Process -Name 'Ziffernlotse','electron' -ErrorAction SilentlyContinue | Stop-Process -Force
+          $programm = $null
+          foreach ($anlauf in 1..2) {
+            $lauf = Start-Process -FilePath $einrichtung -ArgumentList '/S' -Wait -PassThru
+            Write-Host "Einrichtung, Anlauf ${anlauf}: Code $($lauf.ExitCode)"
+            # Die Einrichtung meldet sich mitunter zurück, bevor alle Dateien liegen — bis zu einer Minute warten.
+            foreach ($versuch in 1..30) {
+              $programm = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Depth 3 -Filter 'Ziffernlotse.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($programm) { break }
+              Start-Sleep -Seconds 2
+            }
+            if ($programm) { break }
+            Write-Host 'Nicht gefunden. Vorhanden ist:'
+            Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
+          }
+          if (-not $programm) { Write-Error 'Nach der stillen Einrichtung fehlt das Programm.'; exit 1 }
+          Write-Host "Installiert: $($programm.FullName)"
+          $lauf = Start-Process -FilePath $programm.FullName -PassThru
+          Start-Sleep -Seconds 12
+          if ($lauf.HasExited) { Write-Error "Das installierte Programm ist beim Start beendet worden (Code $($lauf.ExitCode))."; exit 1 }
+          # Zweiter Durchgang über die laufende Fassung — genau das geschieht beim Update.
+          Start-Process -FilePath $einrichtung -ArgumentList '--updated','/S' -Wait
+          if (-not (Test-Path $programm.FullName)) { Write-Error 'Nach dem Update fehlt das Programm.'; exit 1 }
+          Get-Process -Name 'Ziffernlotse' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host 'Stille Einrichtung und Update in Ordnung.'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.ziel }}
+          if-no-files-found: error
+          path: |
+            programm/ausgabe/Ziffernlotse-Setup.exe
+            programm/ausgabe/Ziffernlotse-AppleSilicon.dmg
+            programm/ausgabe/Ziffernlotse-AppleSilicon.zip
+
+  veroeffentlichen:
+    needs: [pruefen, bauen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.pruefen.outputs.version }}
+      EBM: ${{ needs.pruefen.outputs.ebm }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dateien
+          merge-multiple: true
+      - name: Veröffentlichung anlegen
+        run: |
+          ls -la dateien
+          # Prüfsummen der Dateien, mit denen sich das Programm selbst aktualisiert. Sie
+          # stehen im Text der Veröffentlichung; die Webanwendung reicht sie an das Programm weiter.
+          cd dateien
+          summen="$(sha256sum Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.zip | awk '{printf "%s\"%s\":\"%s\"", (NR>1?",":""), $2, $1}')"
+          cd ..
+          printf 'Programm zur lokalen Prüfung der Probeabrechnung. Gebaut aus %s.\nHerunterladen über die Website des Produkts.\n\nEBM-Stand: %s\nPrüfsummen: {%s}\n' "$GITHUB_SHA" "$EBM" "$summen" > notiz.md
+          cat notiz.md
+          # Erst als Entwurf, dann die Dateien (mit Wiederholung), zuletzt veröffentlichen:
+          # So ist nie eine Fassung sichtbar, der eine Datei fehlt.
+          gh release create "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Ziffernlotse $VERSION" --notes-file notiz.md
+          for datei in dateien/Ziffernlotse-Setup.exe dateien/Ziffernlotse-AppleSilicon.dmg dateien/Ziffernlotse-AppleSilicon.zip; do
+            for versuch in 1 2 3 4; do
+              if gh release upload "programm-v$VERSION" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
+              if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
+              sleep 15
+            done
+          done
+          gh release edit "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest

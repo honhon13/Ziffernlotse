@@ -1,0 +1,75 @@
+import { reiter, sichtbareReiter, type Programmeinstellungen, type Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
+import { PRODUKTNAME, PRODUKTZEILE } from '../../kern/produkt/marke'
+import { h } from './dom'
+import { lizenzzeile } from './lizenz'
+
+/**
+ * Die Seitenleiste: oben die Reiter in der eingestellten Reihenfolge, unten die
+ * Einstellungen. Welche Reiter es gibt, steht in `programmoberflaeche.ts`; hier
+ * kommt nur ihr Symbol dazu.
+ */
+
+/** Linienzeichnungen auf 24 × 24 — ein Pfad je Symbol. */
+const SYMBOLE: Record<Reiterkennung | 'einstellungen' | 'schmaler' | 'breiter', string> = {
+  pruefung: 'M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M9 3h6v4H9zM9 14l2 2 4-4',
+  ziffern: 'M5 9h14M5 15h14M10 4 8 20M16 4l-2 16',
+  regelwerk: 'M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 2h12v-4M9 8h6M9 12h4',
+  einstellungen: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  schmaler: 'M14 7l-5 5 5 5',
+  breiter: 'M10 7l5 5-5 5',
+}
+
+export function symbol(name: keyof typeof SYMBOLE): SVGElement {
+  const NS = 'http://www.w3.org/2000/svg'
+  const bild = document.createElementNS(NS, 'svg')
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '20', height: '20', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) bild.setAttribute(k, v)
+  const pfad = document.createElementNS(NS, 'path')
+  pfad.setAttribute('d', SYMBOLE[name])
+  bild.append(pfad)
+  return bild
+}
+
+export type Ansicht = Reiterkennung | 'einstellungen'
+
+export function seitenleiste({
+  einstellungen,
+  aktiv,
+  version,
+  wechsle,
+  schalteBreite,
+}: {
+  einstellungen: Programmeinstellungen
+  aktiv: Ansicht
+  version: string
+  wechsle: (ansicht: Ansicht) => void
+  schalteBreite: () => void
+}): HTMLElement {
+  const eintrag = (id: Ansicht, titel: string, hinweis: string) =>
+    h(
+      'button',
+      {
+        class: 'reiter',
+        // Schmal zeigt die Leiste nur Symbole — dann sagt der Tooltip, was es ist.
+        title: einstellungen.schmal ? titel : hinweis,
+        'aria-current': aktiv === id ? 'page' : undefined,
+        click: () => wechsle(id),
+      },
+      symbol(id),
+      h('span', { class: 'name' }, titel)
+    )
+
+  return h(
+    'aside',
+    { class: 'seitenleiste' },
+    h('div', { class: 'leistenkopf' }, h('img', { src: 'icon.png', alt: '' }), h('div', { class: 'name' }, h('b', {}, PRODUKTNAME), h('span', {}, einstellungen.praxisname || PRODUKTZEILE))),
+    h('nav', { 'aria-label': 'Reiter' }, ...sichtbareReiter(einstellungen).map((id) => eintrag(id, reiter(id).titel, reiter(id).hinweis))),
+    h(
+      'div',
+      { class: 'unten' },
+      lizenzzeile(einstellungen.schmal, () => wechsle('einstellungen')),
+      eintrag('einstellungen', 'Einstellungen', 'Praxis, Lizenz, Reiter, Darstellung, Updates, Daten'),
+      h('button', { class: 'reiter leise', title: einstellungen.schmal ? 'Seitenleiste verbreitern' : 'Seitenleiste auf Symbole verkleinern', 'aria-label': einstellungen.schmal ? 'Seitenleiste verbreitern' : 'Seitenleiste verkleinern', click: schalteBreite }, symbol(einstellungen.schmal ? 'breiter' : 'schmaler'), h('span', { class: 'name' }, 'Einklappen')),
+      h('p', { class: 'fassung' }, einstellungen.schmal ? version : `Version ${version}`)
+    )
+  )
+}

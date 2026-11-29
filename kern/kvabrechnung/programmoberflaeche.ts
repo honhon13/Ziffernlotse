@@ -1,0 +1,140 @@
+/**
+ * Reiter und Einstellungen des Programms.
+ *
+ * ── Ein neuer Reiter ────────────────────────────────────────────────────────
+ * 1. Hier in `PROGRAMMREITER` eintragen (Kennung, Titel, ein Satz dazu).
+ * 2. In `programm/src/oberflaeche.ts` unter `ANSICHTEN` sagen, was er zeichnet,
+ *    und in `programm/src/seitenleiste.ts` sein Symbol hinterlegen.
+ * Mehr nicht: Seitenleiste, Einstellungen (Reihenfolge, Ausblenden,
+ * Startansicht) und gespeicherte Einstellungen älterer Fassungen nehmen ihn von
+ * selbst auf — er erscheint am Ende der Reihenfolge.
+ *
+ * ── Tolerant lesen ──────────────────────────────────────────────────────────
+ * `leseEinstellungen` wirft nie und liefert immer etwas Brauchbares: Was eine
+ * Datei an Unbekanntem enthält (etwa einen Reiter, den es nicht mehr gibt),
+ * fällt weg; was ihr fehlt, kommt aus dem Standard.
+ *
+ * Diese Datei rechnet nur — sie kennt weder Datei noch Fenster.
+ */
+
+import { STANDARDPROFIL, leseProfil, type Profil } from '../produkt/regionen'
+
+export const PROGRAMMREITER = [
+  { id: 'pruefung', titel: 'Prüfung', hinweis: 'Probeabrechnung laden und gegen das Regelwerk prüfen' },
+  { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Frage' },
+  { id: 'regelwerk', titel: 'Regelwerk', hinweis: 'Alle Regeln der Prüfung zum Nachlesen' },
+] as const
+
+export type Reiterkennung = (typeof PROGRAMMREITER)[number]['id']
+export const REITERKENNUNGEN: readonly Reiterkennung[] = PROGRAMMREITER.map((r) => r.id)
+const istReiter = (wert: unknown): wert is Reiterkennung => REITERKENNUNGEN.includes(wert as Reiterkennung)
+export const reiter = (id: Reiterkennung) => PROGRAMMREITER.find((r) => r.id === id)!
+
+export const SCHRIFTGROESSEN = ['normal', 'gross', 'sehr-gross'] as const
+export type Schriftgroesse = (typeof SCHRIFTGROESSEN)[number]
+export const SCHRIFT_TITEL: Record<Schriftgroesse, string> = { normal: 'Normal', gross: 'Groß', 'sehr-gross': 'Sehr groß' }
+
+export interface Programmeinstellungen {
+  fassung: 1
+  /** Alle Reiter, in der Reihenfolge der Seitenleiste. */
+  reihenfolge: Reiterkennung[]
+  ausgeblendet: Reiterkennung[]
+  /** Womit das Programm öffnet: ein fester Reiter oder der zuletzt benutzte. */
+  start: Reiterkennung | 'zuletzt'
+  zuletzt: Reiterkennung | null
+  /** Seitenleiste nur mit Symbolen. */
+  schmal: boolean
+  schrift: Schriftgroesse
+  /** Geladene Probeabrechnungen auf diesem Rechner aufbewahren — sie stehen beim nächsten Start wieder da. */
+  abrechnungenSpeichern: boolean
+  /** Die EBM-Fassung, die das Programm zuletzt gezeigt hat (`Stand|erstellt`) — für den Hinweis nach einer Aktualisierung. */
+  ebmGesehen: string | null
+  /** KV-Bezirk, Fachgruppe und Praxissoftware — danach richtet sich, welche Regeln gelten. */
+  profil: Profil
+  /** Steht in der Seitenleiste unter dem Programmnamen. Leer ist erlaubt. */
+  praxisname: string
+  /** Die Einrichtung beim ersten Start ist abgeschlossen (samt Bestätigung des Hinweises zur Verantwortung). */
+  eingerichtet: boolean
+}
+
+export const standardeinstellungen = (): Programmeinstellungen => ({
+  fassung: 1,
+  reihenfolge: [...REITERKENNUNGEN],
+  ausgeblendet: [],
+  start: REITERKENNUNGEN[0],
+  zuletzt: null,
+  schmal: false,
+  schrift: 'normal',
+  abrechnungenSpeichern: true,
+  ebmGesehen: null,
+  profil: { ...STANDARDPROFIL },
+  praxisname: '',
+  eingerichtet: false,
+})
+
+export function leseEinstellungen(roh: unknown): Programmeinstellungen {
+  const r = (roh ?? {}) as Record<string, unknown>
+  const liste = (wert: unknown) => [...new Set((Array.isArray(wert) ? wert : []).filter(istReiter))]
+  const gespeichert = liste(r.reihenfolge)
+  // Reiter, die eine ältere Datei noch nicht kennt, kommen ans Ende.
+  const reihenfolge = [...gespeichert, ...REITERKENNUNGEN.filter((id) => !gespeichert.includes(id))]
+  let ausgeblendet = liste(r.ausgeblendet)
+  // Mindestens ein Reiter bleibt sichtbar.
+  if (ausgeblendet.length >= reihenfolge.length) ausgeblendet = []
+  const sichtbar = reihenfolge.filter((id) => !ausgeblendet.includes(id))
+  return {
+    fassung: 1,
+    reihenfolge,
+    ausgeblendet,
+    start: r.start === 'zuletzt' ? 'zuletzt' : istReiter(r.start) && sichtbar.includes(r.start) ? r.start : sichtbar[0],
+    zuletzt: istReiter(r.zuletzt) ? r.zuletzt : null,
+    schmal: r.schmal === true,
+    schrift: SCHRIFTGROESSEN.includes(r.schrift as Schriftgroesse) ? (r.schrift as Schriftgroesse) : 'normal',
+    abrechnungenSpeichern: r.abrechnungenSpeichern !== false,
+    ebmGesehen: typeof r.ebmGesehen === 'string' && r.ebmGesehen.length <= 40 ? r.ebmGesehen : null,
+    profil: leseProfil(r.profil),
+    praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
+    eingerichtet: r.eingerichtet === true,
+  }
+}
+
+/** Die Reiter der Seitenleiste, in ihrer Reihenfolge. */
+export function sichtbareReiter(e: Programmeinstellungen): Reiterkennung[] {
+  return e.reihenfolge.filter((id) => !e.ausgeblendet.includes(id))
+}
+
+/** Der Reiter, mit dem das Programm öffnet. */
+export function startreiter(e: Programmeinstellungen): Reiterkennung {
+  const sichtbar = sichtbareReiter(e)
+  const wunsch = e.start === 'zuletzt' ? e.zuletzt : e.start
+  return wunsch && sichtbar.includes(wunsch) ? wunsch : sichtbar[0]
+}
+
+/** Schiebt einen Reiter um einen Platz nach oben (-1) oder unten (+1). */
+export function verschiebe(e: Programmeinstellungen, id: Reiterkennung, richtung: -1 | 1): Programmeinstellungen {
+  const von = e.reihenfolge.indexOf(id)
+  const nach = von + richtung
+  if (von < 0 || nach < 0 || nach >= e.reihenfolge.length) return e
+  const reihenfolge = [...e.reihenfolge]
+  ;[reihenfolge[von], reihenfolge[nach]] = [reihenfolge[nach], reihenfolge[von]]
+  return { ...e, reihenfolge }
+}
+
+/** Blendet einen Reiter aus oder ein. Der letzte sichtbare bleibt; ein fester Startreiter weicht auf den ersten sichtbaren. */
+export function setzeSichtbar(e: Programmeinstellungen, id: Reiterkennung, sichtbar: boolean): Programmeinstellungen {
+  const ausgeblendet = sichtbar ? e.ausgeblendet.filter((x) => x !== id) : [...new Set([...e.ausgeblendet, id])]
+  if (ausgeblendet.length >= e.reihenfolge.length) return e
+  const neu = { ...e, ausgeblendet }
+  return neu.start !== 'zuletzt' && ausgeblendet.includes(neu.start) ? { ...neu, start: sichtbareReiter(neu)[0] } : neu
+}
+
+/**
+ * Hat sich der hinterlegte EBM geändert, seit das Programm ihn zuletzt gezeigt
+ * hat? Beim allerersten Start gibt es nichts zu melden.
+ */
+export function ebmWechsel(gesehen: string | null, stand: string, erstellt: string): { bisher: string; jetzt: string } | null {
+  const kennung = `${stand}|${erstellt}`
+  if (!gesehen || gesehen === kennung) return null
+  const [alterStand, alterTag] = gesehen.split('|')
+  return { bisher: alterStand === stand ? `${alterStand} (Fassung vom ${alterTag})` : alterStand, jetzt: alterStand === stand ? `${stand} (Fassung vom ${erstellt})` : stand }
+}

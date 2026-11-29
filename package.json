@@ -1,0 +1,29 @@
+{
+  "name": "ziffernlotse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ziffernlotse — prüft die Probeabrechnung einer Arztpraxis lokal. Programm, Regelkern und Produktdienst.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lizenz": "tsx werkzeuge/lizenz.ts",
+    "ebm": "tsx werkzeuge/ebm-aktualisieren.ts"
+  },
+  "dependencies": {
+    "next": "^15.3.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.23.4",
+    "typescript": "^5.7.0",
+    "vitest": "4.1.10"
+  }
+}

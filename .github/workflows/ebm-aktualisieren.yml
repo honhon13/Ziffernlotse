@@ -1,0 +1,107 @@
+# Hält den hinterlegten EBM auf dem Stand der KBV.
+#
+# ── Was er tut ──────────────────────────────────────────────────────────────
+# Prüft auf der Seite der KBV, welche Gesamtfassung des EBM die aktuelle ist.
+# Ist sie neuer als die hinterlegte (oder dasselbe Quartal neu herausgegeben),
+# lädt er das PDF, erzeugt daraus Prüfzeiten, Preise, Wortlaut und Regeltabelle
+# neu, lässt die Tests laufen und schreibt das Ergebnis auf `main`. Danach
+# stößt er den Bau des Programms an — die neue Fassung kommt als Update zu den
+# Praxen.
+#
+# ── Wann ────────────────────────────────────────────────────────────────────
+#   · jeden Montag früh von selbst;
+#   · auf Knopfdruck unter Actions → „Run workflow".
+#
+# ── Was schiefgehen kann — und dann passiert ────────────────────────────────
+# Ändert die KBV den Aufbau des PDF oder ihrer Seite, versteht das Skript eine
+# Zeile nicht und bricht ab; ebenso, wenn danach ein Test scheitert. Dann wird
+# NICHTS geschrieben: Die hinterlegte Fassung bleibt, und dieser Lauf steht
+# rot unter „Actions". Die Skripte sind dann anzupassen
+# (werkzeuge/ebm-pruefzeiten.ts, werkzeuge/ebm-legenden.ts).
+#
+# Der Lauf liest zwei öffentliche Adressen der KBV und schreibt vier Dateien
+# im Repository. Daten einer Praxis kommen darin nicht vor.
+
+name: EBM aktualisieren
+
+on:
+  workflow_dispatch:
+    inputs:
+      erzwingen:
+        description: 'Dieselbe EBM-Fassung noch einmal durchrechnen (nach Änderungen an den Skripten)'
+        type: boolean
+        default: false
+  schedule:
+    # Montags 04:17 UTC — nicht zur vollen Stunde, da ist bei GitHub Andrang.
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: write
+  # Um nach einer neuen Fassung den Bau des Programms „Ziffernlotse" anzustoßen.
+  actions: write
+
+concurrency:
+  group: ebm-aktualisieren
+  cancel-in-progress: false
+
+jobs:
+  aktualisieren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Repository holen
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: pdftotext installieren
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Fassung der KBV prüfen und Daten neu erzeugen
+        id: ebm
+        env:
+          EBM_ERZWINGEN: ${{ inputs.erzwingen && '1' || '' }}
+        run: npx tsx werkzeuge/ebm-aktualisieren.ts
+
+      - name: Tests
+        if: steps.ebm.outputs.geaendert == 'true'
+        run: npx vitest run kern/ziffernvorschlag kern/kvabrechnung
+
+      # Scheitern die Tests an der neuen Tabelle, lässt sie sich so ansehen, ohne den Abgleich zu wiederholen.
+      # Sie enthält nur Ziffern und Zahlen aus dem öffentlichen EBM.
+      - name: Erzeugte Regeltabelle zeigen, wenn die Tests scheitern
+        if: failure()
+        run: cat kern/kvabrechnung/ebmregeln.daten.ts
+
+      - name: Auf main schreiben
+        if: steps.ebm.outputs.geaendert == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAND: ${{ steps.ebm.outputs.stand }}
+          ERSTELLT: ${{ steps.ebm.outputs.erstellt }}
+          BISHER: ${{ steps.ebm.outputs.bisher }}
+        run: |
+          # Die Adresse gehört zum Konto des Repositorys: So erkennt Vercel
+          # den Commit als einen des Kontos und rollt den Dienst neu aus.
+          git config user.name "Ziffernlotse Automatik"
+          git config user.email "156366147+honhon13@users.noreply.github.com"
+          git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
+          if git diff --cached --quiet; then
+            echo "Die erzeugten Dateien sind unverändert."
+            exit 0
+          fi
+          git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
+          git push origin HEAD:main
+          # Ein Push dieses Ablaufs löst keine anderen Abläufe aus. Das Programm „Ziffernlotse" trägt den
+          # EBM aber in sich — also seinen Bau ausdrücklich anstoßen. Die neue Version nennt die
+          # EBM-Fassung, und die Programme auf den Praxisrechnern holen sie beim nächsten Start von selbst.
+          gh workflow run programm.yml --repo "$GITHUB_REPOSITORY" --ref main

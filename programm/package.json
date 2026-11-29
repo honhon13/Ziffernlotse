@@ -1,0 +1,56 @@
+{
+  "name": "ziffernlotse",
+  "productName": "Ziffernlotse",
+  "version": "1.0.0",
+  "description": "Ziffernlotse — prüft die Probeabrechnung (.CON) einer Arztpraxis lokal, ohne dass Daten den Rechner verlassen.",
+  "author": "Ziffernlotse",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "bauen": "node bauen.mjs",
+    "start": "node bauen.mjs && electron .",
+    "paket:win": "node bauen.mjs && electron-builder --win nsis --x64 --publish never",
+    "paket:mac": "node bauen.mjs && electron-builder --mac dir --arm64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "25.1.8",
+    "esbuild": "0.24.0"
+  },
+  "build": {
+    "appId": "app.ziffernlotse.programm",
+    "productName": "Ziffernlotse",
+    "files": [
+      "main.cjs",
+      "aktualisierung.cjs",
+      "dienste.cjs",
+      "lizenz.cjs",
+      "preload.cjs",
+      "erzeugt/**/*",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "ausgabe",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "Ziffernlotse-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Ziffernlotse",
+      "language": "1031"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.medical",
+      "identity": null,
+      "target": "dir"
+    }
+  }
+}

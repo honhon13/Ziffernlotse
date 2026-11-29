@@ -1,0 +1,105 @@
+/**
+ * Lizenzen ausstellen — das Werkzeug des Anbieters.
+ *
+ *   npm run lizenz -- schluesselpaar
+ *       Einmal am Anfang (und bei einem Schlüsselwechsel): erzeugt das
+ *       Schlüsselpaar. Der PRIVATE Schlüssel kommt in eine Datei außerhalb
+ *       des Repositorys (Standard: ~/.ziffernlotse/lizenz-privat.pem, nur für
+ *       den eigenen Benutzer lesbar); der ÖFFENTLICHE wird in
+ *       `kern/produkt/lizenzschluessel.ts` eingetragen. Diese Änderung
+ *       committen und pushen — ab dem nächsten Bau nimmt das Programm
+ *       Lizenzen an.
+ *
+ *   npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 [--ki] [--region kvwl]
+ *       Gibt den Lizenzschlüssel aus, den die Praxis im Programm einträgt.
+ *
+ *   npm run lizenz -- pruefen "<Lizenzschlüssel>"
+ *       Zeigt, was in einem Schlüssel steht und ob das Programm ihn annimmt.
+ *
+ * Überall: `--schluessel <Datei>` nennt eine andere Datei für den privaten
+ * Schlüssel.
+ *
+ * ── Den privaten Schlüssel hüten ────────────────────────────────────────────
+ * Wer ihn hat, kann Lizenzen ausstellen. Er gehört in eine Sicherung (etwa
+ * den Passwortmanager) und nie in das Repository, eine E-Mail oder einen Chat.
+ * Geht er verloren, lassen sich bestehende Lizenzen nicht verlängern: Dann ein
+ * neues Paar erzeugen — der alte öffentliche Schlüssel bleibt in der Liste,
+ * bis die alten Lizenzen abgelaufen sind.
+ */
+
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { MERKMALE, alsTag, bewerte, pruefeSchluessel, standtext, stelleAus, type Merkmal } from '../kern/produkt/lizenz'
+import { LIZENZ_OEFFENTLICH } from '../kern/produkt/lizenzschluessel'
+import { REGIONEN } from '../kern/produkt/regionen'
+
+const LISTE = join('kern', 'produkt', 'lizenzschluessel.ts')
+const [befehl, ...rest] = process.argv.slice(2)
+
+function wert(name: string): string | undefined {
+  const stelle = rest.indexOf(`--${name}`)
+  return stelle >= 0 ? rest[stelle + 1] : undefined
+}
+const hat = (name: string) => rest.includes(`--${name}`)
+const privatdatei = () => wert('schluessel') ?? join(homedir(), '.ziffernlotse', 'lizenz-privat.pem')
+
+function ende(meldung: string): never {
+  console.error(meldung)
+  process.exit(1)
+}
+
+if (befehl === 'schluesselpaar') {
+  const datei = privatdatei()
+  if (existsSync(datei)) ende(`Es gibt schon einen privaten Schlüssel: ${datei}\nEr wird nicht überschrieben. Für einen Wechsel eine andere Datei nennen (--schluessel <Datei>).`)
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+  mkdirSync(dirname(datei), { recursive: true })
+  writeFileSync(datei, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 })
+  chmodSync(datei, 0o600)
+  const oeffentlich = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
+
+  // Den öffentlichen Schlüssel vorn in die Liste: Der neueste steht zuerst, ältere bleiben gültig.
+  const bisher = readFileSync(LISTE, 'utf8')
+  const anker = /export const LIZENZ_OEFFENTLICH: readonly string\[\] = \[([^\]]*)\]/
+  const fund = anker.exec(bisher)
+  if (!fund) ende(`Die Liste in ${LISTE} ließ sich nicht lesen. Bitte von Hand eintragen:\n  '${oeffentlich}'`)
+  const alte = fund[1].split(',').map((s) => s.trim()).filter(Boolean)
+  writeFileSync(LISTE, bisher.replace(anker, `export const LIZENZ_OEFFENTLICH: readonly string[] = [\n${[`'${oeffentlich}'`, ...alte].map((s) => `  ${s},`).join('\n')}\n]`))
+
+  console.log(`Privater Schlüssel:    ${datei}  (nur für Sie lesbar — bitte sichern, nie weitergeben)`)
+  console.log(`Öffentlicher Schlüssel: ${oeffentlich}`)
+  console.log(`Eingetragen in:        ${LISTE}`)
+  console.log('\nNächster Schritt: diese Datei committen und pushen. Ab dem nächsten Bau nimmt das Programm Lizenzen an.')
+  console.log('Der Produktdienst liest dieselbe Liste und prüft damit, wer die KI-Frage stellen darf.')
+} else if (befehl === 'ausstellen') {
+  const nr = wert('nr')
+  const kunde = wert('kunde')
+  const bis = wert('bis')
+  if (!nr || !kunde || !bis) ende('Aufruf: npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 [--ki] [--region kvwl]')
+  const bezirk = wert('region') ?? 'kvwl'
+  if (!REGIONEN.some((r) => r.id === bezirk)) ende(`Den KV-Bezirk „${bezirk}" gibt es nicht. Bekannt: ${REGIONEN.map((r) => r.id).join(', ')}`)
+  const datei = privatdatei()
+  if (!existsSync(datei)) ende(`Der private Schlüssel fehlt: ${datei}\nEinmal anlegen mit: npm run lizenz -- schluesselpaar`)
+  const merkmale = MERKMALE.filter((m): m is Merkmal => hat(m))
+  let schluessel: string
+  try {
+    schluessel = stelleAus({ nr, kunde, bis, merkmale, regionen: [bezirk], ausgestellt: alsTag(Date.now()) }, createPrivateKey(readFileSync(datei)))
+  } catch (fehler) {
+    ende(fehler instanceof Error ? `${fehler.message} (--bis als JJJJ-MM-TT)` : 'Die Lizenz ließ sich nicht ausstellen.')
+  }
+  if (!pruefeSchluessel(schluessel, LIZENZ_OEFFENTLICH)) {
+    console.error('ACHTUNG: Das Programm würde diese Lizenz NICHT annehmen — der öffentliche Schlüssel zu dieser Datei steht nicht in der Liste.')
+    console.error(`Prüfen Sie ${LISTE} (und ob sie committet ist).\n`)
+  }
+  console.error(`Lizenz ${nr} für „${kunde}", gültig bis ${bis}, Bezirk ${bezirk}, Zusätze: ${merkmale.join(', ') || 'keine'}\n`)
+  // Nur der Schlüssel auf die Standardausgabe — so lässt er sich in eine Datei leiten.
+  console.log(schluessel)
+} else if (befehl === 'pruefen') {
+  const lizenz = pruefeSchluessel(rest.filter((r) => !r.startsWith('--')).join(''), LIZENZ_OEFFENTLICH)
+  if (!lizenz) ende('Das Programm nimmt diesen Schlüssel nicht an: Er ist unvollständig, verändert oder mit einem unbekannten Schlüssel unterschrieben.')
+  console.log(lizenz)
+  console.log(standtext(bewerte({ lizenz, ersterStart: alsTag(Date.now()), heute: alsTag(Date.now()) })))
+} else {
+  ende('Befehle: schluesselpaar | ausstellen | pruefen — siehe den Kopf von werkzeuge/lizenz.ts')
+}

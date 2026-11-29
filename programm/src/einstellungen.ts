@@ -1,0 +1,293 @@
+import {
+  PROGRAMMREITER,
+  SCHRIFTGROESSEN,
+  SCHRIFT_TITEL,
+  leseEinstellungen,
+  setzeSichtbar,
+  sichtbareReiter,
+  standardeinstellungen,
+  verschiebe,
+  type Programmeinstellungen,
+  type Reiterkennung,
+  type Schriftgroesse,
+} from '../../kern/kvabrechnung/programmoberflaeche'
+import './bruecke'
+import { h } from './dom'
+import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
+import { symbol } from './seitenleiste'
+
+/**
+ * Die Einstellungen des Programms: Reiter (Reihenfolge, Ausblenden,
+ * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Lizenz, Updates und die Daten auf diesem
+ * Rechner. Gespeichert in `einstellungen.json` im Datenordner — sie überstehen
+ * Schließen und Updates.
+ */
+
+const ERSATZSPEICHER = 'ziffernlotse.einstellungen'
+
+export const e = {
+  werte: standardeinstellungen(),
+  update: null as null | 'sucht' | 'neuer' | 'aktuell' | 'unerreichbar',
+  ordner: null as string | null,
+  hakenFrage: false,
+  standardFrage: false,
+}
+
+/** Schriftgröße und Breite der Leiste wirken über Kennzeichen am Wurzelelement (stil.css). */
+export function wendeDarstellungAn(): void {
+  document.documentElement.dataset.schrift = e.werte.schrift
+}
+
+export async function ladeEinstellungen(): Promise<void> {
+  try {
+    e.werte = leseEinstellungen(window.ziffernlotse ? await window.ziffernlotse.einstellungen.lade() : JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null'))
+  } catch {
+    e.werte = standardeinstellungen()
+  }
+  wendeDarstellungAn()
+}
+
+export function aendereEinstellungen(neu: Programmeinstellungen): void {
+  if (neu === e.werte) return
+  e.werte = neu
+  wendeDarstellungAn()
+  try {
+    if (window.ziffernlotse) void window.ziffernlotse.einstellungen.speichere(neu).catch(() => {})
+    else localStorage.setItem(ERSATZSPEICHER, JSON.stringify(neu))
+  } catch {
+    // Ohne Speicher gelten die Einstellungen, bis das Programm schließt.
+  }
+}
+
+export interface Einstellungsumfeld {
+  zeichne: (fokus?: string) => void
+  version: string
+  regeln: number
+  /** Wie viele Erledigt-Haken gespeichert sind — und wie man sie löscht. */
+  erledigt: number
+  loescheErledigt: () => void
+  /** EBM-Fassung in diesem Programm: „4/2026" und der Tag, an dem die KBV sie erzeugt hat. */
+  ebm: { stand: string; erstellt: string }
+  /** Wie viele Probeabrechnungen gerade geladen sind — und was die Einstellung dazu auslöst. */
+  abrechnungen: number
+  speichereAbrechnungen: () => void
+  loescheAbrechnungen: () => void
+  /** Nach einem anderen KV-Bezirk oder einer anderen Fachgruppe gelten andere Regeln: neu prüfen. */
+  profilGeaendert: () => void
+  geheZu: (id: Reiterkennung) => void
+}
+
+function karte(titel: string, hinweis: string, ...inhalt: (Node | null)[]): HTMLElement {
+  return h('section', { class: 'karte' }, h('h2', {}, titel), h('p', { class: 'hinweis' }, hinweis), ...inhalt)
+}
+
+function schalter(id: string, an: boolean, titel: string, unter: string, aendere: (an: boolean) => void, gesperrt = false): HTMLElement {
+  return h(
+    'label',
+    { class: 'schalter' },
+    h('input', { id, type: 'checkbox', role: 'switch', checked: an, disabled: gesperrt, change: (ereignis) => aendere((ereignis.target as HTMLInputElement).checked) }),
+    h('span', {}, titel, h('small', {}, unter))
+  )
+}
+
+export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
+  const setze = (neu: Programmeinstellungen, fokus?: string) => {
+    aendereEinstellungen(neu)
+    u.zeichne(fokus)
+  }
+  const sichtbar = sichtbareReiter(e.werte)
+
+  // ── Reiter ──
+  const reihen = h('ol', { class: 'reiterliste' })
+  e.werte.reihenfolge.forEach((id, platz) => {
+    const r = PROGRAMMREITER.find((x) => x.id === id)!
+    const an = sichtbar.includes(id)
+    reihen.append(
+      h(
+        'li',
+        { class: an ? '' : 'aus' },
+        h('span', { class: 'bild' }, symbol(id)),
+        h('span', { class: 'was' }, h('b', {}, r.titel), h('span', {}, r.hinweis)),
+        h('button', { id: `hoch-${id}`, class: 'knopf klein', 'aria-label': `${r.titel} nach oben`, disabled: platz === 0, click: () => setze(verschiebe(e.werte, id, -1), platz - 1 === 0 ? `runter-${id}` : `hoch-${id}`) }, '↑'),
+        h('button', { id: `runter-${id}`, class: 'knopf klein', 'aria-label': `${r.titel} nach unten`, disabled: platz === e.werte.reihenfolge.length - 1, click: () => setze(verschiebe(e.werte, id, 1), platz + 1 === e.werte.reihenfolge.length - 1 ? `hoch-${id}` : `runter-${id}`) }, '↓'),
+        h(
+          'label',
+          { class: 'zeigen' },
+          h('input', { id: `zeigen-${id}`, type: 'checkbox', checked: an, disabled: an && sichtbar.length === 1, 'aria-label': `${r.titel} in der Seitenleiste zeigen`, change: (ereignis) => setze(setzeSichtbar(e.werte, id, (ereignis.target as HTMLInputElement).checked), `zeigen-${id}`) }),
+          'Zeigen'
+        )
+      )
+    )
+  })
+  const start = h('select', { id: 'startreiter', 'aria-label': 'Beim Start öffnen', change: (ereignis) => setze({ ...e.werte, start: (ereignis.target as HTMLSelectElement).value as Reiterkennung | 'zuletzt' }, 'startreiter') }, h('option', { value: 'zuletzt', selected: e.werte.start === 'zuletzt' }, 'Zuletzt benutzter Reiter'))
+  for (const id of sichtbar) start.append(h('option', { value: id, selected: e.werte.start === id }, PROGRAMMREITER.find((x) => x.id === id)!.titel))
+
+  // ── Darstellung ──
+  const schrift = h('div', { class: 'leiste', role: 'group', 'aria-label': 'Schriftgröße' })
+  for (const s of SCHRIFTGROESSEN) schrift.append(h('button', { id: `schrift-${s}`, class: 'knopf', 'aria-pressed': String(e.werte.schrift === s), click: () => setze({ ...e.werte, schrift: s as Schriftgroesse }, `schrift-${s}`) }, SCHRIFT_TITEL[s]))
+
+  // ── Updates ──
+  const updatetext = { sucht: 'Suche …', neuer: 'Es gibt eine neuere Fassung — oben erscheint die Leiste „Update verfügbar“.', aktuell: 'Das Programm ist auf dem neuesten Stand.', unerreichbar: 'Der Dienst für Updates ist nicht erreichbar. Besteht eine Internetverbindung?' }
+
+  return [
+    h('div', { class: 'seitentitel' }, h('h1', {}, 'Einstellungen'), h('p', { class: 'fuss' }, 'Gelten für dieses Programm auf diesem Rechner und bleiben über Updates erhalten.')),
+    karte(
+      'Reiter',
+      'Reihenfolge in der Seitenleiste ändern, Reiter ausblenden und festlegen, womit das Programm öffnet.',
+      reihen,
+      h('div', { class: 'leiste unten' }, h('label', { class: 'beschriftung', for: 'startreiter' }, 'Beim Start öffnen'), start)
+    ),
+    karte(
+      'Darstellung',
+      'Wie das Programm aussieht.',
+      h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Schriftgröße'), schrift),
+      schalter('schmal', e.werte.schmal, 'Seitenleiste schmal', 'Nur Symbole — mehr Platz für den Inhalt. Geht auch über den Pfeil unten in der Leiste.', (an) => setze({ ...e.werte, schmal: an }, 'schmal'))
+    ),
+    karte(
+      'Praxis',
+      'Danach richtet sich, welche Regeln gelten: Der EBM gilt überall, Impf- und DMP-Ziffern regelt jede KV selbst.',
+      h(
+        'div',
+        { class: 'feldzeile' },
+        h('label', { class: 'beschriftung', for: 'praxisname' }, 'Name der Praxis'),
+        h('input', { id: 'praxisname', type: 'text', maxlength: 80, autocomplete: 'off', value: e.werte.praxisname, placeholder: 'steht in der Seitenleiste', change: (ereignis) => setze({ ...e.werte, praxisname: (ereignis.target as HTMLInputElement).value.trim().slice(0, 80) }, 'praxisname') })
+      ),
+      profilfelder(e.werte.profil, (profil, fokus) => {
+        aendereEinstellungen({ ...e.werte, profil })
+        u.profilGeaendert()
+        // Eine Lizenz gilt je KV-Bezirk — der Stand kann sich mit dem Bezirk ändern.
+        void ladeLizenz().then(() => u.zeichne(fokus))
+      })
+    ),
+    lizenzkarte(u.zeichne),
+    karte(
+      'Updates',
+      `Installiert ist die Fassung ${u.version} mit ${u.regeln} Regeln und dem EBM ${u.ebm.stand} (Fassung der KBV vom ${u.ebm.erstellt}). Das Programm fragt bei jedem Start und zweimal am Tag nach einer neueren. Bringt sie einen neuen EBM mit, lädt es sie beim Start von selbst und meldet es danach.`,
+      h(
+        'div',
+        { class: 'leiste unten' },
+        h(
+          'button',
+          {
+            id: 'update-suchen',
+            class: 'knopf',
+            disabled: e.update === 'sucht' || !window.ziffernlotse,
+            click: () => {
+              e.update = 'sucht'
+              u.zeichne()
+              void (window.ziffernlotse?.programm.sucheAktualisierung() ?? Promise.resolve('unerreichbar' as const))
+                .catch(() => 'unerreichbar' as const)
+                .then((stand) => {
+                  e.update = stand
+                  u.zeichne('update-suchen')
+                })
+            },
+          },
+          'Nach Updates suchen'
+        ),
+        e.update ? h('span', { class: 'fuss', role: 'status' }, updatetext[e.update]) : null
+      )
+    ),
+    karte(
+      'Daten auf diesem Rechner',
+      'Gespeichert sind die Erledigt-Haken der Prüfung, die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die geladenen Probeabrechnungen. Nur die Probeabrechnungen enthalten Patientendaten.',
+      schalter(
+        'abrechnungen-speichern',
+        e.werte.abrechnungenSpeichern,
+        'Probeabrechnungen auf diesem Rechner speichern',
+        `Die geladenen .CON-Dateien bleiben im Datenordner und sind beim nächsten Start wieder da; je Quartal nur die jüngste Fassung. Sie enthalten Namen, Geburtsdaten und Diagnosen: Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist. Ausschalten löscht die gespeicherten Dateien sofort.`,
+        (an) => {
+          aendereEinstellungen({ ...e.werte, abrechnungenSpeichern: an })
+          if (an) u.speichereAbrechnungen()
+          else void window.ziffernlotse?.abrechnungen.loescheAlle().catch(() => {})
+          u.zeichne('abrechnungen-speichern')
+        },
+        !window.ziffernlotse
+      ),
+      h(
+        'div',
+        { class: 'leiste unten' },
+        h(
+          'button',
+          {
+            class: 'knopf',
+            disabled: !window.ziffernlotse,
+            click: () => {
+              void window.ziffernlotse?.programm.oeffneDatenordner().then((antwort) => {
+                e.ordner = antwort.ok ? null : 'Der Datenordner ließ sich nicht öffnen.'
+                if (e.ordner) u.zeichne()
+              })
+            },
+          },
+          'Datenordner öffnen'
+        ),
+        h('button', { class: 'knopf', click: () => u.geheZu('ziffern') }, 'Zifferneingabe: Werte zurücksetzen …'),
+        h('button', { id: 'abrechnungen-loeschen', class: 'knopf', disabled: u.abrechnungen === 0, click: u.loescheAbrechnungen }, `Probeabrechnungen entfernen (${u.abrechnungen})`),
+        e.hakenFrage
+          ? null
+          : h(
+              'button',
+              {
+                id: 'haken-loeschen',
+                class: 'knopf',
+                disabled: u.erledigt === 0,
+                click: () => {
+                  e.hakenFrage = true
+                  u.zeichne('haken-ja')
+                },
+              },
+              `Erledigt-Haken löschen (${u.erledigt.toLocaleString('de-DE')})`
+            )
+      ),
+      e.hakenFrage
+        ? h(
+            'div',
+            { class: 'leiste unten rueckfrage' },
+            h('span', {}, `${u.erledigt.toLocaleString('de-DE')} Erledigt-Haken löschen? Die Hinweise gelten danach wieder als offen.`),
+            h(
+              'button',
+              {
+                id: 'haken-ja',
+                class: 'knopf gefahr',
+                click: () => {
+                  u.loescheErledigt()
+                  e.hakenFrage = false
+                  u.zeichne()
+                },
+              },
+              'Ja, löschen'
+            ),
+            h(
+              'button',
+              {
+                class: 'knopf',
+                click: () => {
+                  e.hakenFrage = false
+                  u.zeichne('haken-loeschen')
+                },
+              },
+              'Abbrechen'
+            )
+          )
+        : null,
+      e.ordner ? h('p', { class: 'fehler' }, e.ordner) : null
+    ),
+    karte(
+      'Auf Standard zurücksetzen',
+      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Lizenz, Einträge und Haken bleiben.',
+      h(
+        'div',
+        { class: 'leiste unten' },
+        h(
+          'button',
+          {
+            id: 'standard',
+            class: 'knopf',
+            click: () => setze({ ...standardeinstellungen(), zuletzt: e.werte.zuletzt, ebmGesehen: e.werte.ebmGesehen, profil: e.werte.profil, praxisname: e.werte.praxisname, eingerichtet: e.werte.eingerichtet }, 'standard'),
+          },
+          'Einstellungen zurücksetzen'
+        )
+      )
+    ),
+  ]
+}
