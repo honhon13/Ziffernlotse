@@ -1,4 +1,4 @@
-// Baut, was das Programm vor dem Start braucht — Oberfläche, Kern und Stand:
+// Baut, was das Programm vor dem Start braucht:
 //
 //   app/programm.js     die Oberfläche samt Leser und Regelwerk aus `kern/` —
 //                       EINE Datei für das Fenster
