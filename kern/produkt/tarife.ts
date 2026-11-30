@@ -8,7 +8,10 @@
  * die vor den Tarifen ausgestellt wurden, gelten unverändert weiter.
  *
  * Preise sind Nettopreise je Praxis und Monat; das Produkt richtet sich an
- * Praxen, nicht an Verbraucher.
+ * Praxen, nicht an Verbraucher. Abgerechnet wird JÄHRLICH im Voraus
+ * (`preisJahr`): Eine Lizenz gilt ein Jahr, ein Schlüssel je Jahr. So muss
+ * die Praxis nur einmal im Jahr einen neuen Schlüssel eintragen, und das
+ * Programm braucht für die Lizenz weiterhin keine Verbindung.
  */
 
 import type { Merkmal } from './lizenzstand'
@@ -57,6 +60,12 @@ export const TARIFE: readonly Tarif[] = [
     ],
   },
 ]
+
+/** Abrechnungszeitraum in Monaten — ein Jahr. */
+export const ABRECHNUNG_MONATE = 12
+
+/** Euro je Jahr, netto — so viel wird je Abrechnung fällig. */
+export const preisJahr = (t: Tarif): number => t.preisMonat * ABRECHNUNG_MONATE
 
 export const tarif = (id: TarifId): Tarif => TARIFE.find((t) => t.id === id)!
 

@@ -17,7 +17,7 @@ Dieses Repository enthält das ganze Produkt:
 
 - Regelwerk für **hausärztliche Praxen im Bezirk der KV Westfalen-Lippe**. Andere Bezirke und Fachgruppen stehen im Programm als „in Vorbereitung" — die Stellen dafür sind angelegt (`docs/erweitern.md`).
 - **30 Tage Test** ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
-- **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst) — `kern/produkt/tarife.ts`.
+- **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst), jährlich abgerechnet über Paddle — `kern/produkt/tarife.ts`.
 - Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
 
 ## In Betrieb nehmen
@@ -49,5 +49,5 @@ Nicht Teil dieses Repositorys und nicht durch Code zu lösen:
 
 - **Rechtliches:** AGB, Datenschutzerklärung und Impressum sind Entwürfe. Haftung, Nutzungsrechte am EBM (KBV) und die Frage einer Zertifizierung sind zu klären.
 - **Signierte Installationsdateien:** Dafür braucht es gekaufte Zertifikate (Windows-Codesignatur, Apple Developer ID). Bis dahin warnen Windows und macOS beim ersten Start.
-- **Bezahlung:** Lizenzen werden von Hand ausgestellt. Ein Zahlungsanbieter lässt sich später an `werkzeuge/lizenz.ts` anschließen.
+- **Bezahlung:** Paddle ist angeschlossen (jährliches Abo, Lizenz automatisch). Konto bei Paddle und Resend einrichten: `docs/betrieb.md`, Abschnitt 2a.
 - **Fachliche Abnahme** des Regelwerks und Erprobung des Lesers an Dateien anderer Praxissoftware.

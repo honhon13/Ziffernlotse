@@ -1,10 +1,12 @@
 import { REGELN } from '@kern/kvabrechnung/regeln'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { TARIFE, preistext, tarif } from '@kern/produkt/tarife'
+import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
 import { REGIONEN, STANDARDPROFIL, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { anbieter } from '@/lib/anbieter'
+import { ladeKasse } from '@/lib/paddle'
+import { Kaufknopf } from './kaufknopf'
 import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt.
@@ -19,6 +21,7 @@ const ARTEN = [
 
 export default async function Startseite() {
   const a = anbieter()
+  const kasse = ladeKasse()
   const auskunft = await ladeProgrammstand()
   const stand = auskunft.ok ? auskunft.stand : null
   const regeln = REGELN.filter((r) => giltFuer(r.id, STANDARDPROFIL)).length
@@ -178,7 +181,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Preise: Basis und Pro</h2>
           <p className="einleitung">
-            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Testzeitraum erhalten Sie einen Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
+            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf erhalten Sie sofort Ihren Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
           </p>
           <div className="tarife">
             {TARIFE.map((t) => (
@@ -190,16 +193,24 @@ export default async function Startseite() {
                 <p className="preis">
                   <b>{preistext(t.preisMonat)}</b> je Monat
                 </p>
-                <p className="netto">je Praxis, zzgl. gesetzlicher USt.</p>
+                <p className="netto">
+                  je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
+                </p>
                 <p className="fuer">{t.fuer}</p>
                 <ul>
                   {t.leistungen.map((l) => (
                     <li key={l}>{l}</li>
                   ))}
                 </ul>
-                <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
-                  {t.name} anfragen
-                </a>
+                {kasse ? (
+                  <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} region={bezirk.id} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
+                    {t.name} kaufen
+                  </Kaufknopf>
+                ) : (
+                  <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
+                    {t.name} anfragen
+                  </a>
+                )}
               </div>
             ))}
           </div>
@@ -214,7 +225,9 @@ export default async function Startseite() {
               <h3>Gut zu wissen</h3>
               <ul>
                 <li>{TESTTAGE} Tage kostenlos testen — mit allem aus Basis, ohne Anmeldung und ohne Zahlungsdaten.</li>
-                <li>Wechsel von Basis zu Pro: Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
+                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
+                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
+                <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für den Bezirk der KV {bezirk.name}; weitere Bezirke sind in Vorbereitung.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
               </ul>
@@ -223,7 +236,7 @@ export default async function Startseite() {
           <p className="hinweis">
             {a.email ? (
               <>
-                Bestellung und Fragen zur Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>. Es gelten die <a href="/agb">AGB</a>.
+                Fragen zur Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>. Es gelten die <a href="/agb">AGB</a>.
               </>
             ) : (
               <>

@@ -26,7 +26,7 @@ export default function Datenschutz() {
       <h1>Datenschutzerklärung</h1>
       {a.oeffentlich ? null : (
         <p className="entwurf">
-          Entwurf. Die technische Beschreibung entspricht dem Stand des Programms. Rechtsgrundlagen, Speicherfristen, die Angaben zu den Auftragsverarbeitern (insbesondere zur Datenübermittlung in die USA) und die zuständige Aufsichtsbehörde sind vor der Veröffentlichung rechtlich zu prüfen; gelb markierte Stellen sind zu ergänzen.
+          Entwurf. Die technische Beschreibung entspricht dem Stand des Programms. Rechtsgrundlagen, Speicherfristen, die Angaben zu Paddle und den Auftragsverarbeitern (insbesondere zur Datenübermittlung in die USA) und die zuständige Aufsichtsbehörde sind vor der Veröffentlichung rechtlich zu prüfen; gelb markierte Stellen sind zu ergänzen.
         </p>
       )}
 
@@ -42,9 +42,9 @@ export default function Datenschutz() {
           <strong>Tarif {pro}:</strong> Zusätzlich geht, nur wenn Sie eine KI-Frage abschicken, der Text, den Sie selbst eintippen, über unseren Dienst an Anthropic (Claude-API, USA) und wird dort beantwortet. Wir speichern weder Frage noch Antwort.
         </li>
         <li>
-          <strong>Für Lizenz und Abrechnung</strong> verarbeiten wir die Vertragsdaten der Praxis (Name, Ansprechpartner, Anschrift, E-Mail, Tarif, Laufzeit).
+          <strong>Kauf und Zahlung</strong> wickelt Paddle als Wiederverkäufer ab. Wir erhalten von Paddle nur, was wir für die Lizenz brauchen (Name der Praxis, E-Mail, Tarif, Laufzeit), und schicken Ihnen den Lizenzschlüssel per E-Mail. Zahlungsdaten wie Kartennummern sehen wir nie.
         </li>
-        <li>Die Website setzt keine Cookies und misst keine Reichweite.</li>
+        <li>Die Website setzt keine Cookies und misst keine Reichweite. Erst wenn Sie auf „kaufen“ klicken, wird die Kasse von Paddle geladen.</li>
       </ul>
 
       <h2>2. Verantwortlicher</h2>
@@ -104,18 +104,24 @@ export default function Datenschutz() {
         <strong>Keine automatisierte Entscheidung:</strong> Die Antworten sind Vorschläge. Ob eine Ziffer abgerechnet wird, entscheidet die Praxis; eine automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.
       </p>
 
-      <h2>6. Lizenz, Vertrag und Zahlung</h2>
+      <h2>6. Kauf, Zahlung und Lizenz</h2>
       <p>
-        Für den Abschluss und die Abwicklung einer Lizenz ({basis} oder {pro}) verarbeiten wir: Name der Praxis, Ansprechpartner, Anschrift, E-Mail-Adresse, gegebenenfalls Telefonnummer und Umsatzsteuer-Identifikationsnummer, den gebuchten Tarif, Lizenznummer, KV-Bezirk, Laufzeit, Rechnungen und Zahlungseingänge. Den Lizenzschlüssel stellen wir mit diesen Angaben aus und senden ihn Ihnen per E-Mail.
+        <strong>Paddle als Wiederverkäufer:</strong> Lizenzen verkauft Paddle.com Market Limited, Judd House, 18–29 Mora Street, London EC1V 8BT, Vereinigtes Königreich („Paddle“), als Wiederverkäufer (Merchant of Record). Paddle nimmt Ihre Bestellung entgegen, wickelt die Zahlung ab, stellt die Rechnung aus und führt die Umsatzsteuer ab. Dafür verarbeitet Paddle Ihre Angaben in der Kasse — Name, E-Mail-Adresse, Land und Postleitzahl, gegebenenfalls Firmenname, Anschrift und Umsatzsteuer-Identifikationsnummer, Zahlungsdaten — in eigener Verantwortung. Es gilt die Datenschutzerklärung von Paddle (paddle.com/legal/privacy). Für das Vereinigte Königreich besteht ein Angemessenheitsbeschluss der EU-Kommission. Zahlungsdaten wie Kartennummern oder Kontodaten erhalten wir nicht.
       </p>
       <p>
-        Zahlungen werden derzeit per Rechnung und Überweisung abgewickelt; dabei erhalten wir die Angaben, die Ihre Bank mit der Überweisung übermittelt (Name des Kontoinhabers, IBAN, Verwendungszweck). Ein Zahlungsdienstleister ist nicht eingebunden. Sobald einer eingebunden wird, wird er hier genannt: {OFFEN}
+        <strong>Die Kasse auf unserer Website:</strong> Die Kasse von Paddle (das Skript Paddle.js von cdn.paddle.com) wird erst geladen, wenn Sie auf „kaufen“ klicken. Ab dann verarbeitet Paddle Verbindungs- und Gerätedaten, die für eine sichere Zahlung und zur Betrugsabwehr nötig sind, und kann dafür Cookies oder ähnliche Techniken einsetzen. Weil das für den von Ihnen ausdrücklich gewünschten Kauf unbedingt erforderlich ist, ist dafür keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
       </p>
       <p>
-        Wird eine Lizenz gekündigt oder unberechtigt weitergegeben, nehmen wir ihre Lizenznummer in eine Sperrliste auf, die unser Dienst für die KI-Frage prüft. Die Sperrliste enthält nur Lizenznummern.
+        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und stellen damit den Lizenzschlüssel aus. Er wird Ihnen gleich nach dem Kauf auf der Bestätigungsseite angezeigt und per E-Mail geschickt, ebenso bei jeder jährlichen Verlängerung und bei einem Tarifwechsel. Unser Dienst speichert diese Angaben nicht; sie bleiben in Ihrem Kundenkonto bei Paddle, auf das wir als Verkäufer Zugriff haben (Kunden, Abos, Transaktionen).
       </p>
       <p>
-        Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Vertrag und vorvertragliche Anfragen), Art. 6 Abs. 1 lit. c DSGVO (handels- und steuerrechtliche Aufbewahrungspflichten) und Art. 6 Abs. 1 lit. f DSGVO (Schutz vor Weitergabe von Lizenzen). Speicherdauer: für die Dauer des Vertrags; danach, soweit gesetzlich vorgeschrieben, bis zum Ende der Aufbewahrungsfristen nach § 147 AO und § 257 HGB (je nach Unterlage bis zu zehn Jahre), sonst Löschung. Konkrete Fristen: {OFFEN}
+        <strong>Versand der E-Mail:</strong> Die E-Mail mit dem Lizenzschlüssel versenden wir über Resend (Plus Five Five, Inc., San Francisco, USA) als Auftragsverarbeiter; übermittelt werden E-Mail-Adresse, Name der Praxis, Lizenznummer, Laufzeit und der Schlüssel. Grundlage der Übermittlung in die USA: {OFFEN}
+      </p>
+      <p>
+        <strong>Sperrliste:</strong> Wird eine Lizenz erstattet, zurückgebucht oder unberechtigt weitergegeben, nehmen wir ihre Lizenznummer in eine Sperrliste auf, die unser Dienst für die KI-Frage prüft. Die Sperrliste enthält nur Lizenznummern.
+      </p>
+      <p>
+        Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Vertrag), Art. 6 Abs. 1 lit. c DSGVO (handels- und steuerrechtliche Aufbewahrungspflichten) und Art. 6 Abs. 1 lit. f DSGVO (Schutz vor Weitergabe von Lizenzen). Speicherdauer: für die Dauer des Abos; danach, soweit gesetzlich vorgeschrieben, bis zum Ende der Aufbewahrungsfristen nach § 147 AO und § 257 HGB (je nach Unterlage bis zu zehn Jahre), sonst Löschung. Konkrete Fristen: {OFFEN}
       </p>
 
       <h2>7. Kontakt per E-Mail</h2>
@@ -128,7 +134,7 @@ export default function Datenschutz() {
         Beim Aufruf der Website und des Dienstes verarbeitet unser Hoster technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserkennung) in Serverprotokollen, um die Seite auszuliefern und vor Angriffen zu schützen. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Speicherdauer der Protokolle beim Hoster: {OFFEN}
       </p>
       <p>
-        Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich.
+        Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet beim Aufruf keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich. Einzige Ausnahme ist die Kasse von Paddle, die erst auf Ihren Klick auf „kaufen“ geladen wird (Abschnitt 6).
       </p>
       <p>Die Installationsdateien und Updates liefert GitHub aus. Dabei erhält GitHub Ihre IP-Adresse und die üblichen Verbindungsdaten. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (zuverlässige Auslieferung der Software).</p>
 
@@ -144,7 +150,13 @@ export default function Datenschutz() {
           <strong>Beantwortung der KI-Frage (nur Tarif {pro}):</strong> Anthropic, PBC, San Francisco, USA (Claude-API). Grundlage der Übermittlung: siehe Abschnitt 5.
         </li>
         <li>
-          <strong>E-Mail:</strong> {OFFEN}
+          <strong>Kauf und Zahlung:</strong> Paddle.com Market Limited, London, Vereinigtes Königreich — als Wiederverkäufer eigenverantwortlich (Abschnitt 6).
+        </li>
+        <li>
+          <strong>Versand der Lizenz-E-Mails:</strong> Resend (Plus Five Five, Inc.), San Francisco, USA.
+        </li>
+        <li>
+          <strong>Unser Postfach für Anfragen:</strong> {OFFEN}
         </li>
         <li>
           <strong>Steuerberatung und Buchhaltung</strong> erhalten Vertrags- und Rechnungsdaten, soweit für die Buchführung erforderlich: {OFFEN}
@@ -175,7 +187,7 @@ export default function Datenschutz() {
 
       <h2>12. Pflicht zur Bereitstellung</h2>
       <p>
-        Für den Test brauchen wir keine Daten von Ihnen. Für eine Lizenz sind die Vertragsdaten aus Abschnitt 6 erforderlich; ohne sie können wir keinen Lizenzschlüssel ausstellen. Die KI-Frage ist freiwillig.
+        Für den Test brauchen wir keine Daten von Ihnen. Für eine Lizenz sind die Angaben in der Kasse von Paddle erforderlich; ohne sie kann kein Kauf zustande kommen und kein Lizenzschlüssel ausgestellt werden. Die KI-Frage ist freiwillig.
       </p>
 
       <h2>13. Änderungen</h2>

@@ -28,13 +28,48 @@ Neues Projekt aus diesem Repository (Framework: Next.js, Wurzelverzeichnis: das 
 
 Nach einer Änderung der Variablen neu ausrollen — Startseite und Rechtsseiten werden beim Bau erzeugt.
 
+## 2a. Verkauf über Paddle
+
+Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Rechnung und führt die Umsatzsteuer ab. Der Dienst stellt nach jeder Zahlung den Lizenzschlüssel aus (`src/lib/paddle.ts`, `src/lib/lizenzdienst.ts`). Zum Erproben alles zuerst in der **Sandbox** von Paddle einrichten (`PADDLE_UMGEBUNG=sandbox`), dann mit den Live-Werten wiederholen.
+
+1. **Produkte und Preise** (Catalog → Products): ein Produkt „Ziffernlotse" mit zwei Preisen, beide **jährlich wiederkehrend**, Steuer **exklusive**:
+   - Basis: 600 € / Jahr
+   - Pro: 960 € / Jahr
+
+   Die Preisnummern (`pri_…`) kommen nach `PADDLE_PREIS_BASIS` und `PADDLE_PREIS_PRO`. Die Beträge stehen auch in `kern/produkt/tarife.ts` — bei einer Preisänderung beides anpassen.
+2. **Website freigeben** (Checkout → Website approval): die Domain des Dienstes. Unter Checkout settings die Standard-Adresse für Zahlungslinks auf die Website setzen.
+3. **Client-Token** (Developer tools → Authentication → Client-side tokens) → `PADDLE_CLIENT_TOKEN`.
+4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Kunden und Firmen → `PADDLE_API_KEY`.
+5. **Webhook** (Developer tools → Notifications): Ziel `https://<Dienst>/api/paddle/webhook`, Ereignis `transaction.completed`. Das Geheimnis → `PADDLE_WEBHOOK_SECRET`.
+6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` (Sensitive, nur Production). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
+7. **E-Mail mit dem Schlüssel:** Konto bei resend.com, eigene Domain bestätigen, API-Schlüssel → `RESEND_API_KEY`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ihre-domain.de>`).
+
+Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.
+
+**Probe in der Sandbox:** Basis kaufen (Testkarte `4242 4242 4242 4242`), der Schlüssel erscheint auf `/lizenz/fertig` und kommt per E-Mail; im Programm eintragen. Im Vercel-Log steht `[paddle] Lizenz ZL-… ausgestellt`.
+
+**Was Paddle auslöst:**
+
+| Fall | Was geschieht |
+|---|---|
+| Kauf | Schlüssel bis Ende des bezahlten Jahres, sofort auf der Seite und per E-Mail |
+| Jährliche Verlängerung | neuer Schlüssel per E-Mail, gleiche Nummer |
+| Wechsel Basis → Pro | in Paddle das Abo auf den Pro-Preis ändern, „Prorate and charge now" → neuer Schlüssel mit KI per E-Mail |
+| Wechsel Pro → Basis | in Paddle zum Ende des Jahres ändern; die nächste Verlängerung bringt den Basis-Schlüssel |
+| Kündigung | nichts zu tun — der Schlüssel endet mit dem bezahlten Jahr |
+| Erstattung, Rückbuchung | Lizenznummer in `LIZENZ_GESPERRT` (wirkt auf die KI-Frage) |
+
+Die Lizenznummer ergibt sich aus dem Abo bei Paddle (`ZL-` + Nummer des Abos ohne `sub_`); so findet man zu jeder Lizenz das Abo.
+
 ## 3. Adresse ins Programm
 
 Im Repository unter Settings → Secrets and variables → Actions → **Variables**: `ZIFFERNLOTSE_DIENST` = Adresse des Dienstes (`https://…`, ohne Pfad). Dann unter Actions „Ziffernlotse bauen" starten.
 
 Die Adresse steckt danach fest im Programm. **Programme, die ohne Adresse gebaut wurden, finden kein Update** — wer eine solche Fassung hat, lädt die neue einmal von der Website. Die Adresse später zu ändern heißt: Die alte muss so lange weiterleiten, bis alle Programme aktualisiert sind.
 
-## 4. Lizenz ausstellen
+## 4. Lizenz von Hand ausstellen
+
+Nur nötig für Lizenzen außerhalb von Paddle (Pilotpraxen, Ersatz).
 
 ```
 npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis

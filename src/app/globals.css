@@ -101,3 +101,7 @@ section.block .einleitung { margin-top: 12px; color: var(--tinte-2); max-width: 
 .text ul { padding-left: 22px; display: grid; gap: 6px; margin-top: 8px; }
 .text .offen { background: var(--gelb-hell); border: 1px dashed var(--gelb-rand); color: var(--gelb-tinte); border-radius: 8px; padding: 2px 8px; }
 .text .entwurf { margin: 16px 0 6px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.text pre.schluessel { margin: 10px 0 14px; padding: 14px; background: var(--grund); border: 1px solid var(--linie); border-radius: 12px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.text ol { padding-left: 22px; display: grid; gap: 6px; margin-top: 8px; }
+button.knopf { font: inherit; font-weight: 600; cursor: pointer; }
+button.knopf:disabled { opacity: 0.7; cursor: progress; }

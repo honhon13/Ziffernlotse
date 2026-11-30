@@ -29,9 +29,9 @@ Die Probeabrechnung ist überall KVDT. `PRAXISSOFTWARE` in `regionen.ts` führt,
 
 `kern/produkt/tarife.ts`: Name, Preis je Monat, enthaltene Zusätze und die Leistungsliste. Website (Abschnitt „Preise"), AGB und Programm lesen von dort. Die Datenschutzerklärung (`src/app/datenschutz/page.tsx`) beschreibt, was je Tarif den Rechner verlässt — bei einem neuen Zusatz mit Verbindung nach außen dort ergänzen.
 
-## Bezahlung anschließen
+## Bezahlung
 
-Eine Lizenz ist ein unterschriebener Text; `stelleAus` in `kern/produkt/lizenz.ts` erzeugt ihn. Ein Zahlungsanbieter braucht eine Route im Dienst, die nach bestätigter Zahlung `stelleAus` aufruft und den Schlüssel zustellt. Der private Schlüssel müsste dann beim Dienst liegen (als geschützte Variable) — bis dahin bleibt er auf dem Rechner des Anbieters.
+Paddle ist angeschlossen (`docs/betrieb.md`, Abschnitt 2a). Der Kauf wird zur Lizenz in `src/lib/paddle.ts` (rechnet nur, getestet) und `src/lib/lizenzdienst.ts` (Paddle-API, E-Mail). Ein anderer Zahlungsanbieter bräuchte dasselbe: eine Route, die nach bestätigter Zahlung `stelleAus` aufruft.
 
 ## Name und Farben
 

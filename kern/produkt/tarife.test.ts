@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { MERKMALE } from './lizenzstand'
-import { TARIFE, preistext, tarif, tarifVon } from './tarife'
+import { TARIFE, preisJahr, preistext, tarif, tarifVon } from './tarife'
 
 describe('Tarife', () => {
   it('Basis kostet 50 €, Pro 80 € je Monat', () => {
     expect(tarif('basis').preisMonat).toBe(50)
     expect(tarif('pro').preisMonat).toBe(80)
+  })
+
+  it('abgerechnet wird jährlich: 600 € und 960 €', () => {
+    expect(preisJahr(tarif('basis'))).toBe(600)
+    expect(preisJahr(tarif('pro'))).toBe(960)
   })
 
   it('nur Pro enthält die KI-Frage', () => {
