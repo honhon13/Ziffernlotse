@@ -1,9 +1,12 @@
 import { REGELN } from '@kern/kvabrechnung/regeln'
-import { TESTTAGE } from '@kern/produkt/lizenzstand'
+import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
+import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
 import { REGIONEN, STANDARDPROFIL, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { anbieter } from '@/lib/anbieter'
+import { ladeKasse } from '@/lib/paddle'
+import { Kaufknopf } from './kaufknopf'
 import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt.
@@ -18,10 +21,13 @@ const ARTEN = [
 
 export default async function Startseite() {
   const a = anbieter()
+  const kasse = ladeKasse()
   const auskunft = await ladeProgrammstand()
   const stand = auskunft.ok ? auskunft.stand : null
   const regeln = REGELN.filter((r) => giltFuer(r.id, STANDARDPROFIL)).length
   const bezirk = REGIONEN.find((r) => r.id === STANDARDPROFIL.region)!
+  const bestellen = (name: string) =>
+    a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
   const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
 
   return (
@@ -42,7 +48,7 @@ export default async function Startseite() {
               </a>
             </div>
             <p className="klein">
-              Für hausärztliche Praxen im Bezirk der KV {bezirk.name} · Windows und Mac · ohne Anmeldung
+              Für hausärztliche Praxen im Bezirk der KV {bezirk.name} · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
             </p>
           </div>
           <div className="muster" aria-hidden="true">
@@ -126,7 +132,7 @@ export default async function Startseite() {
               <h3>Was den Rechner verlässt</h3>
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
-                <li>Nur mit dem Zusatz „KI-Frage“ und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld tippen. Nichts aus einer Probeabrechnung.</li>
+                <li>Nur im Tarif Pro und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
               </ul>
             </div>
             <div className="kachel">
@@ -171,31 +177,71 @@ export default async function Startseite() {
         </div>
       </section>
 
-      <section className="block grau" id="lizenz">
+      <section className="block grau" id="preise">
         <div className="breite">
-          <h2>Lizenz</h2>
-          <p className="einleitung">Nach dem Testzeitraum arbeitet {PRODUKTNAME} mit einer Lizenz je Praxis, die für einen festen Zeitraum gilt. Sie erhalten einen Lizenzschlüssel und tragen ihn in den Einstellungen ein — fertig.</p>
+          <h2>Preise: Basis und Pro</h2>
+          <p className="einleitung">
+            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf erhalten Sie sofort Ihren Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
+          </p>
+          <div className="tarife">
+            {TARIFE.map((t) => (
+              <div className={t.id === 'pro' ? 'tarif empfohlen' : 'tarif'} key={t.id}>
+                <div className="tarifkopf">
+                  <h3>{t.name}</h3>
+                  {t.id === 'pro' ? <span className="marke-klein">mit KI</span> : null}
+                </div>
+                <p className="preis">
+                  <b>{preistext(t.preisMonat)}</b> je Monat
+                </p>
+                <p className="netto">
+                  je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
+                </p>
+                <p className="fuer">{t.fuer}</p>
+                <ul>
+                  {t.leistungen.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+                {kasse ? (
+                  <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} region={bezirk.id} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
+                    {t.name} kaufen
+                  </Kaufknopf>
+                ) : (
+                  <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
+                    {t.name} anfragen
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
           <div className="spalten zwei">
             <div className="kachel">
-              <h3>Enthalten</h3>
-              <ul>
-                <li>Prüfung, Zifferneingabe und Regelwerk</li>
-                <li>Alle Updates — neue EBM-Fassungen und neue Regeln</li>
-                <li>Regeln für den Bezirk der KV {bezirk.name}; weitere Bezirke sind in Vorbereitung</li>
-              </ul>
+              <h3>So funktioniert die KI-Frage in Pro</h3>
+              <p>
+                Sie beschreiben einen Fall in eigenen Worten — ohne Namen, Geburtsdaten oder Nummern — und erhalten Ziffernvorschläge mit Fundstelle im EBM. Nur der getippte Text geht hinaus, und nur auf Knopfdruck; die Probeabrechnung bleibt auch in Pro auf Ihrem Rechner. Beantwortet wird die Frage von einem Sprachmodell (Claude von Anthropic). Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
+              </p>
             </div>
             <div className="kachel">
-              <h3>Zusatz: KI-Frage</h3>
-              <p>Einen Fall in eigenen Worten beschreiben und Ziffernvorschläge mit Fundstelle im EBM erhalten. Nur der getippte Text geht hinaus; gespeichert wird das Gespräch nirgends.</p>
+              <h3>Gut zu wissen</h3>
+              <ul>
+                <li>{TESTTAGE} Tage kostenlos testen — mit allem aus Basis, ohne Anmeldung und ohne Zahlungsdaten.</li>
+                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
+                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
+                <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
+                <li>Regeln für den Bezirk der KV {bezirk.name}; weitere Bezirke sind in Vorbereitung.</li>
+                <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
+              </ul>
             </div>
           </div>
           <p className="hinweis">
             {a.email ? (
               <>
-                Preise und Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>
+                Fragen zur Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>. Es gelten die <a href="/agb">AGB</a>.
               </>
             ) : (
-              'Preise und Bestellweg folgen in Kürze.'
+              <>
+                Der Bestellweg folgt in Kürze. Es gelten die <a href="/agb">AGB</a>.
+              </>
             )}
           </p>
         </div>

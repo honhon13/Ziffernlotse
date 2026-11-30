@@ -6,6 +6,8 @@
  * Die Beschreibung des Ganzen steht dort.
  */
 
+import { tarifVon, type TarifId } from './tarife'
+
 export const TESTTAGE = 30
 export const KULANZTAGE = 14
 export const VORSATZ = 'ZL1-'
@@ -35,6 +37,8 @@ export interface Lizenzstand {
   /** Tage, die der Zustand noch anhält (bei `aktiv`: bis zum Ablauf). 0 bei gesperrt. */
   tage: number
   ki: boolean
+  /** Der Tarif der eingetragenen Lizenz (Basis oder Pro), `null` ohne Lizenz. */
+  tarif: TarifId | null
   nr: string | null
   kunde: string | null
   bis: string | null
@@ -78,13 +82,13 @@ export function bewerte({ lizenz, ersterStart, heute, region }: { lizenz: Lizenz
   const passt = lizenz && (!region || lizenz.regionen.length === 0 || lizenz.regionen.includes(region)) ? lizenz : null
   if (passt) {
     const rest = tageZwischen(heute, passt.bis)
-    const angaben = { nr: passt.nr, kunde: passt.kunde, bis: passt.bis }
+    const angaben = { nr: passt.nr, kunde: passt.kunde, bis: passt.bis, tarif: tarifVon(passt.merkmale).id }
     if (rest >= 0) return { zustand: 'aktiv', gesperrt: false, tage: rest, ki: passt.merkmale.includes('ki'), ...angaben }
     if (rest >= -KULANZTAGE) return { zustand: 'kulanz', gesperrt: false, tage: KULANZTAGE + rest, ki: false, ...angaben }
     return { zustand: 'abgelaufen', gesperrt: true, tage: 0, ki: false, ...angaben }
   }
   const vergangen = Math.max(0, tageZwischen(ersterStart, heute))
-  const leer = { ki: false, nr: null, kunde: null, bis: null }
+  const leer = { ki: false, tarif: null, nr: null, kunde: null, bis: null }
   return vergangen < TESTTAGE ? { zustand: 'test', gesperrt: false, tage: TESTTAGE - vergangen, ...leer } : { zustand: 'testende', gesperrt: true, tage: 0, ...leer }
 }
 

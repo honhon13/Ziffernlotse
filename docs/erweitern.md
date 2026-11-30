@@ -23,11 +23,15 @@ Die Probeabrechnung ist überall KVDT. `PRAXISSOFTWARE` in `regionen.ts` führt,
 
 ## Ein neuer Zusatz zur Lizenz
 
-`MERKMALE` in `kern/produkt/lizenzstand.ts` erweitern, in `bewerte` auswerten, im Werkzeug steht er dann als Schalter `--<name>` bereit. Ältere Programme übergehen Zusätze, die sie nicht kennen.
+`MERKMALE` in `kern/produkt/lizenzstand.ts` erweitern, in `bewerte` auswerten, im Werkzeug steht er dann als Schalter `--<name>` bereit. Ältere Programme übergehen Zusätze, die sie nicht kennen. Gehört er zu einem Tarif, ihn in `kern/produkt/tarife.ts` dort unter `merkmale` eintragen (und `tarifVon` anpassen).
 
-## Bezahlung anschließen
+## Preise und Tarife
 
-Eine Lizenz ist ein unterschriebener Text; `stelleAus` in `kern/produkt/lizenz.ts` erzeugt ihn. Ein Zahlungsanbieter braucht eine Route im Dienst, die nach bestätigter Zahlung `stelleAus` aufruft und den Schlüssel zustellt. Der private Schlüssel müsste dann beim Dienst liegen (als geschützte Variable) — bis dahin bleibt er auf dem Rechner des Anbieters.
+`kern/produkt/tarife.ts`: Name, Preis je Monat, enthaltene Zusätze und die Leistungsliste. Website (Abschnitt „Preise"), AGB und Programm lesen von dort. Die Datenschutzerklärung (`src/app/datenschutz/page.tsx`) beschreibt, was je Tarif den Rechner verlässt — bei einem neuen Zusatz mit Verbindung nach außen dort ergänzen.
+
+## Bezahlung
+
+Paddle ist angeschlossen (`docs/betrieb.md`, Abschnitt 2a). Der Kauf wird zur Lizenz in `src/lib/paddle.ts` (rechnet nur, getestet) und `src/lib/lizenzdienst.ts` (Paddle-API, E-Mail). Ein anderer Zahlungsanbieter bräuchte dasselbe: eine Route, die nach bestätigter Zahlung `stelleAus` aufruft.
 
 ## Name und Farben
 

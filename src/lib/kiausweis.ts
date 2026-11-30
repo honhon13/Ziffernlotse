@@ -9,7 +9,7 @@ import { alsTag, bewerte, pruefeSchluessel } from '@kern/produkt/lizenz'
  *   1. die Unterschrift (dieselben öffentlichen Schlüssel wie im Programm),
  *   2. das Datum — eine abgelaufene Lizenz fragt nicht mehr, auch nicht in
  *      der Kulanzfrist des Programms,
- *   3. den Zusatz „KI",
+ *   3. den Zusatz „KI" — also den Tarif Pro,
  *   4. die Sperrliste `LIZENZ_GESPERRT` (Lizenznummern, durch Komma getrennt)
  *      — für gekündigte oder weitergegebene Lizenzen.
  *
@@ -30,6 +30,6 @@ export function pruefeKiAusweis(kopfzeile: string | null, oeffentlich: readonly 
   const heute = alsTag(jetzt)
   const stand = bewerte({ lizenz, ersterStart: heute, heute })
   if (stand.zustand !== 'aktiv') return { ok: false, status: 403, fehler: 'Die Lizenz ist abgelaufen. Die KI-Frage steht nach der Verlängerung wieder bereit.' }
-  if (!stand.ki) return { ok: false, status: 403, fehler: 'Die KI-Frage ist ein Zusatz zur Lizenz. Diese Lizenz enthält ihn nicht.' }
+  if (!stand.ki) return { ok: false, status: 403, fehler: 'Die KI-Frage gehört zum Tarif Pro. Diese Lizenz ist eine Basis-Lizenz.' }
   return { ok: true, nr: lizenz.nr }
 }

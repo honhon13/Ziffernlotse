@@ -289,7 +289,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('lizenz:pruefeKi', nur(async () => {
     if (!KI_ADRESSE) return { ok: false, meldung: 'In dieser Fassung des Programms ist kein Dienst für die KI-Frage eingerichtet.' }
     const ausweis = kiAusweis(bezirk())
-    if (!ausweis) return { ok: false, meldung: 'Die KI-Frage ist ein Zusatz zur Lizenz. Ihre Lizenz enthält ihn nicht.' }
+    if (!ausweis) return { ok: false, meldung: 'Die KI-Frage gehört zum Tarif Pro. Ihre Lizenz ist eine Basis-Lizenz.' }
     try {
       const antwort = await kiSitzung().fetch(KI_ADRESSE, { headers: { Authorization: `Bearer ${ausweis}` }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       if (antwort.status === 401 || antwort.status === 403) return { ok: false, meldung: 'Der Dienst nimmt diese Lizenz für die KI-Frage nicht an. Bitte wenden Sie sich an den Anbieter.' }
@@ -321,7 +321,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
     if (!verlauf) return scheitere('Die Frage ist nicht lesbar oder zu lang.')
     if (!KI_ADRESSE) return scheitere('In dieser Fassung des Programms ist kein Dienst für die KI-Frage eingerichtet.')
     const code = kiAusweis(bezirk())
-    if (!code) return scheitere('Die KI-Frage ist ein Zusatz zur Lizenz. Eine gültige Lizenz mit diesem Zusatz fehlt.')
+    if (!code) return scheitere('Die KI-Frage gehört zum Tarif Pro. Eine gültige Pro-Lizenz fehlt.')
 
     const abbruch = new AbortController()
     laufend.set(id, abbruch)

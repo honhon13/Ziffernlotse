@@ -1,0 +1,124 @@
+import 'server-only'
+import { createPrivateKey, type KeyObject } from 'node:crypto'
+import { pruefeSchluessel, stelleAus, type Lizenz } from '@kern/produkt/lizenz'
+import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { PRODUKTNAME } from '@kern/produkt/marke'
+import { tarif } from '@kern/produkt/tarife'
+import { anbieter } from '@/lib/anbieter'
+import { ladeKasse, leseKauf, lizenzAusKauf, type Kauf } from '@/lib/paddle'
+
+/**
+ * Lizenzen aus Käufen bei Paddle ausstellen und zustellen.
+ *
+ * Umgebung (alles als „Sensitive" in Vercel, nur Production):
+ *   PADDLE_API_KEY         API-Schlüssel von Paddle (Lesen: Transaktionen, Kunden, Firmen)
+ *   PADDLE_WEBHOOK_SECRET  Geheimnis des Webhooks (Paddle → Developer tools → Notifications)
+ *   LIZENZ_PRIVAT          der private Lizenzschlüssel (Inhalt der PEM-Datei aus
+ *                          `npm run lizenz -- schluesselpaar`; Zeilenumbrüche als \n erlaubt)
+ *   RESEND_API_KEY         Versand der E-Mail mit dem Schlüssel (resend.com)
+ *   LIZENZ_ABSENDER        Absender, z. B. „Ziffernlotse <lizenz@example.de>" (Domain bei Resend bestätigt)
+ */
+
+const API = (sandbox: boolean) => (sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com')
+
+export interface Ausstellung {
+  lizenz: Lizenz
+  schluessel: string
+  email: string | null
+}
+
+let privat: KeyObject | null | undefined
+function privaterSchluessel(): KeyObject | null {
+  if (privat !== undefined) return privat
+  const pem = process.env.LIZENZ_PRIVAT?.trim().replace(/\\n/g, '\n')
+  try {
+    privat = pem ? createPrivateKey(pem) : null
+  } catch {
+    console.error('[lizenz] LIZENZ_PRIVAT ist kein lesbarer privater Schlüssel.')
+    privat = null
+  }
+  return privat
+}
+
+/** Ist alles für den automatischen Verkauf eingerichtet? */
+export function verkaufEingerichtet(): boolean {
+  return ladeKasse() !== null && !!process.env.PADDLE_API_KEY?.trim() && privaterSchluessel() !== null
+}
+
+async function paddle<T>(pfad: string): Promise<T | null> {
+  const kasse = ladeKasse()
+  const schluessel = process.env.PADDLE_API_KEY?.trim()
+  if (!kasse || !schluessel) return null
+  const antwort = await fetch(`${API(kasse.sandbox)}${pfad}`, { headers: { Authorization: `Bearer ${schluessel}` }, cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+  if (antwort.status === 404) return null
+  if (!antwort.ok) throw new Error(`Paddle antwortet mit ${antwort.status}`)
+  return ((await antwort.json()) as { data: T }).data
+}
+
+export const ladeTransaktion = (id: string) => (/^txn_[0-9a-z]{10,40}$/.test(id) ? paddle<unknown>(`/transactions/${id}`) : Promise.resolve(null))
+
+/**
+ * Stellt die Lizenz zu einer bezahlten Transaktion aus. `null`, wenn die
+ * Transaktion (noch) keine Lizenz ergibt. Wirft, wenn die Einrichtung fehlt.
+ */
+export async function stelleKaufAus(transaktion: unknown): Promise<Ausstellung | null> {
+  const kasse = ladeKasse()
+  const schluessel = privaterSchluessel()
+  if (!kasse || !schluessel) throw new Error('Der Verkauf ist nicht eingerichtet (PADDLE_*, LIZENZ_PRIVAT).')
+  const kauf = leseKauf(transaktion, kasse.preise)
+  if (!kauf) return null
+  const { praxis, email } = await kundenangaben(kauf)
+  const lizenz = lizenzAusKauf(kauf, praxis)
+  const text = stelleAus(lizenz, schluessel)
+  // Passt der private Schlüssel nicht zu den öffentlichen im Programm, würde keine Praxis den Schlüssel annehmen.
+  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  return { lizenz, schluessel: text, email }
+}
+
+/** Name der Praxis (Firma bei Paddle, sonst Name, sonst E-Mail) und E-Mail-Adresse. */
+async function kundenangaben(kauf: Kauf): Promise<{ praxis: string; email: string | null }> {
+  const kunde = kauf.kunde ? await paddle<{ name?: string | null; email?: string }>(`/customers/${kauf.kunde}`) : null
+  const firma = kauf.kunde && kauf.firma ? await paddle<{ name?: string }>(`/customers/${kauf.kunde}/businesses/${kauf.firma}`) : null
+  const email = typeof kunde?.email === 'string' ? kunde.email : null
+  return { praxis: firma?.name?.trim() || kunde?.name?.trim() || email || 'Praxis', email }
+}
+
+const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
+
+/** Schickt den Schlüssel per E-Mail. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
+export async function sendeSchluessel(a: Ausstellung): Promise<boolean> {
+  const api = process.env.RESEND_API_KEY?.trim()
+  const absender = process.env.LIZENZ_ABSENDER?.trim()
+  if (!api || !absender || !a.email) return false
+  const kontakt = anbieter().email
+  const name = tarif(a.lizenz.merkmale.includes('ki') ? 'pro' : 'basis').name
+  const text = [
+    'Guten Tag,',
+    '',
+    `vielen Dank für Ihre Lizenz ${PRODUKTNAME} ${name}. Hier ist Ihr Lizenzschlüssel:`,
+    '',
+    a.schluessel,
+    '',
+    `So tragen Sie ihn ein: ${PRODUKTNAME} öffnen → Einstellungen → Lizenz → Schlüssel einfügen → „Eintragen".`,
+    '',
+    `Praxis: ${a.lizenz.kunde}`,
+    `Lizenznummer: ${a.lizenz.nr}`,
+    `Gültig bis: ${TT_MM_JJJJ(a.lizenz.bis)}`,
+    '',
+    'Verlängert sich Ihr Abo, erhalten Sie rechtzeitig einen neuen Schlüssel per E-Mail. Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
+    ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
+  ].join('\n')
+  try {
+    const antwort = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${api}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: absender, to: [a.email], subject: `Ihr Lizenzschlüssel für ${PRODUKTNAME} ${name}`, text, ...(kontakt ? { reply_to: kontakt } : {}) }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!antwort.ok) console.error(`[lizenz] E-Mail-Versand antwortet mit ${antwort.status}`)
+    return antwort.ok
+  } catch {
+    console.error('[lizenz] E-Mail-Versand nicht erreichbar.')
+    return false
+  }
+}
