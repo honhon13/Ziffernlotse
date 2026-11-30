@@ -259,6 +259,9 @@ jobs:
         with:
           name: ${{ matrix.ziel }}
           if-no-files-found: error
+          # Nur die Übergabe an „veroeffentlichen“; die Dateien liegen danach im Release.
+          # Ein Tag genügt, sonst ist der Speicher für Artefakte nach wenigen Bauten voll.
+          retention-days: 1
           path: |
             programm/ausgabe/Ziffernlotse-Setup.exe
             programm/ausgabe/Ziffernlotse-AppleSilicon.dmg
