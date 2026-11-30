@@ -81,7 +81,8 @@ const zustand = {
   bestand: null as Gesamtbestand | null,
   gewaehlt: [] as Quartal[],
   hinweise: [] as Hinweis[],
-  filter: null as Hinweiskategorie | null,
+  /** Gewählte Arten; leer heißt alle. Mehrere zugleich zeigen deren Vereinigung. */
+  filter: new Set<Hinweiskategorie>(),
   /** Die Liste nach Regel gebündelt oder je Patient. */
   gliederung: 'regel' as 'regel' | 'patient',
   reihenfolge: 'offen' as 'offen' | 'name' | 'nummer' | 'betrag',
@@ -186,7 +187,7 @@ function uebernimm(neue: GeleseneDatei[], vomSpeicher = false): void {
   // Geprüft wird immer das jüngste geladene Quartal; alle älteren sind Vorgeschichte.
   const juengstes = juengstesQuartal(quartale)
   zustand.gewaehlt = juengstes ? [juengstes] : []
-  zustand.filter = null
+  zustand.filter.clear()
   zustand.patient = null
   zustand.suche = ''
   zustand.von = ''
@@ -482,14 +483,15 @@ function ergebnis(): HTMLElement | null {
       { class: 'kacheln', role: 'group', 'aria-label': 'Nach Art filtern' },
       ...KATEGORIEN.map((k) => {
         const s = summe(k)
-        const aktiv = zustand.filter === k
+        const aktiv = zustand.filter.has(k)
         return h(
           'button',
           {
-            class: `kachel ${k}${zustand.filter && !aktiv ? ' blass' : ''}`,
+            class: `kachel ${k}${zustand.filter.size > 0 && !aktiv ? ' blass' : ''}`,
             'aria-pressed': String(aktiv),
             click: () => {
-              zustand.filter = aktiv ? null : k
+              if (aktiv) zustand.filter.delete(k)
+              else zustand.filter.add(k)
               zeichne()
             },
           },
@@ -500,6 +502,17 @@ function ergebnis(): HTMLElement | null {
       })
     )
   )
+  // Mehrere Kacheln lassen sich zugleich wählen; wer gewählt hat, soll mit einem Griff zurück zu allen.
+  if (zustand.filter.size > 0) {
+    karte.append(
+      h(
+        'div',
+        { class: 'leiste' },
+        h('span', { class: 'beschriftung' }, `Gezeigt: ${KATEGORIEN.filter((k) => zustand.filter.has(k)).map((k) => KATEGORIE_UEBERSCHRIFT[k]).join(' + ')} — weitere Kacheln antippen, um sie dazuzunehmen.`),
+        h('button', { class: 'knopf', click: () => { zustand.filter.clear(); zeichne() } }, 'Alle zeigen')
+      )
+    )
+  }
 
   const suchfeld = h('input', {
     type: 'search',
@@ -561,7 +574,7 @@ function ergebnis(): HTMLElement | null {
   }
 
   for (const k of KATEGORIEN) {
-    if (zustand.filter && zustand.filter !== k) continue
+    if (!imFilter(k)) continue
     const gruppen = new Map<string, Zeile[]>()
     for (const z of sichtbar) if (z.kategorie === k) gruppen.set(z.hinweis.regel, [...(gruppen.get(z.hinweis.regel) ?? []), z])
     const sortiert = [...gruppen.entries()]
@@ -779,9 +792,14 @@ function patientenAus(zs: Zeile[]): Patient[] {
   return [...je.values()].sort(ordnung[zustand.reihenfolge])
 }
 
+/** Ob eine Art durch die gewählten Kacheln durchkommt; ohne Wahl kommen alle durch. */
+function imFilter(k: Hinweiskategorie): boolean {
+  return zustand.filter.size === 0 || zustand.filter.has(k)
+}
+
 /** Die Patienten in der Reihenfolge, in der die Liste sie gerade zeigt — für „Nächster". */
 function sichtbarePatienten(): Patient[] {
-  return patientenAus(sichtbareZeilen().filter((z) => !zustand.filter || z.kategorie === zustand.filter))
+  return patientenAus(sichtbareZeilen().filter((z) => imFilter(z.kategorie)))
 }
 
 /** Wie viele Personen die Auskunft höchstens zeigt — mehr heißt: genauer suchen. */
@@ -964,8 +982,8 @@ function zaehlmarken(zs: Zeile[]): HTMLElement {
 }
 
 function patientenliste(sichtbar: Zeile[]): HTMLElement {
-  const patienten = patientenAus(sichtbar.filter((z) => !zustand.filter || z.kategorie === zustand.filter))
-  const praxis = sichtbar.filter((z) => !z.hinweis.patientennummer && (!zustand.filter || z.kategorie === zustand.filter))
+  const patienten = patientenAus(sichtbar.filter((z) => imFilter(z.kategorie)))
+  const praxis = sichtbar.filter((z) => !z.hinweis.patientennummer && imFilter(z.kategorie))
 
   const wahl = h(
     'select',
