@@ -17,7 +17,7 @@ Dieses Repository enthält das ganze Produkt:
 
 - Regelwerk für **hausärztliche Praxen im Bezirk der KV Westfalen-Lippe**. Andere Bezirke und Fachgruppen stehen im Programm als „in Vorbereitung" — die Stellen dafür sind angelegt (`docs/erweitern.md`).
 - **30 Tage Test** ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
-- **KI-Frage** als Zusatz zur Lizenz, über den Produktdienst.
+- **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst) — `kern/produkt/tarife.ts`.
 - Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
 
 ## In Betrieb nehmen
@@ -27,7 +27,7 @@ Die Schritte stehen in `docs/betrieb.md`. Kurz:
 1. `npm run lizenz -- schluesselpaar` — Schlüsselpaar für Lizenzen erzeugen, die geänderte Datei pushen.
 2. Dieses Repository bei Vercel als Projekt anlegen, die Variablen aus `.env.example` setzen.
 3. Die Adresse des Dienstes als Repository-Variable `ZIFFERNLOTSE_DIENST` eintragen und den Bau anstoßen.
-4. Lizenzen ausstellen: `npm run lizenz -- ausstellen --nr … --kunde … --bis …`.
+4. Lizenzen ausstellen: `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro`.
 
 ## Entwickeln
 

@@ -653,7 +653,7 @@ function kikarte(): HTMLElement | null {
         { class: 'hinweis ohne' },
         stand?.ki && !stand.dienst
           ? 'Ihre Lizenz enthält die KI-Frage, in dieser Fassung des Programms ist aber kein Dienst dafür eingerichtet.'
-          : 'Die KI-Frage ist ein Zusatz zur Lizenz: Sie beschreiben einen Fall in eigenen Worten und bekommen Ziffernvorschläge mit Fundstelle im EBM. Die Zifferneingabe arbeitet auch ohne sie. Eine Lizenz mit diesem Zusatz tragen Sie unter Einstellungen → Lizenz ein.'
+          : 'Die KI-Frage gehört zum Tarif Pro: Sie beschreiben einen Fall in eigenen Worten und bekommen Ziffernvorschläge mit Fundstelle im EBM. Die Zifferneingabe arbeitet auch ohne sie. Eine Lizenz im Tarif Pro tragen Sie unter Einstellungen → Lizenz ein.'
       )
     )
     return karte

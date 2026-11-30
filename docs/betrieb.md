@@ -37,14 +37,17 @@ Die Adresse steckt danach fest im Programm. **Programme, die ohne Adresse gebaut
 ## 4. Lizenz ausstellen
 
 ```
-npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31
-npm run lizenz -- ausstellen --nr ZL-2027-0002 --kunde "Praxis Beispiel" --bis 2027-12-31 --ki
+npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis
+npm run lizenz -- ausstellen --nr ZL-2027-0002 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif pro
 ```
+
+Die Tarife stehen in `kern/produkt/tarife.ts`: **Basis** 50 € und **Pro** 80 € je Praxis und Monat (netto). Pro ist Basis mit der KI-Frage — im Schlüssel steht dafür der Zusatz `ki`. Website, AGB und Programm lesen Namen und Preise von dort.
 
 Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellungen → Lizenz ein.
 
 - **Nummer:** frei wählbar, aber je Lizenz eindeutig — über sie wird gesperrt.
 - **Verlängern:** neuen Schlüssel mit neuem Datum ausstellen; die Praxis trägt ihn ein.
+- **Tarif wechseln:** neuen Schlüssel mit dem anderen Tarif und einer neuen Nummer ausstellen; die Praxis trägt ihn ein. Beim Wechsel von Pro zu Basis die alte Pro-Nummer in `LIZENZ_GESPERRT` aufnehmen, sonst kann der alte Schlüssel die KI-Frage bis zu seinem Datum weiter nutzen.
 - **Ablauf:** Nach dem Datum bleibt das Programm 14 Tage nutzbar, dann sind Prüfung und Zifferneingabe gesperrt. Die KI-Frage endet mit dem Datum.
 - **Sperren:** Nummer in `LIZENZ_GESPERRT` aufnehmen. Das wirkt auf die KI-Frage. Die lokale Prüfung fragt bewusst nirgends nach — eine ausgestellte Lizenz gilt dort bis zu ihrem Datum.
 
@@ -56,7 +59,7 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 |---|---|---|
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
-| KI-Frage, „KI-Verbindung prüfen" (nur mit Zusatz, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
+| KI-Frage, „KI-Verbindung prüfen" (nur Tarif Pro, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
 
 Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert nichts; in seinen Logs stehen Statuscodes und Zahlen.
 

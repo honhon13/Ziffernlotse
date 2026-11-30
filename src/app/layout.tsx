@@ -31,7 +31,7 @@ export default function Rahmen({ children }: { children: ReactNode }) {
             <nav aria-label="Hauptnavigation">
               <Link href="/#funktionen">Funktionen</Link>
               <Link href="/#datenschutz">Datenschutz</Link>
-              <Link href="/#lizenz">Lizenz</Link>
+              <Link href="/#preise">Preise</Link>
               <Link className="knopf haupt" href="/#laden">
                 Herunterladen
               </Link>

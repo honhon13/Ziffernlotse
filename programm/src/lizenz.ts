@@ -1,5 +1,6 @@
 import { KULANZTAGE, TESTTAGE } from '../../kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '../../kern/produkt/marke'
+import { tarif } from '../../kern/produkt/tarife'
 import { FACHGRUPPEN, PRAXISSOFTWARE, REGIONEN, praxissoftware, type Profil } from '../../kern/produkt/regionen'
 import type { Programmeinstellungen } from '../../kern/kvabrechnung/programmoberflaeche'
 import type { Lizenzauskunft } from './bruecke'
@@ -114,10 +115,12 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
         h('dd', {}, s.kunde ?? ''),
         h('dt', {}, 'Lizenznummer'),
         h('dd', {}, s.nr),
+        h('dt', {}, 'Tarif'),
+        h('dd', {}, s.tarif ? tarif(s.tarif).name : ''),
         h('dt', {}, 'Gültig bis'),
         h('dd', {}, TT_MM_JJJJ(s.bis!)),
         h('dt', {}, 'KI-Frage'),
-        h('dd', {}, s.ki ? (s.dienst ? 'enthalten' : 'enthalten — in dieser Fassung des Programms aber ohne Dienst') : s.zustand === 'aktiv' ? 'nicht enthalten (Zusatz)' : 'ruht, bis die Lizenz verlängert ist')
+        h('dd', {}, s.ki ? (s.dienst ? 'enthalten' : 'enthalten — in dieser Fassung des Programms aber ohne Dienst') : s.zustand === 'aktiv' ? `nicht enthalten (nur im Tarif ${tarif('pro').name})` : 'ruht, bis die Lizenz verlängert ist')
       )
     )
   } else if (s.unpassend) {

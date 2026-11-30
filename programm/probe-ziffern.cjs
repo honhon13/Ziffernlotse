@@ -250,9 +250,9 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe((await text()).includes('20 Min.'), 'das Tagesprofil zeigt 20 Minuten')
         await bild('eingetragen')
 
-        // KI im Testzeitraum: ein Zusatz zur Lizenz — nichts geht hinaus.
+        // KI im Testzeitraum: gehört zum Tarif Pro — nichts geht hinaus.
         await knopf('✨ KI fragen')
-        await bis(`document.querySelector('.karte.ki').innerText.includes('Zusatz zur Lizenz')`, 'ohne Lizenz erklärt die KI-Karte, dass sie ein Zusatz ist')
+        await bis(`document.querySelector('.karte.ki').innerText.includes('Tarif Pro')`, 'ohne Lizenz erklärt die KI-Karte, dass sie zum Tarif Pro gehört')
         pruefe(!(await js(`!!document.getElementById('ki-frage')`)), 'ohne Lizenz gibt es kein Fragefeld')
         await bild('ki-ohne-lizenz')
 
@@ -266,7 +266,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.getElementById('wurzel').innerText.includes('unvollständig oder nicht echt')`, 'eine veränderte Lizenz wird abgewiesen')
         pruefe(lizenzdatei().schluessel === undefined, 'abgewiesene Lizenzen werden nicht gespeichert')
         await trageLizenzEin(OHNE_KI)
-        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (Zusatz)')`, 'eine Lizenz ohne KI wird angenommen und nennt die KI als Zusatz')
+        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (nur im Tarif Pro)')`, 'eine Basis-Lizenz wird angenommen und nennt die KI als Teil von Pro')
         pruefe(!(await js(`!!document.getElementById('ki-pruefen')`)), 'ohne den Zusatz gibt es keine KI-Prüfung')
         // Wie aus einer E-Mail kopiert: mit Zeilenumbrüchen und Leerzeichen.
         await trageLizenzEin(`  ${MIT_KI.slice(0, 50)}\n${MIT_KI.slice(50, 120)} \r\n${MIT_KI.slice(120)}\n`)

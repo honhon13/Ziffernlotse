@@ -23,7 +23,11 @@ Die Probeabrechnung ist überall KVDT. `PRAXISSOFTWARE` in `regionen.ts` führt,
 
 ## Ein neuer Zusatz zur Lizenz
 
-`MERKMALE` in `kern/produkt/lizenzstand.ts` erweitern, in `bewerte` auswerten, im Werkzeug steht er dann als Schalter `--<name>` bereit. Ältere Programme übergehen Zusätze, die sie nicht kennen.
+`MERKMALE` in `kern/produkt/lizenzstand.ts` erweitern, in `bewerte` auswerten, im Werkzeug steht er dann als Schalter `--<name>` bereit. Ältere Programme übergehen Zusätze, die sie nicht kennen. Gehört er zu einem Tarif, ihn in `kern/produkt/tarife.ts` dort unter `merkmale` eintragen (und `tarifVon` anpassen).
+
+## Preise und Tarife
+
+`kern/produkt/tarife.ts`: Name, Preis je Monat, enthaltene Zusätze und die Leistungsliste. Website (Abschnitt „Preise"), AGB und Programm lesen von dort. Die Datenschutzerklärung (`src/app/datenschutz/page.tsx`) beschreibt, was je Tarif den Rechner verlässt — bei einem neuen Zusatz mit Verbindung nach außen dort ergänzen.
 
 ## Bezahlung anschließen
 
