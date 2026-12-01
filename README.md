@@ -9,7 +9,7 @@ Dieses Repository enthält das ganze Produkt:
 | `kern/` | Leser, Regelwerk, Zifferneingabe — der fachliche Kern, ohne Fenster und ohne Server |
 | `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
 | `programm/` | Das Programm für Windows und Mac (Electron) |
-| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage (Next.js) |
+| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Adminbereich unter `/admin` (Next.js) |
 | `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
 | `docs/` | Betrieb und Erweiterung |
 
@@ -27,7 +27,8 @@ Die Schritte stehen in `docs/betrieb.md`. Kurz:
 1. `npm run lizenz -- schluesselpaar` — Schlüsselpaar für Lizenzen erzeugen, die geänderte Datei pushen.
 2. Dieses Repository bei Vercel als Projekt anlegen, die Variablen aus `.env.example` setzen.
 3. Die Adresse des Dienstes als Repository-Variable `ZIFFERNLOTSE_DIENST` eintragen und den Bau anstoßen.
-4. Lizenzen ausstellen: `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro`.
+4. Adminbereich unter `/admin`: Datenbank (Neon) verbinden und `ADMIN_EMAIL` setzen — `docs/betrieb.md`, Abschnitt 2b.
+5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro`.
 
 ## Entwickeln
 

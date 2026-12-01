@@ -7,6 +7,8 @@ import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { anbieter } from '@/lib/anbieter'
 import { ladeKasse } from '@/lib/paddle'
 import { Kaufknopf } from './kaufknopf'
+import { Testfehler } from './testfehler'
+import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt.
@@ -150,18 +152,46 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Herunterladen und {TESTTAGE} Tage testen</h2>
           <p className="einleitung">
-            Ohne Anmeldung und ohne Zahlungsdaten. Beim ersten Start wählen Sie KV-Bezirk und Fachgruppe — dann laden Sie die Probeabrechnung aus Ihrer Praxissoftware.
+            Ohne Zahlungsdaten und ohne Abo — nur Praxis und E-Mail-Adresse, damit wir Ihnen im Test helfen können. Beim ersten Start wählen Sie KV-Bezirk und Fachgruppe — dann laden Sie die Probeabrechnung aus Ihrer Praxissoftware.
             {stand ? ` Aktuell ist die Fassung ${stand.version}${datum ? ` vom ${datum}` : ''}${stand.ebm ? ` mit dem EBM ${stand.ebm.stand}` : ''}.` : ''}
           </p>
+          <form className="testformular" method="post" action="/api/programm/test">
+          <Testfehler />
+          <div className="testangaben">
+            <label>
+              Praxis
+              <input type="text" name="praxis" required minLength={2} maxLength={120} autoComplete="organization" placeholder="Praxis Dr. Muster" />
+            </label>
+            <label>
+              E-Mail-Adresse
+              <input type="email" name="email" required maxLength={200} autoComplete="email" placeholder="praxis@beispiel.de" />
+            </label>
+            <label>
+              Ihr Name (freiwillig)
+              <input type="text" name="name" maxLength={120} autoComplete="name" />
+            </label>
+            <label className="falle" aria-hidden="true">
+              Webseite
+              <input type="text" name="webseite" tabIndex={-1} autoComplete="off" />
+            </label>
+            <label className="haken">
+              <input type="checkbox" name="kontakt" value="ja" />
+              <span>Ja, Sie dürfen mich während des Tests per E-Mail zu Fragen und kurz vor Testende ansprechen (jederzeit widerrufbar).</span>
+            </label>
+            <p className="klein">
+              Wir speichern Praxis, E-Mail-Adresse und Zeitpunkt, um Ihren Test zuzuordnen und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
+              <a href="/datenschutz#test">Datenschutzerklärung</a>.
+            </p>
+          </div>
           <div className="laden">
             {(Object.keys(PLATTFORMEN) as Plattform[]).map((p) => (
               <div className="kachel" key={p}>
                 <h3>{PLATTFORMEN[p].titel}</h3>
                 <p>{PLATTFORMEN[p].system}</p>
                 {stand?.dateien[p] ? (
-                  <a className="knopf haupt" href={`/api/programm/laden/${p}?art=einrichtung`}>
+                  <button type="submit" name="plattform" value={p} className="knopf haupt">
                     Für {PLATTFORMEN[p].titel} laden
-                  </a>
+                  </button>
                 ) : (
                   <p className="warnung">Diese Fassung steht gerade nicht bereit. Bitte später noch einmal versuchen.</p>
                 )}
@@ -173,6 +203,7 @@ export default async function Startseite() {
               </div>
             ))}
           </div>
+          </form>
           <p className="hinweis">Die Meldungen erscheinen, weil die Installationsdateien noch nicht mit einem Herstellerzertifikat signiert sind. Updates prüft das Programm selbst anhand einer Prüfsumme.</p>
         </div>
       </section>

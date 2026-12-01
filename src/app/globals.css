@@ -105,3 +105,17 @@ section.block .einleitung { margin-top: 12px; color: var(--tinte-2); max-width: 
 .text ol { padding-left: 22px; display: grid; gap: 6px; margin-top: 8px; }
 button.knopf { font: inherit; font-weight: 600; cursor: pointer; }
 button.knopf:disabled { opacity: 0.7; cursor: progress; }
+
+.testformular { margin-top: 30px; }
+.testangaben { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; background: var(--grund); border: 1px solid var(--linie); border-radius: 16px; padding: 20px; }
+@media (max-width: 760px) { .testangaben { grid-template-columns: 1fr; } }
+.testangaben label { display: grid; gap: 5px; font-size: 15px; font-weight: 600; }
+.testangaben label span { font-weight: 400; color: var(--tinte-3); }
+.testangaben input[type='text'], .testangaben input[type='email'] { font: inherit; font-size: 16px; font-weight: 400; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 12px; min-height: 44px; width: 100%; background: var(--flaeche); color: var(--tinte); }
+.testangaben input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
+.testangaben .haken { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; font-weight: 400; color: var(--tinte-2); }
+.testangaben .haken input { width: 18px; height: 18px; margin-top: 4px; flex: none; accent-color: var(--marke); }
+.testangaben .haken span { color: var(--tinte-2); }
+.testangaben .klein { grid-column: 1 / -1; font-size: 14px; color: var(--tinte-3); }
+.testangaben .falle { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.testformular .warnung { margin: 0 0 14px; }

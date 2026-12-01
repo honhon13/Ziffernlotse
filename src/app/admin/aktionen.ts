@@ -1,0 +1,306 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
+import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { REGIONEN } from '@kern/produkt/regionen'
+import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
+import { gleicheAb } from '@/lib/admin/abgleich'
+import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, naechsteNummer } from '@/lib/admin/daten'
+import { zeile, zeilen } from '@/lib/admin/db'
+import { vergissSperrliste } from '@/lib/admin/erfassung'
+import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
+import { sendeSchluessel, signiere } from '@/lib/lizenzdienst'
+
+/**
+ * Alles, was im Adminbereich etwas ändert. Jede Aktion prüft zuerst die
+ * Anmeldung (`brauchtAdmin`) — Server Actions sind von außen aufrufbar.
+ * Next prüft bei Server Actions den Ursprung (Origin) der Anfrage.
+ *
+ * Ergebnis: Weiterleitung mit `?ok=…` oder `?fehler=…`; die Seite zeigt es oben.
+ */
+
+const text = (f: FormData, name: string, max = 500) => String(f.get(name) ?? '').trim().slice(0, max)
+const TAG = /^\d{4}-\d{2}-\d{2}$/
+const MAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i
+
+function zurueck(pfad: string, art: 'ok' | 'fehler', meldung: string): never {
+  revalidatePath('/admin', 'layout')
+  const trenner = pfad.includes('?') ? '&' : '?'
+  redirect(`${pfad}${trenner}${art}=${encodeURIComponent(meldung)}`)
+}
+
+/** Nur Pfade innerhalb des Adminbereichs als Rücksprung. */
+const ziel = (f: FormData, standard: string) => {
+  const z = text(f, 'zurueck', 300)
+  return z.startsWith('/admin') && !z.startsWith('//') ? z.split(/[?#]/)[0] : standard
+}
+
+const fehlertext = (fehler: unknown) => (fehler instanceof Error ? fehler.message : 'Unbekannter Fehler.')
+
+// ── Anmeldung ────────────────────────────────────────────────────────────────
+
+export async function anmelden(f: FormData): Promise<void> {
+  const ergebnis = await meldeAn(text(f, 'email', 200), String(f.get('passwort') ?? ''))
+  if (!ergebnis.ok) redirect(`/admin/anmelden?fehler=${encodeURIComponent(ergebnis.fehler)}`)
+  redirect('/admin')
+}
+
+export async function abmelden(): Promise<void> {
+  await meldeAb()
+  redirect('/admin/anmelden?ok=' + encodeURIComponent('Abgemeldet.'))
+}
+
+export async function passwortAendern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const mangel = await aenderePasswort(admin, String(f.get('alt') ?? ''), String(f.get('neu') ?? ''), String(f.get('wiederholt') ?? ''))
+  if (mangel) zurueck('/admin/einstellungen', 'fehler', mangel)
+  zurueck('/admin/einstellungen', 'ok', 'Passwort geändert. Andere Geräte sind abgemeldet.')
+}
+
+export async function andereSitzungenBeenden(): Promise<void> {
+  const admin = await brauchtAdmin()
+  const n = await beendeAndereSitzungen(admin)
+  zurueck('/admin/einstellungen', 'ok', n === 1 ? '1 andere Sitzung beendet.' : `${n} andere Sitzungen beendet.`)
+}
+
+// ── Kunden ───────────────────────────────────────────────────────────────────
+
+export async function kundeSpeichern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12)) || null
+  const praxis = text(f, 'praxis', 120)
+  const email = text(f, 'email', 200)
+  const status = text(f, 'status', 20)
+  const region = text(f, 'region', 20) || 'kvwl'
+  const zurueckPfad = id ? `/admin/kunden/${id}` : '/admin/kunden/neu'
+  if (!praxis) zurueck(zurueckPfad, 'fehler', 'Bitte den Namen der Praxis angeben.')
+  if (email && !MAIL.test(email)) zurueck(zurueckPfad, 'fehler', 'Die E-Mail-Adresse sieht nicht richtig aus.')
+  if (!(status in KUNDENSTATUS)) zurueck(zurueckPfad, 'fehler', 'Unbekannter Status.')
+  if (!REGIONEN.some((r) => r.id === region)) zurueck(zurueckPfad, 'fehler', 'Unbekannter KV-Bezirk.')
+  const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000), f.get('kontakt') === 'ja']
+  let neueId = id
+  if (id) {
+    await zeilen('UPDATE kunden SET praxis=$1, ansprechpartner=$2, email=$3, telefon=$4, ort=$5, region=$6, status=$7, notiz=$8, kontakt_erlaubt=$9, geaendert=now() WHERE id=$10', [...werte, id])
+    await protokolliere(admin.email, 'Kunde geändert', `kunde:${id}`, praxis)
+  } else {
+    neueId = (await zeile<{ id: number }>('INSERT INTO kunden (praxis, ansprechpartner, email, telefon, ort, region, status, notiz, kontakt_erlaubt) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', werte))!.id
+    await protokolliere(admin.email, 'Kunde angelegt', `kunde:${neueId}`, praxis)
+  }
+  zurueck(`/admin/kunden/${neueId}`, 'ok', id ? 'Gespeichert.' : 'Kunde angelegt.')
+}
+
+export async function kundeLoeschen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const kunde = id ? await ladeKunde(id) : null
+  if (!kunde) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
+  if (text(f, 'bestaetigung', 200) !== kunde.praxis) zurueck(`/admin/kunden/${id}`, 'fehler', 'Zum Löschen bitte den Namen der Praxis genau eintippen.')
+  if (kunde.lizenzen > 0) zurueck(`/admin/kunden/${id}`, 'fehler', 'Der Kunde hat Lizenzen. Diese bleiben zur Nachvollziehbarkeit — stattdessen den Status auf „Ehemalig" setzen.')
+  await zeilen('DELETE FROM kunden WHERE id = $1', [id])
+  await protokolliere(admin.email, 'Kunde gelöscht', `kunde:${id}`, kunde.praxis)
+  zurueck('/admin/kunden', 'ok', `„${kunde.praxis}" gelöscht.`)
+}
+
+// ── Lizenzen ─────────────────────────────────────────────────────────────────
+
+/** Lizenz von Hand: legt sie an und stellt den Schlüssel aus. */
+export async function lizenzAnlegen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const zurueckPfad = ziel(f, '/admin/lizenzen/neu')
+  const kundeId = Number(text(f, 'kunde', 12))
+  const kunde = kundeId ? await ladeKunde(kundeId) : null
+  if (!kunde) zurueck(zurueckPfad, 'fehler', 'Bitte einen Kunden wählen (oder zuerst anlegen).')
+  const tarifId = text(f, 'tarif', 10) as TarifId
+  if (!TARIFE.some((t) => t.id === tarifId)) zurueck(zurueckPfad, 'fehler', 'Bitte einen Tarif wählen.')
+  const bis = text(f, 'bis', 10)
+  if (!TAG.test(bis) || bis <= alsTag(Date.now())) zurueck(zurueckPfad, 'fehler', 'Das Datum „gültig bis" muss in der Zukunft liegen.')
+  const region = text(f, 'region', 20) || kunde.region
+  const preisEingabe = text(f, 'preis', 12).replace(',', '.')
+  const preisMonat = preisEingabe === '' ? tarif(tarifId).preisMonat : Number(preisEingabe)
+  if (!Number.isFinite(preisMonat) || preisMonat < 0 || preisMonat > 100_000) zurueck(zurueckPfad, 'fehler', 'Der Preis je Monat ist keine gültige Zahl.')
+  const nr = text(f, 'nr', 40) || (await naechsteNummer(new Date().getFullYear()))
+  if (!/^[A-Z0-9-]{4,40}$/.test(nr)) zurueck(zurueckPfad, 'fehler', 'Die Lizenznummer darf nur aus Großbuchstaben, Ziffern und „-" bestehen.')
+  if (await ladeLizenz(nr)) zurueck(zurueckPfad, 'fehler', `Die Nummer ${nr} gibt es schon.`)
+
+  const lizenz: Lizenz = { nr, kunde: kunde.praxis, bis, merkmale: [...tarif(tarifId).merkmale], regionen: [region], ausgestellt: alsTag(Date.now()) }
+  let schluessel: string | null
+  try {
+    schluessel = signiere(lizenz)
+  } catch (fehler) {
+    zurueck(zurueckPfad, 'fehler', fehlertext(fehler))
+  }
+  await zeilen(
+    `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1,$2,$3,$4,$5,$6,'manuell',$7,$8)`,
+    [nr, kunde.id, tarifId, bis, lizenz.ausgestellt, region, Math.round(preisMonat * 100), text(f, 'notiz', 2000)]
+  )
+  if (kunde.status !== 'kunde') await zeilen(`UPDATE kunden SET status = 'kunde', geaendert = now() WHERE id = $1`, [kunde.id])
+  if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell')`, [nr, schluessel, tarifId, bis])
+  await protokolliere(admin.email, 'Lizenz angelegt', nr, `${kunde.praxis}, ${tarif(tarifId).name} bis ${bis}${schluessel ? '' : ' (ohne Schlüssel: LIZENZ_PRIVAT fehlt)'}`)
+  zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.')
+}
+
+/** Neuer Schlüssel mit neuem Datum (oder demselben, etwa nach Namensänderung). */
+export async function lizenzVerlaengern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const nr = text(f, 'nr', 40)
+  const pfad = `/admin/lizenzen/${encodeURIComponent(nr)}`
+  const l = await ladeLizenz(nr)
+  if (!l) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
+  const bis = text(f, 'bis', 10)
+  if (!TAG.test(bis)) zurueck(pfad, 'fehler', 'Bitte ein Datum wählen.')
+  const lizenz: Lizenz = { nr, kunde: l.praxis ?? 'Praxis', bis, merkmale: [...tarif(l.tarif).merkmale], regionen: [l.region], ausgestellt: alsTag(Date.now()) }
+  let schluessel: string | null
+  try {
+    schluessel = signiere(lizenz)
+  } catch (fehler) {
+    zurueck(pfad, 'fehler', fehlertext(fehler))
+  }
+  if (!schluessel) zurueck(pfad, 'fehler', 'LIZENZ_PRIVAT ist nicht gesetzt — ohne privaten Schlüssel lässt sich kein Schlüssel ausstellen.')
+  await zeilen('UPDATE lizenzen SET bis = $2, ausgestellt = $3, geaendert = now() WHERE nr = $1', [nr, bis, lizenz.ausgestellt])
+  await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [nr, schluessel, l.tarif, bis])
+  await protokolliere(admin.email, 'Neuer Schlüssel', nr, `gültig bis ${bis}`)
+  zurueck(pfad, 'ok', `Neuer Schlüssel bis ${bis} ausgestellt. Die Praxis muss ihn im Programm eintragen.`)
+}
+
+export async function lizenzBearbeiten(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const nr = text(f, 'nr', 40)
+  const pfad = `/admin/lizenzen/${encodeURIComponent(nr)}`
+  if (!(await ladeLizenz(nr))) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
+  const preis = Number(text(f, 'preis', 12).replace(',', '.'))
+  if (!Number.isFinite(preis) || preis < 0) zurueck(pfad, 'fehler', 'Der Preis je Monat ist keine gültige Zahl.')
+  const kundeId = Number(text(f, 'kunde', 12)) || null
+  await zeilen('UPDATE lizenzen SET preis_monat_cent = $2, notiz = $3, kunde_id = $4, geaendert = now() WHERE nr = $1', [nr, Math.round(preis * 100), text(f, 'notiz', 2000), kundeId])
+  await protokolliere(admin.email, 'Lizenz geändert', nr)
+  zurueck(pfad, 'ok', 'Gespeichert.')
+}
+
+export async function lizenzSperren(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const nr = text(f, 'nr', 40)
+  const sperren = text(f, 'sperren', 5) === '1'
+  const grund = text(f, 'grund', 300)
+  const pfad = `/admin/lizenzen/${encodeURIComponent(nr)}`
+  if (sperren && !grund) zurueck(pfad, 'fehler', 'Bitte einen Grund für die Sperre angeben.')
+  const z = await zeile('UPDATE lizenzen SET gesperrt = $2, sperrgrund = $3, geaendert = now() WHERE nr = $1 RETURNING nr', [nr, sperren, sperren ? grund : ''])
+  if (!z) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
+  vergissSperrliste()
+  await protokolliere(admin.email, sperren ? 'Lizenz gesperrt' : 'Sperre aufgehoben', nr, grund)
+  zurueck(pfad, 'ok', sperren ? 'Gesperrt. Die KI-Frage ist für diese Lizenz innerhalb einer Minute zu.' : 'Sperre aufgehoben.')
+}
+
+// ── Schlüssel ────────────────────────────────────────────────────────────────
+
+export async function schluesselSenden(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const pfad = ziel(f, '/admin/schluessel')
+  const s = id ? await ladeEinenSchluessel(id) : null
+  if (!s) zurueck(pfad, 'fehler', 'Diesen Schlüssel gibt es nicht.')
+  const an = text(f, 'an', 200)
+  if (!MAIL.test(an)) zurueck(pfad, 'fehler', 'Bitte eine gültige E-Mail-Adresse angeben.')
+  const lizenz = pruefeSchluessel(s.schluessel, LIZENZ_OEFFENTLICH)
+  if (!lizenz) zurueck(pfad, 'fehler', 'Das Programm würde diesen Schlüssel nicht annehmen — er wird nicht verschickt.')
+  const ok = await sendeSchluessel({ lizenz, schluessel: s.schluessel, email: an })
+  if (!ok) zurueck(pfad, 'fehler', 'Versand nicht möglich: RESEND_API_KEY und LIZENZ_ABSENDER prüfen.')
+  await zeilen('UPDATE schluessel SET versandt_an = $2, versandt_am = now() WHERE id = $1', [id, an])
+  await protokolliere(admin.email, 'Schlüssel versandt', s.lizenz_nr, an)
+  zurueck(pfad, 'ok', `Schlüssel an ${an} verschickt.`)
+}
+
+export interface Pruefung {
+  ok: boolean
+  text: string
+  angaben?: { nr: string; kunde: string; bis: string; tarif: string; regionen: string; ausgestellt: string; bekannt: boolean; gesperrt: boolean }
+}
+
+/** Was steht in einem Schlüssel, und nimmt das Programm ihn an? */
+export async function schluesselPruefen(_vorher: Pruefung | null, f: FormData): Promise<Pruefung> {
+  await brauchtAdmin()
+  const eingabe = String(f.get('schluessel') ?? '').slice(0, 2000)
+  if (!eingabe.trim()) return { ok: false, text: 'Bitte einen Schlüssel einfügen.' }
+  const lizenz = pruefeSchluessel(eingabe, LIZENZ_OEFFENTLICH)
+  if (!lizenz) return { ok: false, text: 'Das Programm nimmt diesen Schlüssel nicht an: unvollständig, verändert oder mit einem unbekannten Schlüssel unterschrieben.' }
+  const eintrag = await ladeLizenz(lizenz.nr)
+  return {
+    ok: true,
+    text: 'Echt — das Programm nimmt diesen Schlüssel an.',
+    angaben: {
+      nr: lizenz.nr,
+      kunde: lizenz.kunde,
+      bis: lizenz.bis,
+      tarif: tarifVon(lizenz.merkmale).name,
+      regionen: lizenz.regionen.join(', ') || 'alle',
+      ausgestellt: lizenz.ausgestellt,
+      bekannt: !!eintrag,
+      gesperrt: !!eintrag?.gesperrt,
+    },
+  }
+}
+
+// ── Kosten ───────────────────────────────────────────────────────────────────
+
+export async function kostenSpeichern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const bezeichnung = text(f, 'bezeichnung', 120)
+  const betrag = Number(text(f, 'betrag', 12).replace(',', '.'))
+  const rhythmus = text(f, 'rhythmus', 10)
+  if (!bezeichnung || !Number.isFinite(betrag) || betrag < 0) zurueck('/admin/umsatz', 'fehler', 'Bitte Bezeichnung und Betrag angeben.')
+  const monat = rhythmus === 'jahr' ? betrag / 12 : betrag
+  await zeilen('INSERT INTO kosten (bezeichnung, betrag_monat_cent, kategorie) VALUES ($1, $2, $3)', [bezeichnung, Math.round(monat * 100), text(f, 'kategorie', 40) || 'Betrieb'])
+  await protokolliere(admin.email, 'Kosten erfasst', '', `${bezeichnung}: ${betrag} €/${rhythmus === 'jahr' ? 'Jahr' : 'Monat'}`)
+  zurueck('/admin/umsatz', 'ok', 'Kosten eingetragen.')
+}
+
+export async function kostenUmschalten(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  if (text(f, 'loeschen', 2) === '1') {
+    await zeilen('DELETE FROM kosten WHERE id = $1', [id])
+    await protokolliere(admin.email, 'Kosten gelöscht', `kosten:${id}`)
+    zurueck('/admin/umsatz', 'ok', 'Gelöscht.')
+  }
+  await zeilen('UPDATE kosten SET aktiv = NOT aktiv WHERE id = $1', [id])
+  zurueck('/admin/umsatz', 'ok', 'Geändert.')
+}
+
+// ── Paddle ───────────────────────────────────────────────────────────────────
+
+export async function paddleAbgleichen(): Promise<void> {
+  const admin = await brauchtAdmin()
+  let meldung: string
+  try {
+    const a = await gleicheAb()
+    meldung = `Abgleich fertig: ${a.kaeufe} Käufe aus ${a.transaktionen} Transaktionen, ${a.abos} Abos.${a.ohneSchluessel ? ' Ohne LIZENZ_PRIVAT wurden keine Schlüssel eingetragen.' : ''}`
+    await protokolliere(admin.email, 'Abgleich mit Paddle', '', meldung)
+  } catch (fehler) {
+    zurueck('/admin/einstellungen', 'fehler', `Abgleich gescheitert: ${fehlertext(fehler)}`)
+  }
+  zurueck('/admin/einstellungen', 'ok', meldung)
+}
+
+// ── Eigene Reiter ────────────────────────────────────────────────────────────
+
+export async function reiterAnlegen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const titel = text(f, 'titel', 40)
+  const adresse = text(f, 'adresse', 500)
+  let gueltig = false
+  try {
+    gueltig = new URL(adresse).protocol === 'https:'
+  } catch {}
+  if (!titel || !gueltig) zurueck('/admin/einstellungen', 'fehler', 'Bitte einen Titel und eine Adresse mit https:// angeben.')
+  await zeilen('INSERT INTO admin_reiter (titel, adresse, reihenfolge) VALUES ($1, $2, (SELECT coalesce(max(reihenfolge), 0) + 1 FROM admin_reiter))', [titel, adresse])
+  await protokolliere(admin.email, 'Reiter angelegt', '', `${titel} → ${adresse}`)
+  zurueck('/admin/einstellungen', 'ok', `Reiter „${titel}" angelegt.`)
+}
+
+export async function reiterLoeschen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  await zeilen('DELETE FROM admin_reiter WHERE id = $1', [id])
+  await protokolliere(admin.email, 'Reiter gelöscht', '', String(id))
+  zurueck('/admin/einstellungen', 'ok', 'Reiter entfernt.')
+}

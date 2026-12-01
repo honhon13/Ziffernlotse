@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { datenbankEingerichtet } from '@/lib/admin/db'
+import { erfasseAbo, erfasseAusstellung, erfasseErstattung } from '@/lib/admin/erfassung'
 import { sendeSchluessel, stelleKaufAus } from '@/lib/lizenzdienst'
 import { pruefeSignatur } from '@/lib/paddle'
 
@@ -8,11 +10,17 @@ import { pruefeSignatur } from '@/lib/paddle'
  * entsteht der Lizenzschlüssel, der per E-Mail an die Praxis geht.
  *
  * Kündigungen brauchen nichts: Der Schlüssel endet mit dem bezahlten Jahr.
- * Erstattungen und Rückbuchungen: Lizenznummer in `LIZENZ_GESPERRT`.
+ * Erstattungen und Rückbuchungen: im Adminbereich sperren (oder Lizenznummer
+ * in `LIZENZ_GESPERRT`).
+ *
+ * Ist die Datenbank des Adminbereichs eingerichtet, landen Kauf, Kunde,
+ * Schlüssel und Zahlung dort (`lib/admin/erfassung.ts`), ebenso der Stand der
+ * Abos (`subscription.*`) und Erstattungen (`adjustment.*`). Ein Fehler dabei
+ * lässt den Kauf nicht scheitern.
  *
  * Antwortet die Route nicht mit 2xx, stellt Paddle die Meldung erneut zu —
- * darum Fehler bei Einrichtung oder Paddle-API mit 500. Gespeichert wird
- * nichts; in den Logs stehen nur Ereignis und Ergebnis, keine Kundendaten.
+ * darum Fehler bei Einrichtung oder Paddle-API mit 500. In den Logs stehen
+ * nur Ereignis und Ergebnis, keine Kundendaten.
  */
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,7 +36,18 @@ export async function POST(anfrage: Request): Promise<Response> {
   } catch {
     return NextResponse.json({ fehler: 'Nicht lesbar.' }, { status: 400 })
   }
-  if (meldung.event_type !== 'transaction.completed') return NextResponse.json({ ok: true, beachtet: false })
+  const art = typeof meldung.event_type === 'string' ? meldung.event_type : ''
+  if (art.startsWith('subscription.') || art.startsWith('adjustment.')) {
+    if (!datenbankEingerichtet()) return NextResponse.json({ ok: true, beachtet: false })
+    try {
+      const erfasst = art.startsWith('subscription.') ? await erfasseAbo(meldung.data) : (await erfasseErstattung(meldung.data)) !== null
+      return NextResponse.json({ ok: true, beachtet: erfasst })
+    } catch (fehler) {
+      console.error(`[paddle] ${art} nicht erfasst: ${fehler instanceof Error ? fehler.message : 'Fehler'}`)
+      return NextResponse.json({ fehler: 'Nicht erfasst.' }, { status: 500 })
+    }
+  }
+  if (art !== 'transaction.completed') return NextResponse.json({ ok: true, beachtet: false })
 
   try {
     const ausstellung = await stelleKaufAus(meldung.data)
@@ -37,6 +56,7 @@ export async function POST(anfrage: Request): Promise<Response> {
       return NextResponse.json({ ok: true, lizenz: false })
     }
     const versandt = await sendeSchluessel(ausstellung)
+    await erfasseAusstellung(ausstellung, meldung.data, versandt)
     console.log(`[paddle] Lizenz ${ausstellung.lizenz.nr} ausgestellt, E-Mail ${versandt ? 'versandt' : 'NICHT versandt'}.`)
     return NextResponse.json({ ok: true, lizenz: true, email: versandt })
   } catch (fehler) {

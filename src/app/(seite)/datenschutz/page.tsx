@@ -3,6 +3,7 @@ import { TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { tarif } from '@kern/produkt/tarife'
 import { ANFRAGEN_JE_FENSTER, FENSTER_MS } from '@kern/ziffernvorschlag/begrenzung'
+import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { anbieter } from '@/lib/anbieter'
 
 export const metadata: Metadata = { title: 'Datenschutz' }
@@ -43,6 +44,9 @@ export default function Datenschutz() {
         </li>
         <li>
           <strong>Kauf und Zahlung</strong> wickelt Paddle als Wiederverkäufer ab. Wir erhalten von Paddle nur, was wir für die Lizenz brauchen (Name der Praxis, E-Mail, Tarif, Laufzeit), und schicken Ihnen den Lizenzschlüssel per E-Mail. Zahlungsdaten wie Kartennummern sehen wir nie.
+        </li>
+        <li>
+          <strong>Testversion:</strong> Zum Herunterladen tragen Sie Praxis und E-Mail-Adresse ein. Wir nutzen sie, um Ihren Test zuzuordnen und Fragen zu beantworten, und löschen sie ohne Kauf nach {TEST_AUFBEWAHRUNG_TAGE} Tagen.
         </li>
         <li>Die Website setzt keine Cookies und misst keine Reichweite. Erst wenn Sie auf „kaufen“ klicken, wird die Kasse von Paddle geladen.</li>
       </ul>
@@ -112,7 +116,7 @@ export default function Datenschutz() {
         <strong>Die Kasse auf unserer Website:</strong> Die Kasse von Paddle (das Skript Paddle.js von cdn.paddle.com) wird erst geladen, wenn Sie auf „kaufen“ klicken. Ab dann verarbeitet Paddle Verbindungs- und Gerätedaten, die für eine sichere Zahlung und zur Betrugsabwehr nötig sind, und kann dafür Cookies oder ähnliche Techniken einsetzen. Weil das für den von Ihnen ausdrücklich gewünschten Kauf unbedingt erforderlich ist, ist dafür keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
       </p>
       <p>
-        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und stellen damit den Lizenzschlüssel aus. Er wird Ihnen gleich nach dem Kauf auf der Bestätigungsseite angezeigt und per E-Mail geschickt, ebenso bei jeder jährlichen Verlängerung und bei einem Tarifwechsel. Unser Dienst speichert diese Angaben nicht; sie bleiben in Ihrem Kundenkonto bei Paddle, auf das wir als Verkäufer Zugriff haben (Kunden, Abos, Transaktionen).
+        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und stellen damit den Lizenzschlüssel aus. Er wird Ihnen gleich nach dem Kauf auf der Bestätigungsseite angezeigt und per E-Mail geschickt, ebenso bei jeder jährlichen Verlängerung und bei einem Tarifwechsel. Diese Angaben, den ausgestellten Lizenzschlüssel, Beträge und Stand Ihres Abos (etwa eine Kündigung) speichern wir außerdem in unserer Kundenverwaltung, um Lizenzen, Verlängerungen und Rechnungsfragen nachvollziehen zu können. Sie liegt bei unserem Datenbank-Anbieter: {OFFEN}
       </p>
       <p>
         <strong>Versand der E-Mail:</strong> Die E-Mail mit dem Lizenzschlüssel versenden wir über Resend (Plus Five Five, Inc., San Francisco, USA) als Auftragsverarbeiter; übermittelt werden E-Mail-Adresse, Name der Praxis, Lizenznummer, Laufzeit und der Schlüssel. Grundlage der Übermittlung in die USA: {OFFEN}
@@ -132,9 +136,13 @@ export default function Datenschutz() {
       <h2>8. Diese Website und die Downloads</h2>
       <p>
         Beim Aufruf der Website und des Dienstes verarbeitet unser Hoster technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserkennung) in Serverprotokollen, um die Seite auszuliefern und vor Angriffen zu schützen. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Speicherdauer der Protokolle beim Hoster: {OFFEN}
+        {' '}Downloads des Programms zählen wir nur nach Tag, Plattform und Land (aus der IP-Adresse abgeleitet vom Hoster); die IP-Adresse selbst speichern wir dabei nicht.
       </p>
       <p>
         Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet beim Aufruf keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich. Einzige Ausnahme ist die Kasse von Paddle, die erst auf Ihren Klick auf „kaufen“ geladen wird (Abschnitt 6).
+      </p>
+      <p id="test">
+        <strong>Anmeldung zur Testversion:</strong> Bevor Sie die Testversion laden, tragen Sie den Namen der Praxis, Ihre E-Mail-Adresse und freiwillig Ihren Namen ein. Wir speichern diese Angaben mit Zeitpunkt und gewählter Plattform (Windows oder Mac) in unserer Kundenverwaltung, um den {TESTTAGE}-tägigen Test Ihrer Praxis zuzuordnen, Ihre Fragen dazu zu beantworten und Sie bei einem späteren Kauf wiederzuerkennen. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Anbahnung eines Vertrags) und Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse, unser Angebot an interessierte Praxen zu richten). Ansprechen per E-Mail während des Tests und kurz vor seinem Ende nur, wenn Sie das Kästchen dafür angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit per E-Mail widerrufen. Kaufen Sie keine Lizenz, löschen wir die Angaben {TEST_AUFBEWAHRUNG_TAGE} Tage nach dem Download. Die Angaben sind freiwillig; ohne sie ist der Download über die Website nicht möglich. Speicherort: unser Datenbank-Anbieter, {OFFEN}
       </p>
       <p>Die Installationsdateien und Updates liefert GitHub aus. Dabei erhält GitHub Ihre IP-Adresse und die üblichen Verbindungsdaten. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (zuverlässige Auslieferung der Software).</p>
 
