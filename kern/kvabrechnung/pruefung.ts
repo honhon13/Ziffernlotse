@@ -1,6 +1,6 @@
 import { leistungstage } from './leistungstage'
 import { verschiebeQuartal } from './quartal'
-import { REGELN, giltIm, type Bestand } from './regeln'
+import { REGELN, giltIm, type Bestand, type Treffer } from './regeln'
 import { STANDARDPROFIL, giltFuer, type Profil } from '../produkt/regionen'
 import type { Dateiinhalt, Fall, Hinweis, Personenname, Quartal } from './typen'
 
@@ -89,11 +89,11 @@ export function hinweisschluessel(regel: string, patientennummer: string, quarta
 export function pruefe(bestand: Bestand, pruefquartale: readonly Quartal[], profil: Profil = STANDARDPROFIL): Hinweis[] {
   const hinweise = new Map<string, Hinweis>()
 
-  const merke = (regelId: string, patientennummer: string, quartal: Quartal, t: { gop: string; punkte: number; angaben?: Hinweis['angaben'] }, fall?: Fall) => {
+  const merke = (regelId: string, patientennummer: string, quartal: Quartal, t: Treffer, fall?: Fall) => {
     const schluessel = hinweisschluessel(regelId, patientennummer, quartal, t.gop)
     hinweise.set(schluessel, {
-      // Der Tag, an dem die Ziffer zu korrigieren ist — bleibt auf dem Rechner (leistungstage.ts).
-      ...(fall ? leistungstage(fall, t.gop) : null),
+      // Der Tag, an dem die Ziffer steht oder hingehört — bleibt auf dem Rechner (leistungstage.ts).
+      ...(fall ? leistungstage(fall, t.gop, t) : null),
       schluessel,
       regel: regelId,
       patientennummer,

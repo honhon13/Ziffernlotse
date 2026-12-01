@@ -318,6 +318,7 @@ html[data-schrift="sehr-gross"] .rahmen { min-height: calc(100vh / 1.25); }
 .zifferknopf:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
 .zifferknopf.gemeldet { font-family: inherit; font-size: 12px; font-weight: 600; }
 .zeile-h .wann { display: block; margin-top: 1px; font-size: 12px; color: var(--tinte-3); font-variant-numeric: tabular-nums; }
+.zeile-h .wann.eintragen { color: var(--tinte); font-weight: 600; }
 @media print { .datumsfilter { display: none !important; } .zeile-h .wann { color: #000; } }
 
 /* ── Rolle eines geladenen Quartals ── */

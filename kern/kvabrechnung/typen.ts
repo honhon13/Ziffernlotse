@@ -121,8 +121,8 @@ export interface Hinweis {
    * an den Server gehen sie nicht und in der Datenbank stehen sie nicht.
    */
   tage?: string[]
-  /** `ziffer`: Dort steht sie. `kontakt`: Sie fehlt — das ist der letzte Kontakt im Quartal. */
-  tagbezug?: 'ziffer' | 'kontakt'
+  /** `ziffer`: Dort steht sie. `eintragen`: Sie fehlt und gehört an diesen Tag. `offen`: Sie fehlt, ihr Tag steht nicht fest — die Tage kommen in Frage. */
+  tagbezug?: 'ziffer' | 'eintragen' | 'offen'
 }
 
 /**
