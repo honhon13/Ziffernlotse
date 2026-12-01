@@ -400,6 +400,11 @@ describe('Regelwerk', () => {
       expect(regelnVon(spaeter)).not.toContain('VSP_AM_SELBEN_TAG')
     })
 
+    it('meldet Fallbesprechung und Hilfekonferenz (37550, 37650, 37655) am Tag der 03100', () => {
+      const amTag = hinweiseAus([...vorgeschichte(), schein('2026-4', ['03100', '37550', '37650', '37655'], hypertonie)])
+      expect(amTag.filter((x) => x.regel === 'VSP_AM_SELBEN_TAG').map((x) => x.gop).sort()).toEqual(['37550', '37650', '37655'])
+    })
+
     it('meldet die 03100 ohne eine der vorgesehenen gesicherten Diagnosen', () => {
       const mit = (diagnosen: [string, string][]) => regelnVon(hinweiseAus([...vorgeschichte(), schein('2026-4', ['03100'], { diagnosen })]))
       expect(mit([['E11.90', 'G']])).toEqual(['VSP_OHNE_DIAGNOSE']) // Diabetes gehört nicht dazu
