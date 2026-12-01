@@ -1,0 +1,177 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { leseKauf } from '@/lib/paddle'
+import { ladeKunden, ladeLizenzen, ladeZahlungen, naechsteNummer } from './daten'
+import { eingebaut, setzeDatenbank, zeilen } from './db'
+import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, vergissSperrliste, zaehleDownload } from './erfassung'
+import { csvZeile, euro, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen } from './kennzahlen'
+import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
+
+const HEUTE = '2027-03-15'
+const lizenz = (bis: string, mehr: Partial<Parameters<typeof lizenzStatus>[0]> = {}) => ({ bis, gesperrt: false, quelle: 'paddle', preis_monat_cent: 5000, ...mehr })
+
+describe('Passwörter', () => {
+  it('hasht mit Salz und prüft', async () => {
+    const a = await hashePasswort('richtig-langes-passwort')
+    const b = await hashePasswort('richtig-langes-passwort')
+    expect(a).not.toBe(b)
+    expect(a.startsWith('scrypt$65536$8$1$')).toBe(true)
+    expect(await pruefePasswort('richtig-langes-passwort', a)).toBe(true)
+    expect(await pruefePasswort('richtig-langes-passworT', a)).toBe(false)
+    expect(await pruefePasswort('x', 'unsinn')).toBe(false)
+    expect(await pruefePasswort('x', 'scrypt$9999999999$8$1$AA$AA')).toBe(false)
+  })
+
+  it('verlangt ein ordentliches neues Passwort', () => {
+    expect(passwortMangel('kurz', 'kurz', 'a@b.de')).toMatch(/mindestens/)
+    expect(passwortMangel('abcdefghijklm', 'abcdefghijkln', 'a@b.de')).toMatch(/stimmen nicht/)
+    expect(passwortMangel('praxis.mueller-2027', 'praxis.mueller-2027', 'praxis.mueller@example.de')).toMatch(/E-Mail/)
+    expect(passwortMangel('aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa', 'a@b.de')).toMatch(/gleichförmig/)
+    expect(passwortMangel('Lotse-fährt-2027!', 'Lotse-fährt-2027!', 'a@b.de')).toBeNull()
+  })
+
+  it('erzeugt lesbare Zufallspasswörter', () => {
+    const p = zufallsPasswort(20)
+    expect(p).toMatch(/^[a-zA-Z2-9]{5}(-[a-zA-Z2-9]{5}){3}$/)
+    expect(p).not.toMatch(/[01lOI]/)
+  })
+})
+
+describe('Kennzahlen', () => {
+  it('ordnet den Stand einer Lizenz zu', () => {
+    expect(lizenzStatus(lizenz('2027-12-31'), HEUTE)).toBe('aktiv')
+    expect(lizenzStatus(lizenz('2027-04-10'), HEUTE)).toBe('laeuftAus')
+    expect(lizenzStatus(lizenz('2027-12-31', { abo_status: 'canceled' }), HEUTE)).toBe('gekuendigt')
+    expect(lizenzStatus(lizenz('2027-12-31', { kuendigung_zum: '2027-12-31' }), HEUTE)).toBe('gekuendigt')
+    expect(lizenzStatus(lizenz('2027-03-10'), HEUTE)).toBe('kulanz')
+    expect(lizenzStatus(lizenz('2027-02-01'), HEUTE)).toBe('abgelaufen')
+    expect(lizenzStatus(lizenz('2027-12-31', { gesperrt: true }), HEUTE)).toBe('gesperrt')
+  })
+
+  it('rechnet MRR, ARR und Gebühren nur aus laufenden Lizenzen', () => {
+    const lage = umsatzlage(
+      [
+        lizenz('2027-12-31'),
+        lizenz('2027-12-31', { preis_monat_cent: 8000, abo_status: 'canceled' }),
+        lizenz('2027-12-31', { preis_monat_cent: 0, quelle: 'manuell' }),
+        lizenz('2027-01-01'),
+        lizenz('2027-12-31', { gesperrt: true }),
+      ],
+      HEUTE
+    )
+    expect(lage).toMatchObject({ mrr: 13000, arr: 156000, mrrGekuendigt: 8000, laufend: 3, bezahlt: 2, kostenlos: 1, jeLizenz: 6500 })
+    expect(paddleGebuehr(60000)).toBe(3050)
+    expect(lage.gebuehrMonat).toBe(Math.round((paddleGebuehr(60000) + paddleGebuehr(96000)) / 12))
+  })
+
+  it('findet Verlängerungen, aber keine gekündigten', () => {
+    const v = verlaengerungen([lizenz('2027-04-01'), lizenz('2027-04-01', { kuendigung_zum: '2027-04-01' }), lizenz('2027-09-01'), lizenz('2027-04-01', { preis_monat_cent: 0 })], HEUTE, 90)
+    expect(v.lizenzen).toHaveLength(1)
+    expect(v.betrag).toBe(60000)
+  })
+
+  it('verteilt Zahlungen auf Monate und lässt Erstattungen weg', () => {
+    const m = umsatzJeMonat(
+      [
+        { netto_cent: 60000, bezahlt_am: '2027-03-01T10:00:00Z', erstattet: false },
+        { netto_cent: 96000, bezahlt_am: '2027-03-02T10:00:00Z', erstattet: true },
+        { netto_cent: 60000, bezahlt_am: '2026-04-30T10:00:00Z', erstattet: false },
+        { netto_cent: 60000, bezahlt_am: '2026-03-31T10:00:00Z', erstattet: false },
+      ],
+      HEUTE,
+      12
+    )
+    expect(m).toHaveLength(12)
+    expect(m[0]).toEqual({ monat: '2026-04', netto: 60000, anzahl: 1 })
+    expect(m[11]).toEqual({ monat: '2027-03', netto: 60000, anzahl: 1 })
+  })
+
+  it('formatiert Euro und CSV', () => {
+    expect(euro(5000)).toBe('50 €')
+    expect(euro(123450)).toBe('1.234,50 €')
+    expect(csvZeile(['a;b', 'x"y', '=SUMME(A1)', 3, null])).toBe('"a;b";"x""y";\'=SUMME(A1);3;')
+  })
+})
+
+const PREISE = { basis: 'pri_01basisbasisbasis', pro: 'pri_01proproproprop' }
+const TRANSAKTION = {
+  id: 'txn_01hv8wptq8987qeep44cyrewp9',
+  status: 'completed',
+  customer_id: 'ctm_01hv8wt8nffez4p2t6typn4a5j',
+  business_id: null,
+  subscription_id: 'sub_01hv8x29kz0t586xy6zn1a62ny',
+  billed_at: '2026-12-01T09:15:00Z',
+  currency_code: 'EUR',
+  billing_period: { starts_at: '2026-12-01T09:15:00Z', ends_at: '2027-12-01T09:15:00Z' },
+  items: [{ price: { id: PREISE.pro }, quantity: 1 }],
+  details: { totals: { subtotal: '96000', tax: '18240', total: '114240', fee: '5762' } },
+}
+
+describe('Erfassung in der Datenbank', () => {
+  beforeAll(async () => setzeDatenbank(await eingebaut()))
+  afterAll(() => setzeDatenbank(null))
+
+  it('liest die Beträge einer Transaktion', () => {
+    expect(betraege(TRANSAKTION)).toEqual({ netto: 96000, steuer: 18240, gebuehr: 5762, waehrung: 'EUR' })
+    expect(betraege(null)).toEqual({ netto: 0, steuer: 0, gebuehr: null, waehrung: 'EUR' })
+  })
+
+  it('trägt einen Kauf ein — wiederholt ohne Doppel', async () => {
+    const kauf = leseKauf(TRANSAKTION, PREISE)!
+    for (let i = 0; i < 2; i++) await erfasseKauf({ kauf, praxis: 'Praxis Beispiel', email: 'praxis@example.de', schluessel: 'ZL1-abc.def', versandt: i === 0, transaktion: TRANSAKTION })
+    const kunden = await ladeKunden()
+    expect(kunden).toHaveLength(1)
+    expect(kunden[0]).toMatchObject({ praxis: 'Praxis Beispiel', email: 'praxis@example.de', status: 'kunde', lizenzen: 1, laufend_bis: '2027-12-01' })
+    const [l] = await ladeLizenzen()
+    expect(l).toMatchObject({ nr: 'ZL-01HV8X29KZ0T586XY6ZN1A62NY', tarif: 'pro', bis: '2027-12-01', quelle: 'paddle', preis_monat_cent: 8000, schluessel: 1 })
+    const [z] = await ladeZahlungen()
+    expect(z).toMatchObject({ netto_cent: 96000, steuer_cent: 18240, gebuehr_cent: 5762, tarif: 'pro', praxis: 'Praxis Beispiel' })
+    const [s] = await zeilen<{ versandt_an: string | null }>('SELECT versandt_an FROM schluessel')
+    expect(s.versandt_an).toBe('praxis@example.de')
+  })
+
+  it('verlängert dieselbe Lizenz bei der nächsten Zahlung', async () => {
+    const naechste = { ...TRANSAKTION, id: 'txn_02hv8wptq8987qeep44cyrewp9', billed_at: '2027-12-01T09:15:00Z', billing_period: { starts_at: '2027-12-01T09:15:00Z', ends_at: '2028-12-01T09:15:00Z' } }
+    await erfasseKauf({ kauf: leseKauf(naechste, PREISE)!, praxis: 'Praxis Beispiel', email: null, schluessel: 'ZL1-neu.neu', versandt: false, transaktion: naechste })
+    const liste = await ladeLizenzen()
+    expect(liste).toHaveLength(1)
+    expect(liste[0]).toMatchObject({ bis: '2028-12-01', schluessel: 2 })
+    expect(await ladeZahlungen()).toHaveLength(2)
+  })
+
+  it('merkt sich Kündigung und Erstattung', async () => {
+    expect(await erfasseAbo({ id: 'sub_01hv8x29kz0t586xy6zn1a62ny', status: 'active', next_billed_at: null, scheduled_change: { action: 'cancel', effective_at: '2028-12-01T09:15:00Z' } })).toBe(true)
+    expect(await erfasseAbo({ id: 'kaputt', status: 'active' })).toBe(false)
+    const [l] = await ladeLizenzen()
+    expect(l).toMatchObject({ abo_status: 'active', kuendigung_zum: '2028-12-01' })
+    expect(lizenzStatus(l, '2028-01-01')).toBe('gekuendigt')
+
+    expect(await erfasseErstattung({ action: 'refund', status: 'pending_approval', transaction_id: TRANSAKTION.id })).toBeNull()
+    expect(await erfasseErstattung({ action: 'refund', status: 'approved', transaction_id: TRANSAKTION.id })).toBe('ZL-01HV8X29KZ0T586XY6ZN1A62NY')
+    expect((await ladeZahlungen()).find((z) => z.transaktion === TRANSAKTION.id)?.erstattet).toBe(true)
+  })
+
+  it('liest die Sperrliste aus der Datenbank', async () => {
+    vergissSperrliste()
+    expect(await gesperrteLizenzen()).toEqual([])
+    await zeilen(`UPDATE lizenzen SET gesperrt = true`)
+    vergissSperrliste()
+    expect(await gesperrteLizenzen()).toEqual(['ZL-01HV8X29KZ0T586XY6ZN1A62NY'])
+  })
+
+  it('zählt Downloads ohne Angaben zur Person', async () => {
+    await zaehleDownload('windows', 'einrichtung', 'de')
+    await zaehleDownload('windows', 'einrichtung', 'DE')
+    await zaehleDownload('mac', 'aktualisierung', null)
+    const z = await zeilen<{ plattform: string; land: string; anzahl: number }>('SELECT plattform, land, anzahl FROM downloads ORDER BY plattform')
+    expect(z).toEqual([
+      { plattform: 'mac', land: '', anzahl: 1 },
+      { plattform: 'windows', land: 'DE', anzahl: 2 },
+    ])
+  })
+
+  it('vergibt die nächste freie Lizenznummer', async () => {
+    expect(await naechsteNummer(2027)).toBe('ZL-2027-0001')
+    await zeilen(`INSERT INTO lizenzen (nr, tarif, bis, ausgestellt) VALUES ('ZL-2027-0007', 'basis', '2028-01-01', '2027-01-01')`)
+    expect(await naechsteNummer(2027)).toBe('ZL-2027-0008')
+  })
+})

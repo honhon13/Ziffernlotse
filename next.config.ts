@@ -2,6 +2,8 @@ import type { NextConfig } from 'next'
 
 const konfiguration: NextConfig = {
   poweredByHeader: false,
+  // Die eingebaute Entwicklungsdatenbank lädt WebAssembly-Dateien neben sich — nicht bündeln.
+  serverExternalPackages: ['@electric-sql/pglite'],
   async headers() {
     return [
       {

@@ -112,7 +112,7 @@ export default function Datenschutz() {
         <strong>Die Kasse auf unserer Website:</strong> Die Kasse von Paddle (das Skript Paddle.js von cdn.paddle.com) wird erst geladen, wenn Sie auf „kaufen“ klicken. Ab dann verarbeitet Paddle Verbindungs- und Gerätedaten, die für eine sichere Zahlung und zur Betrugsabwehr nötig sind, und kann dafür Cookies oder ähnliche Techniken einsetzen. Weil das für den von Ihnen ausdrücklich gewünschten Kauf unbedingt erforderlich ist, ist dafür keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
       </p>
       <p>
-        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und stellen damit den Lizenzschlüssel aus. Er wird Ihnen gleich nach dem Kauf auf der Bestätigungsseite angezeigt und per E-Mail geschickt, ebenso bei jeder jährlichen Verlängerung und bei einem Tarifwechsel. Unser Dienst speichert diese Angaben nicht; sie bleiben in Ihrem Kundenkonto bei Paddle, auf das wir als Verkäufer Zugriff haben (Kunden, Abos, Transaktionen).
+        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und stellen damit den Lizenzschlüssel aus. Er wird Ihnen gleich nach dem Kauf auf der Bestätigungsseite angezeigt und per E-Mail geschickt, ebenso bei jeder jährlichen Verlängerung und bei einem Tarifwechsel. Diese Angaben, den ausgestellten Lizenzschlüssel, Beträge und Stand Ihres Abos (etwa eine Kündigung) speichern wir außerdem in unserer Kundenverwaltung, um Lizenzen, Verlängerungen und Rechnungsfragen nachvollziehen zu können. Sie liegt bei unserem Datenbank-Anbieter: {OFFEN}
       </p>
       <p>
         <strong>Versand der E-Mail:</strong> Die E-Mail mit dem Lizenzschlüssel versenden wir über Resend (Plus Five Five, Inc., San Francisco, USA) als Auftragsverarbeiter; übermittelt werden E-Mail-Adresse, Name der Praxis, Lizenznummer, Laufzeit und der Schlüssel. Grundlage der Übermittlung in die USA: {OFFEN}
@@ -132,6 +132,7 @@ export default function Datenschutz() {
       <h2>8. Diese Website und die Downloads</h2>
       <p>
         Beim Aufruf der Website und des Dienstes verarbeitet unser Hoster technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserkennung) in Serverprotokollen, um die Seite auszuliefern und vor Angriffen zu schützen. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Speicherdauer der Protokolle beim Hoster: {OFFEN}
+        {' '}Downloads des Programms zählen wir nur nach Tag, Plattform und Land (aus der IP-Adresse abgeleitet vom Hoster); die IP-Adresse selbst speichern wir dabei nicht.
       </p>
       <p>
         Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet beim Aufruf keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich. Einzige Ausnahme ist die Kasse von Paddle, die erst auf Ihren Klick auf „kaufen“ geladen wird (Abschnitt 6).

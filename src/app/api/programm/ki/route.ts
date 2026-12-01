@@ -4,6 +4,7 @@ import { beantworteZiffernfrage } from '@kern/ziffernvorschlag/antwort'
 import { darfAnfragen } from '@kern/ziffernvorschlag/begrenzung'
 import { leseVerlauf } from '@kern/ziffernvorschlag/eingabe'
 import { ladeEinrichtung } from '@kern/ziffernvorschlag/einrichtung'
+import { gesperrteLizenzen } from '@/lib/admin/erfassung'
 import { leseSperrliste, pruefeKiAusweis } from '@/lib/kiausweis'
 
 /**
@@ -31,13 +32,13 @@ export const maxDuration = 300
 
 /** `GET`: Nimmt der Dienst die Lizenz an? Das Programm fragt das auf Knopfdruck — ohne die KI zu bemühen. */
 export async function GET(anfrage: Request): Promise<Response> {
-  const ausweis = pruefe(anfrage)
+  const ausweis = await pruefe(anfrage)
   if (ausweis instanceof Response) return ausweis
   return NextResponse.json({ ok: true, eingerichtet: ladeEinrichtung() !== null }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(anfrage: Request): Promise<Response> {
-  const ausweis = pruefe(anfrage)
+  const ausweis = await pruefe(anfrage)
   if (ausweis instanceof Response) return ausweis
 
   const einrichtung = ladeEinrichtung()
@@ -62,8 +63,10 @@ export async function POST(anfrage: Request): Promise<Response> {
   return beantworteZiffernfrage({ einrichtung, verlauf: gelesen.verlauf, gruendlich, signal: anfrage.signal, istAdmin: false })
 }
 
-function pruefe(anfrage: Request): { nr: string } | Response {
-  const ausweis = pruefeKiAusweis(anfrage.headers.get('authorization'), LIZENZ_OEFFENTLICH, leseSperrliste(process.env.LIZENZ_GESPERRT))
+async function pruefe(anfrage: Request): Promise<{ nr: string } | Response> {
+  // Gesperrt ist, was in LIZENZ_GESPERRT steht oder im Adminbereich gesperrt wurde.
+  const gesperrt = [...leseSperrliste(process.env.LIZENZ_GESPERRT), ...(await gesperrteLizenzen())]
+  const ausweis = pruefeKiAusweis(anfrage.headers.get('authorization'), LIZENZ_OEFFENTLICH, gesperrt)
   if (ausweis.ok) return { nr: ausweis.nr }
   // Fehlversuche je Absender bremsen. Ein gültiger Ausweis geht immer durch und zählt nicht mit.
   const absender = `fehlversuch:${anfrage.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unbekannt'}`

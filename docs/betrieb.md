@@ -39,8 +39,8 @@ Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Re
    Die Preisnummern (`pri_…`) kommen nach `PADDLE_PREIS_BASIS` und `PADDLE_PREIS_PRO`. Die Beträge stehen auch in `kern/produkt/tarife.ts` — bei einer Preisänderung beides anpassen.
 2. **Website freigeben** (Checkout → Website approval): die Domain des Dienstes. Unter Checkout settings die Standard-Adresse für Zahlungslinks auf die Website setzen.
 3. **Client-Token** (Developer tools → Authentication → Client-side tokens) → `PADDLE_CLIENT_TOKEN`.
-4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Kunden und Firmen → `PADDLE_API_KEY`.
-5. **Webhook** (Developer tools → Notifications): Ziel `https://<Dienst>/api/paddle/webhook`, Ereignis `transaction.completed`. Das Geheimnis → `PADDLE_WEBHOOK_SECRET`.
+4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Abos, Kunden und Firmen → `PADDLE_API_KEY`.
+5. **Webhook** (Developer tools → Notifications): Ziel `https://<Dienst>/api/paddle/webhook`, Ereignisse `transaction.completed`, für den Adminbereich zusätzlich alle `subscription.*` (Kündigungen, nächste Zahlung) und `adjustment.created`/`adjustment.updated` (Erstattungen). Das Geheimnis → `PADDLE_WEBHOOK_SECRET`.
 6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` (Sensitive, nur Production). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
 7. **E-Mail mit dem Schlüssel:** Konto bei resend.com, eigene Domain bestätigen, API-Schlüssel → `RESEND_API_KEY`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ihre-domain.de>`).
 
@@ -57,9 +57,28 @@ Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite
 | Wechsel Basis → Pro | in Paddle das Abo auf den Pro-Preis ändern, „Prorate and charge now" → neuer Schlüssel mit KI per E-Mail |
 | Wechsel Pro → Basis | in Paddle zum Ende des Jahres ändern; die nächste Verlängerung bringt den Basis-Schlüssel |
 | Kündigung | nichts zu tun — der Schlüssel endet mit dem bezahlten Jahr |
-| Erstattung, Rückbuchung | Lizenznummer in `LIZENZ_GESPERRT` (wirkt auf die KI-Frage) |
+| Erstattung, Rückbuchung | im Adminbereich als erstattet markiert; Lizenz dort sperren (wirkt auf die KI-Frage) |
 
 Die Lizenznummer ergibt sich aus dem Abo bei Paddle (`ZL-` + Nummer des Abos ohne `sub_`); so findet man zu jeder Lizenz das Abo.
+
+## 2b. Adminbereich
+
+Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downloads), Umsatz (MRR, Zahlungen, Kosten), Protokoll. Code: `src/app/admin/`, `src/lib/admin/`.
+
+1. **Datenbank:** Vercel → Projekt → Storage → Create Database → **Neon** (Free genügt) → mit dem Projekt verbinden (Production und Preview). Vercel setzt `DATABASE_URL` selbst. Die Tabellen legt der erste Aufruf an.
+2. **`ADMIN_EMAIL`** setzen: die Adresse, mit der man sich anmeldet.
+3. Neu ausrollen, `/admin` öffnen, mit der Adresse und dem **Startpasswort** anmelden (bekommen Sie getrennt; im Repository steht nur sein Hash). Danach unter Einstellungen ein eigenes Passwort vergeben.
+4. Einmal **Einstellungen → Abgleich mit Paddle**: holt Käufe aus der Zeit vor der Datenbank. Danach kommt alles über den Webhook (Abschnitt 2a, Punkt 5 — die zusätzlichen Ereignisse abonnieren).
+
+**Sicherheit:** Passwort als scrypt-Hash, Sitzung im httpOnly-Cookie (14 Tage, 3 Tage Leerlauf), nach 5 Fehlversuchen 15 Minuten Pause, alle Aktionen im Protokoll. Passwort ändern meldet andere Geräte ab.
+
+**Passwort vergessen:** `DATABASE_URL="…" npm run admin -- zuruecksetzen` (Wert aus Vercel → Storage → Neon → `.env.local`). Dann gilt wieder das Startpasswort. Ein anderes Startpasswort: `npm run admin -- hash` → `ADMIN_PASSWORT_HASH`.
+
+**Neuer Reiter:** Seite unter `src/app/admin/(bereich)/<pfad>/page.tsx` anlegen und eine Zeile in `src/lib/admin/reiter.ts` ergänzen. Links zu anderen Diensten ohne Code: Einstellungen → Eigene Reiter.
+
+**Was gespeichert wird:** Kunden (aus Paddle oder von Hand), Lizenzen, ausgestellte Schlüssel, Zahlungen, Stand der Abos, Kosten, Protokoll. Downloads nur als Zahl je Tag, Plattform und Land. Ohne `DATABASE_URL` läuft der Dienst wie bisher, nur ohne Erfassung.
+
+**Sperren** im Adminbereich wirkt wie `LIZENZ_GESPERRT` (beides gilt) — nach höchstens einer Minute.
 
 ## 3. Adresse ins Programm
 
@@ -96,7 +115,7 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
 | KI-Frage, „KI-Verbindung prüfen" (nur Tarif Pro, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
 
-Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert nichts; in seinen Logs stehen Statuscodes und Zahlen.
+Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nichts; Downloads werden nur gezählt (Tag, Plattform, Land). In seinen Logs stehen Statuscodes und Zahlen.
 
 ## 6. EBM
 

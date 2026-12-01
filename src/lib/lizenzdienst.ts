@@ -25,6 +25,8 @@ export interface Ausstellung {
   lizenz: Lizenz
   schluessel: string
   email: string | null
+  /** Der Kauf, aus dem die Lizenz stammt — `null` bei Lizenzen von Hand. */
+  kauf?: Kauf | null
 }
 
 let privat: KeyObject | null | undefined
@@ -45,14 +47,58 @@ export function verkaufEingerichtet(): boolean {
   return ladeKasse() !== null && !!process.env.PADDLE_API_KEY?.trim() && privaterSchluessel() !== null
 }
 
-async function paddle<T>(pfad: string): Promise<T | null> {
+interface PaddleSeite<T> {
+  data: T
+  meta?: { pagination?: { next?: string; has_more?: boolean } }
+}
+
+async function paddleRoh<T>(pfad: string): Promise<PaddleSeite<T> | null> {
   const kasse = ladeKasse()
   const schluessel = process.env.PADDLE_API_KEY?.trim()
   if (!kasse || !schluessel) return null
   const antwort = await fetch(`${API(kasse.sandbox)}${pfad}`, { headers: { Authorization: `Bearer ${schluessel}` }, cache: 'no-store', signal: AbortSignal.timeout(10_000) })
   if (antwort.status === 404) return null
   if (!antwort.ok) throw new Error(`Paddle antwortet mit ${antwort.status}`)
-  return ((await antwort.json()) as { data: T }).data
+  return (await antwort.json()) as PaddleSeite<T>
+}
+
+async function paddle<T>(pfad: string): Promise<T | null> {
+  return (await paddleRoh<T>(pfad))?.data ?? null
+}
+
+/** Eine Liste bei Paddle, Seite für Seite, höchstens `max` Einträge. */
+export async function paddleListe<T>(pfad: string, max = 500): Promise<T[]> {
+  const kasse = ladeKasse()
+  const alle: T[] = []
+  let weiter: string | null = pfad
+  while (weiter && alle.length < max) {
+    const seite: PaddleSeite<T[]> | null = await paddleRoh<T[]>(weiter)
+    if (!seite) break
+    alle.push(...seite.data)
+    const naechste: string | null = seite.meta?.pagination?.has_more ? (seite.meta.pagination.next ?? null) : null
+    weiter = naechste && kasse ? naechste.replace(API(kasse.sandbox), '') : null
+  }
+  return alle.slice(0, max)
+}
+
+/** Unterschreibt eine Lizenz mit LIZENZ_PRIVAT. `null`, wenn der Schlüssel fehlt; wirft, wenn er nicht zum Programm passt. */
+export function signiere(lizenz: Lizenz): string | null {
+  const schluessel = privaterSchluessel()
+  if (!schluessel) return null
+  const text = stelleAus(lizenz, schluessel)
+  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  return text
+}
+
+/** Ist LIZENZ_PRIVAT gesetzt und passt zum Programm? */
+export function schluesselStand(): 'fehlt' | 'passt' | 'passt-nicht' {
+  if (!privaterSchluessel()) return 'fehlt'
+  try {
+    signiere({ nr: 'ZL-PROBE', kunde: 'Probe', bis: '2000-01-01', merkmale: [], regionen: [], ausgestellt: '2000-01-01' })
+    return 'passt'
+  } catch {
+    return 'passt-nicht'
+  }
 }
 
 export const ladeTransaktion = (id: string) => (/^txn_[0-9a-z]{10,40}$/.test(id) ? paddle<unknown>(`/transactions/${id}`) : Promise.resolve(null))
@@ -72,11 +118,11 @@ export async function stelleKaufAus(transaktion: unknown): Promise<Ausstellung |
   const text = stelleAus(lizenz, schluessel)
   // Passt der private Schlüssel nicht zu den öffentlichen im Programm, würde keine Praxis den Schlüssel annehmen.
   if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
-  return { lizenz, schluessel: text, email }
+  return { lizenz, schluessel: text, email, kauf }
 }
 
 /** Name der Praxis (Firma bei Paddle, sonst Name, sonst E-Mail) und E-Mail-Adresse. */
-async function kundenangaben(kauf: Kauf): Promise<{ praxis: string; email: string | null }> {
+export async function kundenangaben(kauf: Kauf): Promise<{ praxis: string; email: string | null }> {
   const kunde = kauf.kunde ? await paddle<{ name?: string | null; email?: string }>(`/customers/${kauf.kunde}`) : null
   const firma = kauf.kunde && kauf.firma ? await paddle<{ name?: string }>(`/customers/${kauf.kunde}/businesses/${kauf.firma}`) : null
   const email = typeof kunde?.email === 'string' ? kunde.email : null

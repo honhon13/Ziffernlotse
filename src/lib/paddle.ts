@@ -21,7 +21,8 @@ import { STANDARDPROFIL, region as bezirk } from '@kern/produkt/regionen'
  * Ein Schlüssel ergibt sich vollständig aus der Transaktion bei Paddle
  * (Nummer = Abo, Datum = Ende des bezahlten Jahres, Tarif = Preis). Ed25519
  * unterschreibt deterministisch: Wird derselbe Kauf zweimal abgeholt, kommt
- * derselbe Schlüssel heraus. Gespeichert wird beim Dienst nichts.
+ * derselbe Schlüssel heraus. Zum Ausstellen braucht es keine Datenbank; ist
+ * die des Adminbereichs eingerichtet, wird der Kauf dort zusätzlich erfasst.
  *
  * Diese Datei rechnet nur; die Aufrufe an Paddle stehen in `paddleapi.ts`.
  */

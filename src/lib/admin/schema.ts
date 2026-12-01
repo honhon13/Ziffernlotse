@@ -1,0 +1,137 @@
+/**
+ * Die Tabellen des Adminbereichs. Jeder Befehl ist wiederholbar
+ * (`IF NOT EXISTS`) — der erste Zugriff nach dem Start legt an, was fehlt.
+ * Neue Spalten: `ALTER TABLE … ADD COLUMN IF NOT EXISTS …` unten anhängen.
+ *
+ * Tage stehen als Text `JJJJ-MM-TT` (wie im Lizenzschlüssel), Beträge in Cent.
+ */
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS kunden (
+  id            serial PRIMARY KEY,
+  praxis        text NOT NULL,
+  ansprechpartner text NOT NULL DEFAULT '',
+  email         text NOT NULL DEFAULT '',
+  telefon       text NOT NULL DEFAULT '',
+  ort           text NOT NULL DEFAULT '',
+  region        text NOT NULL DEFAULT 'kvwl',
+  status        text NOT NULL DEFAULT 'kunde',
+  notiz         text NOT NULL DEFAULT '',
+  paddle_kunde  text UNIQUE,
+  paddle_firma  text,
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  geaendert     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS abos (
+  id              text PRIMARY KEY,
+  status          text NOT NULL,
+  kuendigung_zum  text,
+  naechste_zahlung text,
+  aktualisiert    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS lizenzen (
+  nr            text PRIMARY KEY,
+  kunde_id      integer REFERENCES kunden(id) ON DELETE SET NULL,
+  tarif         text NOT NULL,
+  bis           text NOT NULL,
+  ausgestellt   text NOT NULL,
+  region        text NOT NULL DEFAULT 'kvwl',
+  quelle        text NOT NULL DEFAULT 'manuell',
+  abo           text,
+  preis_monat_cent integer NOT NULL DEFAULT 0,
+  gesperrt      boolean NOT NULL DEFAULT false,
+  sperrgrund    text NOT NULL DEFAULT '',
+  notiz         text NOT NULL DEFAULT '',
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  geaendert     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lizenzen_kunde ON lizenzen (kunde_id);
+CREATE INDEX IF NOT EXISTS lizenzen_bis ON lizenzen (bis);
+
+CREATE TABLE IF NOT EXISTS schluessel (
+  id            serial PRIMARY KEY,
+  lizenz_nr     text NOT NULL REFERENCES lizenzen(nr) ON DELETE CASCADE,
+  schluessel    text NOT NULL UNIQUE,
+  tarif         text NOT NULL,
+  bis           text NOT NULL,
+  quelle        text NOT NULL,
+  transaktion   text,
+  versandt_an   text,
+  versandt_am   timestamptz,
+  ausgestellt_am timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS schluessel_lizenz ON schluessel (lizenz_nr);
+
+CREATE TABLE IF NOT EXISTS zahlungen (
+  transaktion   text PRIMARY KEY,
+  lizenz_nr     text REFERENCES lizenzen(nr) ON DELETE SET NULL,
+  kunde_id      integer REFERENCES kunden(id) ON DELETE SET NULL,
+  tarif         text NOT NULL,
+  netto_cent    integer NOT NULL DEFAULT 0,
+  steuer_cent   integer NOT NULL DEFAULT 0,
+  gebuehr_cent  integer,
+  waehrung      text NOT NULL DEFAULT 'EUR',
+  bezahlt_am    timestamptz NOT NULL,
+  zeitraum_bis  text,
+  erstattet     boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS zahlungen_bezahlt ON zahlungen (bezahlt_am);
+
+CREATE TABLE IF NOT EXISTS downloads (
+  tag           text NOT NULL,
+  plattform     text NOT NULL,
+  art           text NOT NULL,
+  land          text NOT NULL DEFAULT '',
+  anzahl        integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tag, plattform, art, land)
+);
+
+CREATE TABLE IF NOT EXISTS kosten (
+  id            serial PRIMARY KEY,
+  bezeichnung   text NOT NULL,
+  betrag_monat_cent integer NOT NULL,
+  kategorie     text NOT NULL DEFAULT 'Betrieb',
+  aktiv         boolean NOT NULL DEFAULT true,
+  angelegt      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS protokoll (
+  id            serial PRIMARY KEY,
+  zeit          timestamptz NOT NULL DEFAULT now(),
+  wer           text NOT NULL,
+  aktion        text NOT NULL,
+  ziel          text NOT NULL DEFAULT '',
+  details       text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS protokoll_zeit ON protokoll (zeit DESC);
+
+CREATE TABLE IF NOT EXISTS admin_benutzer (
+  email         text PRIMARY KEY,
+  passwort      text NOT NULL,
+  geaendert     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS admin_sitzungen (
+  token_hash    text PRIMARY KEY,
+  email         text NOT NULL,
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  zuletzt       timestamptz NOT NULL DEFAULT now(),
+  ablauf        timestamptz NOT NULL,
+  geraet        text NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS admin_versuche (
+  id            serial PRIMARY KEY,
+  zeit          timestamptz NOT NULL DEFAULT now(),
+  merkmal       text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_versuche_merkmal ON admin_versuche (merkmal, zeit);
+
+CREATE TABLE IF NOT EXISTS admin_reiter (
+  id            serial PRIMARY KEY,
+  titel         text NOT NULL,
+  adresse       text NOT NULL,
+  reihenfolge   integer NOT NULL DEFAULT 0
+);
+`
