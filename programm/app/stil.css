@@ -47,6 +47,15 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--marke); 
 .kachel .betrag { display: block; font-size: 12px; color: var(--tinte-2); }
 .kachel[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--grund), 0 0 0 4px var(--tinte); }
 .kachel.blass { opacity: 0.5; }
+.balken { display: block; height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
+.balken .fuellung { display: block; height: 100%; border-radius: inherit; background: var(--akzent, var(--marke)); transition: width 0.25s; }
+.kachel .kachelstand { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kachel .kachelstand .balken { margin-bottom: 4px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06); }
+.fortschritt { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; }
+.fortschritt .kopfzeile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; font-size: 14px; color: var(--tinte-2); font-variant-numeric: tabular-nums; }
+.fortschritt .kopfzeile b { color: var(--tinte); font-size: 16px; }
+.fortschritt .balken { height: 10px; }
+.fortschritt.fertig { --akzent: var(--gruen); background: var(--gruen-hell); border-color: var(--gruen-rand); }
 .ENTFERNEN { --akzent: var(--rot); background: var(--rot-hell); border-color: var(--rot-rand); color: var(--rot-tinte); }
 .NACHTRAGEN { --akzent: var(--gruen); background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
 .PRUEFEN { --akzent: var(--gelb); background: var(--gelb-hell); border-color: var(--gelb-rand); color: var(--gelb-tinte); }
