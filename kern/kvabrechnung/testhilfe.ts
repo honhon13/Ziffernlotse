@@ -15,6 +15,8 @@ export interface Testleistung {
   vermittelt?: boolean
   /** Schreibt Feld 5010 (Chargennummer) mit einer erfundenen Nummer. */
   charge?: boolean
+  /** Schreibt Feld 5006 (Uhrzeit, `HHMM`). */
+  uhrzeit?: string
 }
 
 export interface Testschein {
@@ -73,6 +75,7 @@ export function baueTestdatei(scheine: readonly Testschein[]): string {
       text += feld('5098', '999999900') + feld('5099', '999999900')
       if (l.vermittelt) text += feld('5003', '999999901')
       if (l.charge) text += feld('5010', 'TEST0001')
+      if (l.uhrzeit) text += feld('5006', l.uhrzeit)
       if (l.anzahl && l.anzahl > 1) text += feld('5005', String(l.anzahl).padStart(2, '0'))
     }
     for (const [icd, sicherheit] of s.diagnosen ?? []) {
