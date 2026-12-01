@@ -3,6 +3,7 @@ import { TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { tarif } from '@kern/produkt/tarife'
 import { ANFRAGEN_JE_FENSTER, FENSTER_MS } from '@kern/ziffernvorschlag/begrenzung'
+import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { anbieter } from '@/lib/anbieter'
 
 export const metadata: Metadata = { title: 'Datenschutz' }
@@ -43,6 +44,9 @@ export default function Datenschutz() {
         </li>
         <li>
           <strong>Kauf und Zahlung</strong> wickelt Paddle als Wiederverkäufer ab. Wir erhalten von Paddle nur, was wir für die Lizenz brauchen (Name der Praxis, E-Mail, Tarif, Laufzeit), und schicken Ihnen den Lizenzschlüssel per E-Mail. Zahlungsdaten wie Kartennummern sehen wir nie.
+        </li>
+        <li>
+          <strong>Testversion:</strong> Zum Herunterladen tragen Sie Praxis und E-Mail-Adresse ein. Wir nutzen sie, um Ihren Test zuzuordnen und Fragen zu beantworten, und löschen sie ohne Kauf nach {TEST_AUFBEWAHRUNG_TAGE} Tagen.
         </li>
         <li>Die Website setzt keine Cookies und misst keine Reichweite. Erst wenn Sie auf „kaufen“ klicken, wird die Kasse von Paddle geladen.</li>
       </ul>
@@ -136,6 +140,9 @@ export default function Datenschutz() {
       </p>
       <p>
         Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet beim Aufruf keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich. Einzige Ausnahme ist die Kasse von Paddle, die erst auf Ihren Klick auf „kaufen“ geladen wird (Abschnitt 6).
+      </p>
+      <p id="test">
+        <strong>Anmeldung zur Testversion:</strong> Bevor Sie die Testversion laden, tragen Sie den Namen der Praxis, Ihre E-Mail-Adresse und freiwillig Ihren Namen ein. Wir speichern diese Angaben mit Zeitpunkt und gewählter Plattform (Windows oder Mac) in unserer Kundenverwaltung, um den {TESTTAGE}-tägigen Test Ihrer Praxis zuzuordnen, Ihre Fragen dazu zu beantworten und Sie bei einem späteren Kauf wiederzuerkennen. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Anbahnung eines Vertrags) und Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse, unser Angebot an interessierte Praxen zu richten). Ansprechen per E-Mail während des Tests und kurz vor seinem Ende nur, wenn Sie das Kästchen dafür angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit per E-Mail widerrufen. Kaufen Sie keine Lizenz, löschen wir die Angaben {TEST_AUFBEWAHRUNG_TAGE} Tage nach dem Download. Die Angaben sind freiwillig; ohne sie ist der Download über die Website nicht möglich. Speicherort: unser Datenbank-Anbieter, {OFFEN}
       </p>
       <p>Die Installationsdateien und Updates liefert GitHub aus. Dabei erhält GitHub Ihre IP-Adresse und die üblichen Verbindungsdaten. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (zuverlässige Auslieferung der Software).</p>
 

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { leseKauf } from '@/lib/paddle'
 import { ladeKunden, ladeLizenzen, ladeZahlungen, naechsteNummer } from './daten'
 import { eingebaut, setzeDatenbank, zeilen } from './db'
-import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, vergissSperrliste, zaehleDownload } from './erfassung'
+import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, leseTestanmeldung, loescheAlteTests, meldeTestAn, vergissSperrliste, zaehleDownload } from './erfassung'
 import { csvZeile, euro, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen } from './kennzahlen'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
@@ -173,5 +173,47 @@ describe('Erfassung in der Datenbank', () => {
     expect(await naechsteNummer(2027)).toBe('ZL-2027-0001')
     await zeilen(`INSERT INTO lizenzen (nr, tarif, bis, ausgestellt) VALUES ('ZL-2027-0007', 'basis', '2028-01-01', '2027-01-01')`)
     expect(await naechsteNummer(2027)).toBe('ZL-2027-0008')
+  })
+})
+
+describe('Anmeldung zur Testversion', () => {
+  beforeAll(async () => setzeDatenbank(await eingebaut()))
+  afterAll(() => setzeDatenbank(null))
+  const formular = (werte: Record<string, string>) => {
+    const f = new FormData()
+    for (const [k, v] of Object.entries(werte)) f.set(k, v)
+    return f
+  }
+
+  it('prüft das Formular', () => {
+    expect(leseTestanmeldung(formular({ plattform: 'linux', email: 'a@b.de', praxis: 'Praxis' }))).toMatch(/Windows oder Mac/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'kein-mail', praxis: 'Praxis' }))).toMatch(/E-Mail/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'a@b.de', praxis: ' ' }))).toMatch(/Praxis/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: ' Praxis@Beispiel.DE ', praxis: 'Praxis Sonne', kontakt: 'ja' }))).toEqual({
+      email: 'praxis@beispiel.de',
+      praxis: 'Praxis Sonne',
+      name: '',
+      plattform: 'mac',
+      kontakt: true,
+    })
+  })
+
+  it('legt Tester an, zählt weitere Downloads und stuft Kunden nicht herab', async () => {
+    const a = { email: 'test@praxis.de', praxis: 'Praxis Sonne', name: 'Dr. Sonne', plattform: 'windows' as const, kontakt: false }
+    const id = await meldeTestAn(a)
+    expect(await meldeTestAn({ ...a, plattform: 'mac', kontakt: true })).toBe(id)
+    const [k] = await ladeKunden()
+    expect(k).toMatchObject({ status: 'test', test_plattform: 'mac', test_downloads: 2, kontakt_erlaubt: true, ansprechpartner: 'Dr. Sonne' })
+
+    await zeilen(`UPDATE kunden SET status = 'kunde'`)
+    await meldeTestAn({ ...a, email: 'TEST@praxis.de' })
+    expect((await ladeKunden())[0]).toMatchObject({ status: 'kunde', test_downloads: 3 })
+  })
+
+  it('löscht alte Tests ohne Lizenz', async () => {
+    await meldeTestAn({ email: 'alt@praxis.de', praxis: 'Alte Praxis', name: '', plattform: 'windows', kontakt: false })
+    await zeilen(`UPDATE kunden SET test_seit = now() - interval '200 days'`)
+    expect(await loescheAlteTests()).toBe(1)
+    expect((await ladeKunden()).map((k) => k.praxis)).toEqual(['Praxis Sonne'])
   })
 })

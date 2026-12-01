@@ -79,13 +79,13 @@ export async function kundeSpeichern(f: FormData): Promise<void> {
   if (email && !MAIL.test(email)) zurueck(zurueckPfad, 'fehler', 'Die E-Mail-Adresse sieht nicht richtig aus.')
   if (!(status in KUNDENSTATUS)) zurueck(zurueckPfad, 'fehler', 'Unbekannter Status.')
   if (!REGIONEN.some((r) => r.id === region)) zurueck(zurueckPfad, 'fehler', 'Unbekannter KV-Bezirk.')
-  const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000)]
+  const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000), f.get('kontakt') === 'ja']
   let neueId = id
   if (id) {
-    await zeilen('UPDATE kunden SET praxis=$1, ansprechpartner=$2, email=$3, telefon=$4, ort=$5, region=$6, status=$7, notiz=$8, geaendert=now() WHERE id=$9', [...werte, id])
+    await zeilen('UPDATE kunden SET praxis=$1, ansprechpartner=$2, email=$3, telefon=$4, ort=$5, region=$6, status=$7, notiz=$8, kontakt_erlaubt=$9, geaendert=now() WHERE id=$10', [...werte, id])
     await protokolliere(admin.email, 'Kunde geändert', `kunde:${id}`, praxis)
   } else {
-    neueId = (await zeile<{ id: number }>('INSERT INTO kunden (praxis, ansprechpartner, email, telefon, ort, region, status, notiz) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', werte))!.id
+    neueId = (await zeile<{ id: number }>('INSERT INTO kunden (praxis, ansprechpartner, email, telefon, ort, region, status, notiz, kontakt_erlaubt) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', werte))!.id
     await protokolliere(admin.email, 'Kunde angelegt', `kunde:${neueId}`, praxis)
   }
   zurueck(`/admin/kunden/${neueId}`, 'ok', id ? 'Gespeichert.' : 'Kunde angelegt.')

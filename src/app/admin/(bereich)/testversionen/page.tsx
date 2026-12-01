@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { alsTag, tageZwischen, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { ladeDownloads, ladeKunden } from '@/lib/admin/daten'
+import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { TT_MM_JJJJ, abstand } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { Anteile, KundenMarke, Meldung, Saeulen, Seitenkopf, Zahl, eins, type Suche } from '../../teile'
@@ -44,12 +45,14 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
   for (const d of neu) laender.set(d.land || '??', (laender.get(d.land || '??') ?? 0) + d.anzahl)
   const jeLand = [...laender].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([land, wert]) => ({ name: land === '??' ? 'unbekannt' : land, wert }))
 
-  const tester = kunden.filter((k) => k.status === 'test' || k.status === 'interessent')
+  const tester = kunden
+    .filter((k) => k.status === 'test' || k.status === 'interessent')
+    .sort((a, b) => new Date(b.test_seit ?? b.angelegt).getTime() - new Date(a.test_seit ?? a.angelegt).getTime())
   const gewonnen = kunden.filter((k) => k.status === 'kunde' && tageZwischen(alsTag(k.angelegt), heute) < tage).length
 
   return (
     <>
-      <Seitenkopf titel="Testversionen" text={`Downloads der Website (${TESTTAGE} Tage Test ohne Anmeldung) und Praxen, die gerade testen.`}>
+      <Seitenkopf titel="Testversionen" text={`Wer die Testversion (${TESTTAGE} Tage) geladen hat, und wie viele Downloads es gab.`}>
         <a className="knopf haupt klein" href="/admin/kunden/neu">
           Tester erfassen
         </a>
@@ -95,7 +98,7 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
           <a href="/admin/kunden?status=test">Alle</a>
         </div>
         {tester.length === 0 ? (
-          <p className="leer">Niemand erfasst. Wer anruft oder schreibt, als Kunde mit Status „Testet" anlegen — dann steht hier, wann der Test endet.</p>
+          <p className="leer">Noch niemand. Wer die Testversion auf der Website lädt, erscheint hier mit Praxis und E-Mail-Adresse.</p>
         ) : (
           <div className="tabelle">
             <table>
@@ -104,13 +107,15 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
                   <th>Praxis</th>
                   <th>Kontakt</th>
                   <th>Status</th>
-                  <th>Erfasst</th>
+                  <th>Geladen</th>
                   <th>Test endet etwa</th>
+                  <th>Kontakt</th>
                 </tr>
               </thead>
               <tbody>
                 {tester.map((k) => {
-                  const ende = alsTag(new Date(k.angelegt).getTime() + TESTTAGE * 86_400_000)
+                  const beginn = new Date(k.test_seit ?? k.angelegt).getTime()
+                  const ende = alsTag(beginn + TESTTAGE * 86_400_000)
                   return (
                     <tr key={k.id}>
                       <td>
@@ -124,8 +129,17 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
                       <td>
                         <KundenMarke status={k.status} />
                       </td>
-                      <td>{TT_MM_JJJJ(alsTag(k.angelegt))}</td>
+                      <td>
+                        {TT_MM_JJJJ(alsTag(beginn))}
+                        {k.test_plattform ? (
+                          <span className="neben">
+                            {k.test_plattform === 'mac' ? 'Mac' : 'Windows'}
+                            {k.test_downloads > 1 ? ` · ${k.test_downloads}× geladen` : ''}
+                          </span>
+                        ) : null}
+                      </td>
                       <td>{k.status === 'test' ? `${TT_MM_JJJJ(ende)} (${abstand(heute, ende)})` : '—'}</td>
+                      <td>{k.kontakt_erlaubt ? <span className="stand gut">erlaubt</span> : <span className="stand neutral">nein</span>}</td>
                     </tr>
                   )
                 })}
@@ -136,8 +150,8 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
       </div>
 
       <p style={{ color: 'var(--tinte-3)', fontSize: 13.5, marginTop: 16 }}>
-        Die Testversion lädt man ohne Anmeldung. Gezählt werden darum nur Tag, Plattform und Land — wer genau lädt, weiß der Dienst nicht. Das Programm meldet sich nirgends,
-        auch nicht beim Start.
+        Wer auf der Website lädt, trägt Praxis und E-Mail-Adresse ein. Ohne Kauf werden Tester nach {TEST_AUFBEWAHRUNG_TAGE} Tagen gelöscht (so steht es in der
+        Datenschutzerklärung). „Kontakt erlaubt" heißt: Die Praxis hat zugestimmt, im Test per E-Mail angesprochen zu werden — sonst nur auf ihre Fragen antworten.
       </p>
     </>
   )

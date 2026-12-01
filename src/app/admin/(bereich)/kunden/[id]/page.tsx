@@ -27,6 +27,7 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
           <>
             <KundenMarke status={kunde.status} /> {kunde.ort ? `· ${kunde.ort}` : ''} · seit {TT_MM_JJJJ(alsTag(kunde.angelegt))}
             {kunde.paddle_kunde ? ' · über Paddle' : ''}
+            {kunde.test_seit ? ` · Testversion geladen ${TT_MM_JJJJ(alsTag(kunde.test_seit))}${kunde.test_plattform ? ` (${kunde.test_plattform === 'mac' ? 'Mac' : 'Windows'})` : ''}` : ''}
           </>
         }
         zurueck={{ href: '/admin/kunden', titel: 'Kunden' }}

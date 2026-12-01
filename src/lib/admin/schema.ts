@@ -134,4 +134,11 @@ CREATE TABLE IF NOT EXISTS admin_reiter (
   adresse       text NOT NULL,
   reihenfolge   integer NOT NULL DEFAULT 0
 );
+
+-- Anmeldung zur Testversion auf der Website (2026-12-01)
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS test_seit timestamptz;
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS test_plattform text;
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS test_downloads integer NOT NULL DEFAULT 0;
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS kontakt_erlaubt boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS kunden_email ON kunden (lower(email));
 `

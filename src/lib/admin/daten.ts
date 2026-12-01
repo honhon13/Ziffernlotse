@@ -25,6 +25,10 @@ export interface Kunde {
   angelegt: Date
   lizenzen: number
   laufend_bis: string | null
+  test_seit: Date | null
+  test_plattform: string | null
+  test_downloads: number
+  kontakt_erlaubt: boolean
 }
 
 export interface LizenzZeile {

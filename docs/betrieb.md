@@ -76,7 +76,9 @@ Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downlo
 
 **Neuer Reiter:** Seite unter `src/app/admin/(bereich)/<pfad>/page.tsx` anlegen und eine Zeile in `src/lib/admin/reiter.ts` ergänzen. Links zu anderen Diensten ohne Code: Einstellungen → Eigene Reiter.
 
-**Was gespeichert wird:** Kunden (aus Paddle oder von Hand), Lizenzen, ausgestellte Schlüssel, Zahlungen, Stand der Abos, Kosten, Protokoll. Downloads nur als Zahl je Tag, Plattform und Land. Ohne `DATABASE_URL` läuft der Dienst wie bisher, nur ohne Erfassung.
+**Testversion:** Die Website fragt vor dem Download nach Praxis und E-Mail (`/api/programm/test`); die Praxis erscheint unter Testversionen mit Status „Testet". Ohne Lizenz werden Tester nach 180 Tagen gelöscht (steht so in der Datenschutzerklärung). Ist die Datenbank nicht erreichbar, geht der Download trotzdem durch.
+
+**Was gespeichert wird:** Kunden (aus Paddle, aus der Testanmeldung oder von Hand), Lizenzen, ausgestellte Schlüssel, Zahlungen, Stand der Abos, Kosten, Protokoll. Downloads nur als Zahl je Tag, Plattform und Land. Ohne `DATABASE_URL` läuft der Dienst wie bisher, nur ohne Erfassung.
 
 **Sperren** im Adminbereich wirkt wie `LIZENZ_GESPERRT` (beides gilt) — nach höchstens einer Minute.
 

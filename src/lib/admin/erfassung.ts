@@ -159,3 +159,70 @@ export async function gesperrteLizenzen(): Promise<string[]> {
 export function vergissSperrliste(): void {
   sperre = null
 }
+
+// ── Anmeldung zur Testversion ────────────────────────────────────────────────
+
+/** Nach so vielen Tagen ohne Kauf werden Testanmeldungen gelöscht (steht so in der Datenschutzerklärung). */
+export const TEST_AUFBEWAHRUNG_TAGE = 180
+
+export interface Testanmeldung {
+  email: string
+  praxis: string
+  name: string
+  plattform: 'windows' | 'mac'
+  kontakt: boolean
+}
+
+/** Prüft das Formular auf der Website. Ein Text bei Fehlern, sonst die Angaben. */
+export function leseTestanmeldung(f: FormData): Testanmeldung | string {
+  const text = (name: string, max: number) => String(f.get(name) ?? '').trim().slice(0, max)
+  const plattform = text('plattform', 10)
+  if (plattform !== 'windows' && plattform !== 'mac') return 'Bitte Windows oder Mac wählen.'
+  const email = text('email', 200).toLowerCase()
+  if (!/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(email)) return 'Bitte eine gültige E-Mail-Adresse angeben.'
+  const praxis = text('praxis', 120)
+  if (praxis.length < 2) return 'Bitte den Namen der Praxis angeben.'
+  return { email, praxis, name: text('name', 120), plattform, kontakt: f.get('kontakt') === 'ja' }
+}
+
+/**
+ * Trägt die Praxis als Tester ein. Gibt es die Adresse schon, wird nur
+ * ergänzt: Ein Kunde bleibt Kunde, ein neuer Download zählt mit, der
+ * Testbeginn bleibt der erste.
+ */
+export async function meldeTestAn(eingabe: Testanmeldung): Promise<number> {
+  const a = { ...eingabe, email: eingabe.email.trim().toLowerCase() }
+  const vorhanden = await zeile<{ id: number; status: string }>('SELECT id, status FROM kunden WHERE lower(email) = $1 ORDER BY id LIMIT 1', [a.email])
+  let id: number
+  if (vorhanden) {
+    id = vorhanden.id
+    await zeilen(
+      `UPDATE kunden SET
+         status = CASE WHEN status IN ('interessent', 'ehemalig') THEN 'test' ELSE status END,
+         test_seit = COALESCE(test_seit, now()), test_plattform = $2, test_downloads = test_downloads + 1,
+         kontakt_erlaubt = kontakt_erlaubt OR $3,
+         ansprechpartner = CASE WHEN ansprechpartner = '' THEN $4 ELSE ansprechpartner END,
+         geaendert = now()
+       WHERE id = $1`,
+      [id, a.plattform, a.kontakt, a.name]
+    )
+  } else {
+    id = (await zeile<{ id: number }>(
+      `INSERT INTO kunden (praxis, ansprechpartner, email, status, test_seit, test_plattform, test_downloads, kontakt_erlaubt) VALUES ($1, $2, $3, 'test', now(), $4, 1, $5) RETURNING id`,
+      [a.praxis, a.name, a.email, a.plattform, a.kontakt]
+    ))!.id
+  }
+  await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('website', 'Testversion geladen', $1, $2)`, [`kunde:${id}`, `${a.praxis}, ${a.plattform === 'mac' ? 'Mac' : 'Windows'}`])
+  return id
+}
+
+/** Löscht Tester ohne Lizenz, deren Test länger als TEST_AUFBEWAHRUNG_TAGE zurückliegt. */
+export async function loescheAlteTests(): Promise<number> {
+  const weg = await zeilen(
+    `DELETE FROM kunden k WHERE k.status IN ('test', 'interessent') AND k.test_seit IS NOT NULL
+       AND k.test_seit < now() - make_interval(days => $1::int)
+       AND NOT EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id) RETURNING 1`,
+    [TEST_AUFBEWAHRUNG_TAGE]
+  )
+  return weg.length
+}

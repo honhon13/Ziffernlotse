@@ -52,6 +52,10 @@ export function KundeFormular({ kunde }: { kunde?: Kunde }) {
           </select>
         </label>
       </div>
+      <label className="feld" style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500 }}>
+        <input type="checkbox" name="kontakt" value="ja" defaultChecked={kunde?.kontakt_erlaubt} style={{ width: 18, height: 18 }} />
+        Darf per E-Mail angesprochen werden (Einwilligung; bei Widerruf Haken entfernen)
+      </label>
       <label className="feld">
         Notiz
         <small>Gespräche, Wünsche, Testbeginn — nur intern.</small>
