@@ -133,6 +133,38 @@ describe('Allgemeine Regeln aus der Tabelle', () => {
   })
 })
 
+describe('Fallbesprechungen für Kinder und Jugendliche (Abschnitt 37.6, KJ-KSVPsych-RL)', () => {
+  const kind = { geburtsdatum: '2012-03-03' }
+
+  it('37650 und 37651 höchstens achtmal im Behandlungsfall', () => {
+    const neun = Array.from({ length: 9 }, (_, i) => ({ datum: `2026-07-${String(10 + i).padStart(2, '0')}`, gop: '37650' }))
+    const h = nur(hinweise([schein([...am(T1, '03002'), ...neun], kind)]), 'EBM_HAEUFIGKEIT')
+    expect(h[0]).toMatchObject({ gop: '37650', angaben: { anzahl: 1, grenze: 8 } })
+    expect(nur(hinweise([schein([...am(T1, '03002'), ...neun.slice(1)], kind)]), 'EBM_HAEUFIGKEIT')).toEqual([])
+  })
+
+  it('37655 höchstens achtmal im Krankheitsfall — die Vorquartale zählen mit', () => {
+    const vier = (datum: string) => am(datum, '37655', '37655', '37655', '37655')
+    const h = hinweise([
+      schein([...am('2026-05-04', '03002'), ...vier('2026-05-04'), ...vier('2026-05-11')], { ...kind, quartal: '2026-2' }),
+      schein([...am(T1, '03002'), ...am(T1, '37655')], kind),
+    ])
+    expect(nur(h, 'EBM_HAEUFIGKEIT')[0]).toMatchObject({ gop: '37655', angaben: { anzahl: 1, grenze: 8 } })
+  })
+
+  it('die Zuschläge 37651 und 37656 brauchen ihre Grundleistung', () => {
+    expect(nur(hinweise([schein(am(T1, '03002', '37651'), kind)]), 'EBM_ZUSCHLAG_OHNE_GRUNDLEISTUNG')[0]).toMatchObject({ gop: '37651', angaben: { neben: '37650' } })
+    expect(nur(hinweise([schein(am(T1, '03002', '37656'), kind)]), 'EBM_ZUSCHLAG_OHNE_GRUNDLEISTUNG')[0]).toMatchObject({ gop: '37656', angaben: { neben: '37655' } })
+    expect(nur(hinweise([schein(am(T1, '03002', '37650', '37651', '37655', '37656'), kind)]), 'EBM_ZUSCHLAG_OHNE_GRUNDLEISTUNG')).toEqual([])
+  })
+
+  it('37650 nicht neben der Fallbesprechung für Erwachsene 37550', () => {
+    const h = nur(hinweise([schein(am(T1, '03003', '37550', '37650'), { geburtsdatum: '2006-03-03' })]), 'EBM_AUSSCHLUSS_SITZUNG')
+    expect(h).toHaveLength(1)
+    expect(h[0].angaben).toMatchObject({ tage: 1 })
+  })
+})
+
 describe('KVWL: Kontaktkennzeichen und DMP', () => {
   it('91215 belegt einen weiteren Arzt-Patienten-Kontakt', () => {
     const chroniker = { dauerdiagnosen: [['I25.19', 'G']] as [string, string][] }
