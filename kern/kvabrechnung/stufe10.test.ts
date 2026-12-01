@@ -95,3 +95,39 @@ describe('Gesprächsbudget nach Präambel 3.1 Nr. 9 und 10', () => {
     expect(h).toEqual([])
   })
 })
+
+describe('Eintragstag der Vorschläge', () => {
+  const KHK: [string, string][] = [['I25.19', 'G']]
+  const VOR: Record<string, string> = { '2026-1': '2026-02-02', '2026-2': '2026-05-04', '2026-3': '2026-08-03' }
+  const vorher = (gops: string[]) => Object.entries(VOR).map(([q, tag]) => schein(am(tag, ...gops), { quartal: q, diagnosen: KHK, dauerdiagnosen: KHK }))
+  const mitVorgeschichte = (jetzt: Testschein, gops = ['03004', '03220']) =>
+    pruefe(baueBestand(Object.keys(VOR).concat('2026-4').map((q) => leseKvdt(baueTestdatei([...vorher(gops), jetzt].filter((s) => s.quartal === q))))), ['2026-4']).filter((h) => h.patientennummer === '1')
+
+  it('03221 am Tag des zweiten persönlichen Kontakts — nicht am letzten Kontakt, nicht vor der 03220', () => {
+    const T3 = '2026-12-07'
+    const h = mitVorgeschichte(schein([...am(T1, '03004', '03220'), ...am(T2, '03230'), ...am(T3, '02300')], { diagnosen: KHK, dauerdiagnosen: KHK }))
+    expect(h.find((x) => x.regel === 'INTENSIV_FEHLT')).toMatchObject({ tage: [T2], tagbezug: 'eintragen' })
+    // Steht die 03220 erst am dritten Kontakt, gehört die 03221 dorthin.
+    const spaet = mitVorgeschichte(schein([...am(T1, '03004'), ...am(T2, '03230'), ...am(T3, '03220')], { diagnosen: KHK, dauerdiagnosen: KHK }))
+    expect(spaet.find((x) => x.regel === 'INTENSIV_FEHLT')).toMatchObject({ tage: [T3], tagbezug: 'eintragen' })
+  })
+
+  it('03220 am ersten persönlichen Kontakt ab der Versichertenpauschale — Rezept- und Videotage zählen nicht', () => {
+    const h = mitVorgeschichte(schein([...am('2026-10-01', '01430'), ...am(T1, '03004'), ...am(T2, '03230')], { diagnosen: KHK, dauerdiagnosen: KHK }))
+    expect(h.find((x) => x.regel === 'CHRONIKER_FEHLT')).toMatchObject({ tage: [T1], tagbezug: 'eintragen' })
+  })
+
+  it('Zuschläge zur Gesundheitsuntersuchung an deren Tag; Vorsorge ohne festen Tag bleibt offen', () => {
+    const h = hinweise([schein([...am(T1, '03004'), ...am(T2, '01732')], { geburtsdatum: '1960-05-05' })])
+    expect(h.find((x) => x.regel === 'VORSORGE_HEPATITIS')).toMatchObject({ gop: '01734', tage: [T2], tagbezug: 'eintragen' })
+    for (const x of h) expect(x.tagbezug, x.regel).not.toBe('kontakt')
+  })
+
+  it('Laborkennnummer am einzigen Labortag, bei mehreren offen unter den Labortagen', () => {
+    const diabetes: [string, string][] = [['E11.90', 'G']]
+    const einer = hinweise([schein([...am(T1, '03004'), ...am(T2, '32025')], { diagnosen: diabetes })])
+    expect(einer.find((x) => x.regel === 'LABOR_KENNNUMMER_DIABETES')).toMatchObject({ tage: [T2], tagbezug: 'eintragen' })
+    const zwei = hinweise([schein([...am(T1, '03004', '32025'), ...am(T2, '32025')], { diagnosen: diabetes })])
+    expect(zwei.find((x) => x.regel === 'LABOR_KENNNUMMER_DIABETES')).toMatchObject({ tage: [T1, T2], tagbezug: 'offen' })
+  })
+})

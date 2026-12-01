@@ -794,10 +794,16 @@ function zifferknopf(gop: string, kategorie: Hinweiskategorie): HTMLElement {
   return knopf
 }
 
-/** „Abgerechnet am 05.10." bzw. „Letzter Kontakt 02.11." — leer bei praxisweiten Hinweisen. */
+/**
+ * „Abgerechnet am 05.10.", „Eintragen am 02.11." oder „Eintragstag offen · in
+ * Frage 05.10., 02.11." — leer bei praxisweiten Hinweisen. Der Tag zum
+ * Eintragen ist hervorgehoben: Er ist eine Anweisung, kein Hinweis auf den
+ * letzten Kontakt.
+ */
 function wann(hinweis: Hinweis): HTMLElement | null {
   const text = tagetext(hinweis)
-  return text ? h('span', { class: 'wann', title: tageAusgeschrieben(hinweis) }, `${tagvorsatz(hinweis)} ${text}`) : null
+  const klasse = hinweis.tagbezug === 'eintragen' ? 'wann eintragen' : 'wann'
+  return text ? h('span', { class: klasse, title: tageAusgeschrieben(hinweis) }, `${tagvorsatz(hinweis)} ${text}`) : null
 }
 
 function fusszeile(): HTMLElement {

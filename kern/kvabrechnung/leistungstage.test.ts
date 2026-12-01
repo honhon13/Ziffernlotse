@@ -21,18 +21,25 @@ describe('Leistungstage eines Hinweises', () => {
     expect(leistungstage(f, '03000')).toEqual({ tage: ['2026-10-05'], tagbezug: 'ziffer' })
   })
 
-  it('nennt für eine fehlende Ziffer den letzten Kontakt — nicht einen Tag nur mit Labor oder Rezept', () => {
+  it('lässt den Tag einer fehlenden Ziffer offen, wenn die Regel keinen festlegt — und nennt die Kontakttage', () => {
     const f = fall(schein([['2026-10-05', '03004'], ['2026-11-02', '03230'], ['2026-11-20', '32030'], ['2026-12-01', '01430']]))
-    expect(leistungstage(f, '03220')).toEqual({ tage: ['2026-11-02'], tagbezug: 'kontakt' })
-    // Ohne jeden Kontakt: der letzte Tag mit irgendeiner Leistung.
-    expect(leistungstage(fall(schein([['2026-11-20', '32030']])), '03220')).toEqual({ tage: ['2026-11-20'], tagbezug: 'kontakt' })
+    expect(leistungstage(f, '01745')).toEqual({ tage: ['2026-10-05', '2026-11-02'], tagbezug: 'offen' })
+    expect(leistungstage(f, '01745', { moeglicheTage: ['2026-11-02'] })).toEqual({ tage: ['2026-11-02'], tagbezug: 'offen' })
+    // Ohne jeden Kontakt: die Tage mit irgendeiner Leistung.
+    expect(leistungstage(fall(schein([['2026-11-20', '32030']])), '03220')).toEqual({ tage: ['2026-11-20'], tagbezug: 'offen' })
+  })
+
+  it('nennt den Eintragstag, wo die Regel ihn festlegt — die abgerechnete Ziffer geht vor', () => {
+    const f = fall(schein([['2026-10-05', '03004'], ['2026-11-02', '02300']]))
+    expect(leistungstage(f, '03221', { eintragstag: '2026-11-02' })).toEqual({ tage: ['2026-11-02'], tagbezug: 'eintragen' })
+    expect(leistungstage(f, '02300', { eintragstag: '2026-10-05' })).toEqual({ tage: ['2026-11-02'], tagbezug: 'ziffer' })
   })
 
   it('steht an jedem Hinweis zu einer Person — und an keinem praxisweiten', () => {
     // 03220 mit zwei Kontakttagen: Der Zuschlag 03221 fehlt (grün); die 02300 steht zweimal am Tag (rot).
     const h = hinweise(schein([['2026-10-05', '03004'], ['2026-10-05', '03220'], ['2026-11-02', '03230'], ['2026-11-02', '02300'], ['2026-11-02', '02300']]))
     const fehlt = h.find((x) => x.regel === 'INTENSIV_FEHLT')!
-    expect(fehlt).toMatchObject({ gop: '03221', tage: ['2026-11-02'], tagbezug: 'kontakt' })
+    expect(fehlt).toMatchObject({ gop: '03221', tage: ['2026-11-02'], tagbezug: 'eintragen' })
     const doppelt = h.find((x) => x.regel === 'EINMAL_AM_TAG')!
     expect(doppelt).toMatchObject({ gop: '02300', tage: ['2026-11-02'], tagbezug: 'ziffer' })
     for (const x of h) expect(Boolean(x.tage?.length), x.regel).toBe(x.patientennummer !== '')
@@ -44,7 +51,8 @@ describe('Leistungstage eines Hinweises', () => {
     expect(tagetext({})).toBe('')
     expect(tageAusgeschrieben({ tage: ['2026-10-05', '2026-11-02'] })).toBe('05.10.2026, 02.11.2026')
     expect(tagvorsatz({ tagbezug: 'ziffer' })).toBe('Abgerechnet am')
-    expect(tagvorsatz({ tagbezug: 'kontakt' })).toBe('Letzter Kontakt')
+    expect(tagvorsatz({ tagbezug: 'eintragen' })).toBe('Eintragen am')
+    expect(tagvorsatz({ tagbezug: 'offen' })).toBe('Eintragstag offen · in Frage')
   })
 
   it('filtert nach Zeitraum', () => {

@@ -58,6 +58,13 @@ export interface Treffer {
   gop: string
   punkte: number
   angaben?: Hinweisangaben
+  /**
+   * Fehlt die Ziffer: der Tag, an dem sie fachlich hingehört (`leistungstage.ts`).
+   * Nur setzen, wo der EBM ihn eindeutig festlegt — sonst bleibt der Tag offen.
+   */
+  eintragstag?: string
+  /** Bleibt der Tag offen: die Tage, die in Frage kommen (sonst die Kontakttage). */
+  moeglicheTage?: string[]
 }
 
 export interface Regel {
@@ -273,6 +280,33 @@ function persoenlicheKontakte(fall: Fall): string[] {
   return [...jeTag].sort(([a], [b]) => a.localeCompare(b)).flatMap(([tag, zeiten]) => Array<string>(Math.max(1, zeiten.size)).fill(tag))
 }
 
+/** Der erste Tag mit einem Arzt-Patienten-Kontakt (persönlich oder Video) — dort gehört die Versichertenpauschale hin. */
+function ersterKontakttag(fall: Fall): string | undefined {
+  return fall.leistungen.filter((l) => belegtKontakt(l.gop)).map((l) => l.datum).sort()[0]
+}
+
+/**
+ * Wohin eine fehlende 03220 gehört: Sie ist Zuschlag zur Versichertenpauschale
+ * und verlangt einen persönlichen Kontakt — also der erste Tag mit
+ * persönlichem Kontakt am oder nach dem Tag der Versichertenpauschale.
+ */
+function chronikerTag(fall: Fall): string | undefined {
+  const vp = fruehesterTag(fall, VERSICHERTENPAUSCHALEN) ?? ''
+  return persoenlicheTagliste(fall).find((t) => t >= vp)
+}
+
+/**
+ * Wohin eine fehlende 03221 gehört: an den Tag, an dem der zweite persönliche
+ * Kontakt erreicht ist — und nicht vor die 03220, zu der sie Zuschlag ist.
+ */
+function intensivTag(fall: Fall): string | undefined {
+  const tage = persoenlicheTagliste(fall)
+  const basis = fruehesterTag(fall, CHRONIKER)
+  if (!basis) return undefined
+  // Der Tag der 03220 kommt selbst in Frage: Sie verlangt einen persönlichen Kontakt.
+  return [...new Set([...tage, basis])].sort().find((t) => t >= basis && tage.filter((x) => x <= t).length >= 2)
+}
+
 /** Zuschläge, die einen Kontakt als Videosprechstunde kennzeichnen. */
 const VIDEOKENNZEICHEN = [VIDEOZUSCHLAG, '01444']
 
@@ -449,7 +483,7 @@ function vorsorge(fall: Fall, bestand: Bestand, gops: readonly string[], ziel: s
     quartale.push(quartal)
   }
   if (!praxisRechnetAb(bestand, gops, quartale)) return []
-  return [{ gop: ziel, punkte: punkteVon(ziel, null), angaben: { quartale: quartale.length } }]
+  return [{ gop: ziel, punkte: punkteVon(ziel, null), angaben: { quartale: quartale.length }, moeglicheTage: persoenlicheTagliste(fall) }]
 }
 
 /** Besuche, an die sich ein Mitbesuch 01413 anschließen kann. */
@@ -801,7 +835,7 @@ export const REGELN: readonly Regel[] = [
         if (!bestand.istGeladen(verschiebeQuartal(fall.quartal, -1))) return []
         if (vomVorquartalAbgedeckt(fall, bestand)) return []
       }
-      return [{ gop: '03000', punkte: punkteVon('03000', alter(fall)), angaben: { tage: kontakttage(fall) } }]
+      return [{ gop: '03000', punkte: punkteVon('03000', alter(fall)), angaben: { tage: kontakttage(fall) }, eintragstag: ersterKontakttag(fall) }]
     },
   },
   {
@@ -843,7 +877,7 @@ export const REGELN: readonly Regel[] = [
       const k = kontinuitaet(fall, bestand)
       // Die 03220 selbst verlangt einen persönlichen Kontakt im Quartal.
       if (!erfuellt432(k) || persoenlicheTage(fall) < 1) return []
-      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale } }]
+      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale }, eintragstag: chronikerTag(fall) }]
     },
   },
   {
@@ -888,7 +922,7 @@ export const REGELN: readonly Regel[] = [
       if (intensivAusschluss(fall) || chronikerFaellt(fall, bestand)) return []
       const tage = persoenlicheTage(fall)
       if (tage < 2) return []
-      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage } }]
+      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage }, eintragstag: intensivTag(fall) }]
     },
   },
   {
@@ -1259,7 +1293,7 @@ export const REGELN: readonly Regel[] = [
         const damals = bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck))
         if (damals && hat(damals, BAUCHAORTA)) return []
       }
-      return [{ gop: '01747', punkte: punkteVon('01747', null) }]
+      return [{ gop: '01747', punkte: punkteVon('01747', null), moeglicheTage: persoenlicheTagliste(fall) }]
     },
   },
   {
@@ -1284,7 +1318,7 @@ export const REGELN: readonly Regel[] = [
         quartale.push(quartal)
       }
       if (!praxisRechnetAb(bestand, ['01740'], quartale)) return []
-      return [{ gop: '01740', punkte: punkteVon('01740', null), angaben: { quartale: quartale.length } }]
+      return [{ gop: '01740', punkte: punkteVon('01740', null), angaben: { quartale: quartale.length }, moeglicheTage: persoenlicheTagliste(fall) }]
     },
   },
   // ── Stufe 3: aus der InterARZT-Datei ───────────────────────────────────────
@@ -1412,7 +1446,7 @@ export const REGELN: readonly Regel[] = [
       if (!hat(fall, '03360') || hat(fall, '03362')) return []
       if (hat(fall, ['01630', '03222', '37802', VERSORGUNGSPAUSCHALE])) return []
       const tage = kontakttage(fall)
-      return tage >= 2 ? [{ gop: '03362', punkte: punkteVon('03362', null), angaben: { tage } }] : []
+      return tage >= 2 ? [{ gop: '03362', punkte: punkteVon('03362', null), angaben: { tage }, moeglicheTage: persoenlicheTagliste(fall) }] : []
     },
   },
   {
@@ -1429,7 +1463,7 @@ export const REGELN: readonly Regel[] = [
       if (hat(fall, ['03360', '03362', '03242', '01613', VERSORGUNGSPAUSCHALE])) return []
       if (!hat(fall, VERSICHERTENPAUSCHALEN) || inVorquartalen(fall, bestand, '03360')) return []
       if (!hatDiagnose(fall, GERIATRISCHE_DIAGNOSEN)) return []
-      return [{ gop: '03360', punkte: punkteVon('03360', null) }]
+      return [{ gop: '03360', punkte: punkteVon('03360', null), moeglicheTage: persoenlicheTagliste(fall) }]
     },
   },
   {
@@ -1448,7 +1482,7 @@ export const REGELN: readonly Regel[] = [
       if (jahre !== null && jahre < 18) return []
       const passend = fall.diagnosen.some((d) => d.dauerdiagnose && d.sicherheit === 'G' && CHRONISCHE_DIAGNOSEN.some((k) => d.icd.startsWith(k)))
       if (!passend || kontakttage(fall) < 1) return []
-      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { tage: kontakttage(fall) } }]
+      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { tage: kontakttage(fall) }, eintragstag: chronikerTag(fall) }]
     },
   },
   {
@@ -1478,7 +1512,9 @@ export const REGELN: readonly Regel[] = [
       if (!hat(fall, VERSICHERTENPAUSCHALEN) && !hat(fall, VERSORGUNGSPAUSCHALE)) return []
       if (!fall.leistungen.some((l) => l.gop.startsWith('32'))) return []
       if (!hatDiagnose(fall, ['E10', 'E11', 'E12', 'E13', 'E14'])) return []
-      return [{ gop: '32022', punkte: 0 }]
+      // Die Kennnummer gehört zu den Laborleistungen: an einem einzigen Labortag eindeutig, sonst unter den Labortagen.
+      const labortage = [...new Set(fall.leistungen.filter((l) => l.gop.startsWith('32')).map((l) => l.datum))].sort()
+      return [{ gop: '32022', punkte: 0, ...(labortage.length === 1 ? { eintragstag: labortage[0] } : { moeglicheTage: labortage }) }]
     },
   },
   // ── Stufe 4: Chroniker, Impfungen, Vorsorge und der Rest der Datei ─────────
@@ -1516,7 +1552,7 @@ export const REGELN: readonly Regel[] = [
       if (vomVorquartalAbgedeckt(fall, bestand) || !hatNurLeichteChronischeErkrankung(fall)) return []
       if (fall.leistungen.some((l) => inBereichen(l.gop, VSP_NICHT_IM_FALL))) return []
       const gewinn = punkteVon(VERSORGUNGSPAUSCHALE, jahre) - 2 * punkteVon('03000', jahre)
-      return [{ gop: VERSORGUNGSPAUSCHALE, punkte: Math.max(0, gewinn) }]
+      return [{ gop: VERSORGUNGSPAUSCHALE, punkte: Math.max(0, gewinn), eintragstag: fruehesterTag(fall, VERSICHERTENPAUSCHALEN) ?? undefined }]
     },
   },
   {
@@ -1692,7 +1728,7 @@ export const REGELN: readonly Regel[] = [
       const tag = fall.leistungen.find((l) => grundziffer(l.gop) === '01732')?.datum
       if (!tag || !fall.geburtsdatum || hat(fall, '01734')) return []
       if (alterAm(fall.geburtsdatum, tag) < 35 || inFrueherenQuartalen(fall, bestand, '01734', 40)) return []
-      return [{ gop: '01734', punkte: punkteVon('01734', null) }]
+      return [{ gop: '01734', punkte: punkteVon('01734', null), eintragstag: tag }]
     },
   },
   {
@@ -1709,7 +1745,7 @@ export const REGELN: readonly Regel[] = [
       if (alterAm(fall.geburtsdatum, tag) < 35) return []
       if (!praxisRechnetAb(bestand, ['01745', '01746'], [fall.quartal])) return []
       if (inFrueherenQuartalen(fall, bestand, ['01745', '01746'], Number(fall.quartal.slice(5)) - 1 + 4)) return []
-      return [{ gop: '01746', punkte: punkteVon('01746', null) }]
+      return [{ gop: '01746', punkte: punkteVon('01746', null), eintragstag: tag }]
     },
   },
   {
@@ -2095,7 +2131,7 @@ export const REGELN: readonly Regel[] = [
       if (!k.vollstaendig || k.durchVersorgungspauschale || k.quartale < 3) return []
       const durchgehend = durchgehendeDiagnosen(fall, bestand)
       if (durchgehend === null || durchgehend.size > 0) return []
-      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale } }]
+      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale }, eintragstag: chronikerTag(fall) }]
     },
   },
   {
@@ -2131,7 +2167,7 @@ export const REGELN: readonly Regel[] = [
       if (!erfuellt432(k) || k.durchVersorgungspauschale || persoenlicheTage(fall) < 1) return []
       const durchgehend = durchgehendeDiagnosen(fall, bestand)
       if (!durchgehend || ![...durchgehend].some((kode) => CHRONISCHE_DIAGNOSEN.some((c) => kode.startsWith(c)))) return []
-      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale } }]
+      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { quartale: k.quartale }, eintragstag: chronikerTag(fall) }]
     },
   },
   // ── Stufe 7: Krebsfrüherkennung beim Mann (01731) ──────────────────────────
