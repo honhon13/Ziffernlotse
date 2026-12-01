@@ -121,6 +121,10 @@ function hatGesicherteDiagnose(fall: Fall): boolean {
 export function belegtKontakt(gop: string): boolean {
   const g = grundziffer(gop)
   if (g === '01430' || g === '01435' || g === '01820') return false
+  if (inBereichen(g, OHNE_ARZTKONTAKT)) return false
+  // Die Chronikerpauschalen verlangen selbst persönliche Kontakte — als Beleg dafür
+  // zählen sie nicht, sonst bestätigte eine 03221 auf einem Rezept- oder Telefontag sich selbst.
+  if (g === CHRONIKER || g === CHRONIKER_INTENSIV) return false
   // KVWL 91215 „weiterer Arzt-Patienten-Kontakt": Die Kennzeichnung gibt es genau dafür —
   // einen Kontakt zu belegen, an dessen Tag sonst nichts abrechenbar ist.
   if (g === KONTAKTKENNZEICHEN) return true
@@ -129,6 +133,31 @@ export function belegtKontakt(gop: string): boolean {
   if (/^(8[0-8]|9)/.test(g)) return false
   return !(g.startsWith('32') || g.startsWith('40'))
 }
+
+/**
+ * Ziffern, die keinen Arzt-Patienten-Kontakt belegen — nach ihrer Legende im
+ * EBM 4/2026. Ein Arzt-Patienten-Kontakt verlangt die gleichzeitige
+ * Anwesenheit von Arzt und Patient (Allgemeine Bestimmungen 4.3.1); diese
+ * Leistungen entstehen ohne sie oder werden von der KV zugesetzt:
+ *   ePA- und Telematik-Zuschläge (01431, 01642, 01648), telefonische Kontakte
+ *   (01438), Fallkonferenzen und Telekonsile ohne Patient (01442, 01443,
+ *   01670–01672, 01681, 01682, 01758, 01881, 37120, 37320, 37550–37556,
+ *   37720, 37804), Auswertung digitaler Gesundheitsanwendungen (01470–01483),
+ *   Berichte, Briefe und Bescheinigungen (01600–01626 ohne 01613), Vorhaltepauschalen und
+ *   ihre Zuschläge (03040–03048, 03060, 03061), Besuche der NäPA bzw. der
+ *   Praxismitarbeiter in Abwesenheit des Arztes (03062–03065, 38100–38207),
+ *   der KV-Zuschlag 03222, Langzeit-EKG und -Blutdruck (Anlegen und Auswertung:
+ *   03241, 03322, 03324), Telemonitoring (03326) und die Pauschalen für
+ *   Koordination, Telefon und Erreichbarkeit der Kooperationsverträge (37105,
+ *   37314, 37317, 37318, 37400, 37530, 37570, 37714).
+ */
+const OHNE_ARZTKONTAKT = [
+  '01431', '01438', '01442', '01443', ['01470', '01483'], ['01600', '01612'], ['01615', '01626'], '01642', '01648',
+  ['01670', '01672'], '01681', '01682', '01758', '01881',
+  ['03040', '03048'], ['03060', '03065'], '03222', '03241', '03322', '03324', '03326',
+  '37105', '37120', '37314', '37317', '37318', '37320', '37400', '37530', ['37550', '37556'], '37570', '37714', '37720', '37804',
+  ['38100', '38207'],
+] as const
 
 /** KVWL-Symbolnummer „ohne Wert: weiterer Arzt-Patienten-Kontakt" (Symbolnummernverzeichnis der KVWL). */
 const KONTAKTKENNZEICHEN = '91215'
@@ -220,9 +249,49 @@ function persoenlicheTage(fall: Fall): number {
 
 /** Die Tage mit persönlichem Kontakt (siehe `persoenlicheTage`), aufsteigend. */
 function persoenlicheTagliste(fall: Fall): string[] {
+  return [...new Set(persoenlicheKontakte(fall))]
+}
+
+/**
+ * Die persönlichen Kontakte des Quartals, aufsteigend — je Kontakt sein Tag.
+ * Ein Tag zählt einmal; mehrmals nur, wenn die Datei an ihm verschiedene
+ * Uhrzeiten (Feld 5006) führt, wie die KV sie bei mehreren Kontakten am selben
+ * Tag verlangt. Ein Tag oder eine Uhrzeit mit dem Videozuschlag (01450) oder
+ * der Video-Authentifizierung (01444) ist kein persönlicher Kontakt.
+ */
+function persoenlicheKontakte(fall: Fall): string[] {
   if (hat(fall, NUR_VIDEO)) return []
-  const video = new Set(fall.leistungen.filter((l) => grundziffer(l.gop) === VIDEOZUSCHLAG).map((l) => l.datum))
-  return [...new Set(fall.leistungen.filter((l) => belegtKontakt(l.gop) && !video.has(l.datum)).map((l) => l.datum))].sort()
+  const video = fall.leistungen.filter((l) => VIDEOKENNZEICHEN.includes(grundziffer(l.gop)))
+  const istVideo = (l: Leistung) => video.some((v) => v.datum === l.datum && (!v.uhrzeit || !l.uhrzeit || v.uhrzeit === l.uhrzeit))
+  const jeTag = new Map<string, Set<string>>()
+  for (const l of fall.leistungen) {
+    if (!belegtKontakt(l.gop) || istVideo(l)) continue
+    const zeiten = jeTag.get(l.datum) ?? new Set<string>()
+    if (l.uhrzeit) zeiten.add(l.uhrzeit)
+    jeTag.set(l.datum, zeiten)
+  }
+  return [...jeTag].sort(([a], [b]) => a.localeCompare(b)).flatMap(([tag, zeiten]) => Array<string>(Math.max(1, zeiten.size)).fill(tag))
+}
+
+/** Zuschläge, die einen Kontakt als Videosprechstunde kennzeichnen. */
+const VIDEOKENNZEICHEN = [VIDEOZUSCHLAG, '01444']
+
+/**
+ * Stehen Scheine verschiedener Kostenträger im Fall? Dann sind es zwei
+ * Behandlungsfälle (Kassenwechsel), und welche Leistung zu welchem gehört,
+ * zeigt der zusammengeführte Fall nicht mehr — die Regeln zur 03221 schweigen.
+ */
+const kassenwechsel = (fall: Fall) => fall.kostentraeger.length > 1
+
+/**
+ * Wird die 03220 dieses Falls nach einer anderen Regel gestrichen? Dann ist es
+ * widersinnig, den Zuschlag 03221 nachtragen zu lassen.
+ */
+function chronikerFaellt(fall: Fall, bestand: Bestand): boolean {
+  return ['CHRONIKER_KONTINUITAET', 'CHRONIKER_AUSSCHLUSS', 'VSP_NEBEN_PAUSCHALEN', 'VSP_FOLGEQUARTAL'].some((id) => {
+    const r = regel(id)
+    return !!r?.pruefe && giltIm(r, fall.quartal) && r.pruefe(fall, bestand).some((t) => t.gop === CHRONIKER)
+  })
 }
 
 /** Der früheste Tag, an dem eine der Ziffern im Fall steht — `null`, wenn keine. */
@@ -764,15 +833,15 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_FEHLT',
-    fassung: 2,
+    fassung: 3,
     titel: 'Zuschlag 03221 fehlt',
     kategorie: 'NACHTRAGEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: Zuschlag zur 03220, obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"',
     beschreibung:
-      'Die 03220 steht im Fall, und die Datei zeigt an mindestens zwei Tagen einen PERSÖNLICHEN Kontakt — Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen nicht. Der Zuschlag 03221 verlangt außerdem die Überprüfung, Anpassung oder Einleitung leitliniengestützter Maßnahmen — das zeigt nur die Akte. Nicht gemeldet, wenn eine Leistung im Fall steht, neben der die 03221 im Behandlungsfall ausgeschlossen ist.',
-    pruefe: (fall) => {
-      if (!hat(fall, CHRONIKER) || hat(fall, CHRONIKER_INTENSIV)) return []
-      if (intensivAusschluss(fall)) return []
+      'Die 03220 steht im Fall, und die Datei zeigt an mindestens zwei Tagen einen PERSÖNLICHEN Kontakt — Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen nicht. Der Zuschlag 03221 verlangt außerdem die Überprüfung, Anpassung oder Einleitung leitliniengestützter Maßnahmen — das zeigt nur die Akte. Nicht gemeldet, wenn eine Leistung im Fall steht, neben der die 03221 im Behandlungsfall ausgeschlossen ist, wenn eine andere Regel die 03220 selbst streicht (Kontinuität, Ausschluss, Versorgungspauschale) und nicht bei einem Kassenwechsel im Quartal. Gezählt werden nur verschiedene Tage.',
+    pruefe: (fall, bestand) => {
+      if (!hat(fall, CHRONIKER) || hat(fall, CHRONIKER_INTENSIV) || kassenwechsel(fall)) return []
+      if (intensivAusschluss(fall) || chronikerFaellt(fall, bestand)) return []
       const tage = persoenlicheTage(fall)
       if (tage < 2) return []
       return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage } }]
@@ -780,14 +849,15 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_OHNE_BASIS',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 ohne 03220',
     kategorie: 'ENTFERNEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: Zuschlag zur GOP 03220',
-    beschreibung: 'Der Zuschlag 03221 steht im Fall, die Chronikerpauschale 03220 aber nicht.',
-    pruefe: (fall) => {
-      if (!hat(fall, CHRONIKER_INTENSIV) || hat(fall, CHRONIKER)) return []
-      if (hat(fall, VERSORGUNGSPAUSCHALE)) return []
+    beschreibung:
+      'Der Zuschlag 03221 steht im Fall, die Chronikerpauschale 03220 aber nicht. Neben der Versorgungspauschale 03100 und in ihrem Folgequartal melden das die Regeln der Versorgungspauschale; bei einem Kassenwechsel im Quartal schweigt die Regel.',
+    pruefe: (fall, bestand) => {
+      if (!hat(fall, CHRONIKER_INTENSIV) || hat(fall, CHRONIKER) || kassenwechsel(fall)) return []
+      if (hat(fall, VERSORGUNGSPAUSCHALE) || vomVorquartalAbgedeckt(fall, bestand)) return []
       return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null) }]
     },
   },
@@ -1985,15 +2055,15 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_ZWEI_KONTAKTE',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 ohne zwei persönliche Kontakte',
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"',
     beschreibung:
-      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Ein zweiter Kontakt ohne abrechenbare Leistung lässt sich in Westfalen-Lippe mit der 91215 kennzeichnen.',
+      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Ein zweiter Kontakt ohne abrechenbare Leistung lässt sich in Westfalen-Lippe mit der 91215 kennzeichnen. Leistungen ohne Arzt-Patienten-Kontakt (Briefe, Bescheinigungen, Besuche der NäPA, Langzeit-EKG, Fallkonferenzen) zählen nicht. Zwei Kontakte am selben Tag zählen, wenn die Datei dafür verschiedene Uhrzeiten (Feld 5006) führt. Bei einem Kassenwechsel im Quartal schweigt die Regel.',
     pruefe: (fall) => {
-      if (!hat(fall, CHRONIKER_INTENSIV)) return []
-      const tage = persoenlicheTage(fall)
+      if (!hat(fall, CHRONIKER_INTENSIV) || kassenwechsel(fall)) return []
+      const tage = persoenlicheKontakte(fall).length
       return tage >= 2 ? [] : [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage } }]
     },
   },
@@ -2073,13 +2143,14 @@ export const REGELN: readonly Regel[] = [
   // Tag nicht oder die Voraussetzung war am Tag der Abrechnung nicht erfüllt.
   {
     id: 'CHRONIKER_REIHENFOLGE',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 vor der Chronikerpauschale 03220',
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: Zuschlag zu der GOP 03220; Allgemeine Bestimmungen 2.1 (vollständige Leistungserbringung)',
     beschreibung:
       'Die zweite Chronikerpauschale 03221 steht an einem früheren Tag als die erste, 03220. Der Zuschlag baut auf der 03220 auf und kann nicht vor ihr erbracht sein. Meist ist eine der beiden am falschen Tag eingetragen — in InterARZT die Tage tauschen oder die 03221 auf den Tag des zweiten persönlichen Kontakts legen.',
     pruefe: (fall) => {
+      if (kassenwechsel(fall)) return []
       const zuschlag = fruehesterTag(fall, CHRONIKER_INTENSIV)
       const basis = fruehesterTag(fall, CHRONIKER)
       if (!zuschlag || !basis || zuschlag >= basis) return []
@@ -2088,7 +2159,7 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_VOR_ZWEITEM_KONTAKT',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 vor dem zweiten persönlichen Kontakt',
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"; Allgemeine Bestimmungen 2.1',
@@ -2096,12 +2167,13 @@ export const REGELN: readonly Regel[] = [
       'Die Datei zeigt zwei persönliche Kontakte im Quartal, die 03221 steht aber schon am Tag des ersten — vor dem zweiten Kontakt. Vollständig erbracht ist der Zuschlag erst mit dem zweiten persönlichen Kontakt; an dessen Tag gehört er. Steht die 03221 sogar vor der 03220, meldet das die Regel „Zuschlag 03221 vor der Chronikerpauschale 03220". Gibt es keine zwei persönlichen Kontakte, meldet das „Zuschlag 03221 ohne zwei persönliche Kontakte".',
     pruefe: (fall) => {
       const zuschlag = fruehesterTag(fall, CHRONIKER_INTENSIV)
-      if (!zuschlag) return []
+      if (!zuschlag || kassenwechsel(fall)) return []
       const basis = fruehesterTag(fall, CHRONIKER)
       if (basis && zuschlag < basis) return []
-      const tage = persoenlicheTagliste(fall)
-      if (tage.length < 2 || zuschlag >= tage[1]) return []
-      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage: tage.length } }]
+      // Mit Uhrzeiten (Feld 5006) können beide Kontakte am selben Tag liegen — dann ist das der Tag des zweiten.
+      const kontakte = persoenlicheKontakte(fall)
+      if (kontakte.length < 2 || zuschlag >= kontakte[1]) return []
+      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage: kontakte.length } }]
     },
   },
   {

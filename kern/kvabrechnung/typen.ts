@@ -27,6 +27,8 @@ export interface Leistung {
   vermittelt?: boolean
   /** Feld 5010 ist gefüllt: Chargennummer des Impfstoffs. */
   charge?: boolean
+  /** Feld 5006 (Uhrzeit, `HHMM`): Die KV verlangt sie, wenn am selben Tag mehrere Arzt-Patienten-Kontakte stattfanden. Bleibt im Browser. */
+  uhrzeit?: string
 }
 
 export interface Diagnose {

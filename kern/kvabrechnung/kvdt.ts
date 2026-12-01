@@ -240,6 +240,9 @@ export function leseKvdt(text: string): Dateiinhalt {
       case '5010':
         if (leistung && inhalt) leistung.charge = true
         break
+      case '5006':
+        if (leistung && /^\d{4}$/.test(inhalt)) leistung.uhrzeit = inhalt
+        break
       case '5005': {
         const anzahl = Number.parseInt(inhalt, 10)
         if (leistung && Number.isInteger(anzahl) && anzahl >= 1 && anzahl <= 99) leistung.anzahl = anzahl
