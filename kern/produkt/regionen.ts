@@ -111,10 +111,12 @@ export const REGIONSREGELN: Readonly<Record<string, string>> = {
   IMPFUNG_DOPPELT: 'kvwl',
   IMPFUNG_SATZUNGSLEISTUNG: 'kvwl',
   IMPFSERIE_OFFEN: 'kvwl',
+  IMPFSERIE_REIHENFOLGE: 'kvwl',
   IMPFUNG_GRIPPE_MOEGLICH: 'kvwl',
   IMPFUNG_STANDARD_AB_60: 'kvwl',
   DMP_DOKU_MEHRFACH: 'kvwl',
   DMP_FOLGEDOKU_FAELLIG: 'kvwl',
+  DMP_REIHENFOLGE: 'kvwl',
   DMP_DIABETES_MOEGLICH: 'kvwl',
 }
 

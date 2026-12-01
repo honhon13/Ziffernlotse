@@ -215,9 +215,22 @@ const NUR_VIDEO = '88220'
  * statt.
  */
 function persoenlicheTage(fall: Fall): number {
-  if (hat(fall, NUR_VIDEO)) return 0
+  return persoenlicheTagliste(fall).length
+}
+
+/** Die Tage mit persönlichem Kontakt (siehe `persoenlicheTage`), aufsteigend. */
+function persoenlicheTagliste(fall: Fall): string[] {
+  if (hat(fall, NUR_VIDEO)) return []
   const video = new Set(fall.leistungen.filter((l) => grundziffer(l.gop) === VIDEOZUSCHLAG).map((l) => l.datum))
-  return new Set(fall.leistungen.filter((l) => belegtKontakt(l.gop) && !video.has(l.datum)).map((l) => l.datum)).size
+  return [...new Set(fall.leistungen.filter((l) => belegtKontakt(l.gop) && !video.has(l.datum)).map((l) => l.datum))].sort()
+}
+
+/** Der früheste Tag, an dem eine der Ziffern im Fall steht — `null`, wenn keine. */
+function fruehesterTag(fall: Fall, gop: string | readonly string[]): string | null {
+  const gesucht = typeof gop === 'string' ? [gop] : gop
+  let erster: string | null = null
+  for (const l of fall.leistungen) if (gesucht.includes(grundziffer(l.gop)) && (erster === null || l.datum < erster)) erster = l.datum
+  return erster
 }
 
 /** Wie die Person in einem Quartal in der Praxis war — nach dem, was die Datei zeigt. */
@@ -2013,6 +2026,140 @@ export const REGELN: readonly Regel[] = [
     beschreibung:
       'Ein Mann ab 45 war im Quartal in der Praxis, und in diesem Kalenderjahr wurde die Krebsfrüherkennung 01731 nicht abgerechnet. Gemeldet wird nur, wenn alle früheren Quartale des Jahres geladen sind und die Praxis die 01731 überhaupt abrechnet. Ob die Untersuchung beim Urologen stattfand, weiß nur der Patient.',
     pruefe: (fall, bestand) => vorsorge(fall, bestand, [KREBSVORSORGE_MANN], KREBSVORSORGE_MANN, 0, 45, 'M'),
+  },
+  // ── Stufe 8: Reihenfolge im Quartal ────────────────────────────────────────
+  // Leistungen, die aufeinander aufbauen, müssen in der Datei auch in dieser
+  // Reihenfolge stehen: ein Zuschlag nicht vor seiner Grundleistung, eine
+  // Folgeleistung nicht vor der Leistung, die sie voraussetzt. Abgerechnet wird
+  // eine Ziffer an dem Tag, an dem ihr Leistungsinhalt vollständig erbracht ist
+  // (EBM, Allgemeine Bestimmungen 2.1). Steht sie früher, stimmt entweder der
+  // Tag nicht oder die Voraussetzung war am Tag der Abrechnung nicht erfüllt.
+  {
+    id: 'CHRONIKER_REIHENFOLGE',
+    fassung: 1,
+    titel: 'Zuschlag 03221 vor der Chronikerpauschale 03220',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'EBM 3.2.2, GOP 03221: Zuschlag zu der GOP 03220; Allgemeine Bestimmungen 2.1 (vollständige Leistungserbringung)',
+    beschreibung:
+      'Die zweite Chronikerpauschale 03221 steht an einem früheren Tag als die erste, 03220. Der Zuschlag baut auf der 03220 auf und kann nicht vor ihr erbracht sein. Meist ist eine der beiden am falschen Tag eingetragen — in InterARZT die Tage tauschen oder die 03221 auf den Tag des zweiten persönlichen Kontakts legen.',
+    pruefe: (fall) => {
+      const zuschlag = fruehesterTag(fall, CHRONIKER_INTENSIV)
+      const basis = fruehesterTag(fall, CHRONIKER)
+      if (!zuschlag || !basis || zuschlag >= basis) return []
+      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { neben: CHRONIKER } }]
+    },
+  },
+  {
+    id: 'INTENSIV_VOR_ZWEITEM_KONTAKT',
+    fassung: 1,
+    titel: 'Zuschlag 03221 vor dem zweiten persönlichen Kontakt',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'EBM 3.2.2, GOP 03221: obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"; Allgemeine Bestimmungen 2.1',
+    beschreibung:
+      'Die Datei zeigt zwei persönliche Kontakte im Quartal, die 03221 steht aber schon am Tag des ersten — vor dem zweiten Kontakt. Vollständig erbracht ist der Zuschlag erst mit dem zweiten persönlichen Kontakt; an dessen Tag gehört er. Steht die 03221 sogar vor der 03220, meldet das die Regel „Zuschlag 03221 vor der Chronikerpauschale 03220". Gibt es keine zwei persönlichen Kontakte, meldet das „Zuschlag 03221 ohne zwei persönliche Kontakte".',
+    pruefe: (fall) => {
+      const zuschlag = fruehesterTag(fall, CHRONIKER_INTENSIV)
+      if (!zuschlag) return []
+      const basis = fruehesterTag(fall, CHRONIKER)
+      if (basis && zuschlag < basis) return []
+      const tage = persoenlicheTagliste(fall)
+      if (tage.length < 2 || zuschlag >= tage[1]) return []
+      return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage: tage.length } }]
+    },
+  },
+  {
+    id: 'CHRONIKER_VOR_VERSICHERTENPAUSCHALE',
+    fassung: 1,
+    titel: 'Chronikerpauschale 03220 vor der Versichertenpauschale',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'EBM 3.2.2, GOP 03220: Zuschlag zu der Versichertenpauschale nach der GOP 03000',
+    beschreibung:
+      'Die 03220 steht an einem früheren Tag als die Versichertenpauschale (03001–03005). Die 03220 ist ein Zuschlag zur Versichertenpauschale, und die gehört an den ersten Kontakt des Quartals — an dem Tag der 03220 hätte sie schon stehen müssen. Meist ist die Versichertenpauschale an einem späteren Kontakt eingetragen.',
+    pruefe: (fall) => {
+      const zuschlag = fruehesterTag(fall, CHRONIKER)
+      const grund = fruehesterTag(fall, VERSICHERTENPAUSCHALEN)
+      if (!zuschlag || !grund || zuschlag >= grund) return []
+      return [{ gop: CHRONIKER, punkte: punkteVon(CHRONIKER, null), angaben: { neben: '03000' } }]
+    },
+  },
+  {
+    id: 'GERIATRIE_REIHENFOLGE',
+    fassung: 1,
+    titel: 'Betreuungskomplex 03362 vor dem Basisassessment 03360',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'EBM 3.2.4, GOP 03362: setzt das Vorliegen der Ergebnisse eines geriatrischen Basisassessments (03360) oder eines weiterführenden Assessments (30984) voraus',
+    beschreibung:
+      'Der Betreuungskomplex 03362 steht an einem früheren Tag als das Basisassessment 03360 im selben Quartal, und in den drei Vorquartalen ist kein Assessment (03360, 30984) abgerechnet. Die 03362 setzt die Ergebnisse des Assessments voraus — es muss vorher stattgefunden haben. Gemeldet wird nur, wenn alle drei Vorquartale geladen sind.',
+    pruefe: (fall, bestand) => {
+      const betreuung = fruehesterTag(fall, '03362')
+      const assessment = fruehesterTag(fall, ['03360', '30984'])
+      if (!betreuung || !assessment || betreuung >= assessment) return []
+      for (let zurueck = 1; zurueck <= 3; zurueck++) {
+        if (!bestand.istGeladen(verschiebeQuartal(fall.quartal, -zurueck))) return []
+      }
+      if (inVorquartalen(fall, bestand, ['03360', '30984'])) return []
+      return [{ gop: '03362', punkte: punkteVon('03362', null), angaben: { neben: '03360' } }]
+    },
+  },
+  {
+    id: 'BAUCHAORTA_REIHENFOLGE',
+    fassung: 1,
+    titel: 'Ultraschall Bauchaorta 01748 vor der Aufklärung 01747',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'EBM 1.7.2, GOP 01747 (Ausgabe der Versicherteninformation, Aufklärung, Veranlassung der Sonographie) und 01748; GU-RL Teil B. II.',
+    beschreibung:
+      'Die Ultraschalluntersuchung auf Bauchaortenaneurysmen 01748 steht an einem früheren Tag als die Aufklärung 01747 — im selben Quartal oder in einem geladenen Vorquartal. Die Aufklärung mit der Versicherteninformation geht dem Screening voraus und veranlasst es. Meist ist einer der beiden Tage falsch eingetragen.',
+    pruefe: (fall, bestand) => {
+      const aufklaerung = fruehesterTag(fall, BAUCHAORTA[0])
+      if (!aufklaerung) return []
+      const sono = fruehesterTag(fall, BAUCHAORTA[1])
+      if (sono && sono < aufklaerung) return [{ gop: BAUCHAORTA[1], punkte: punkteVon(BAUCHAORTA[1], null), angaben: { neben: BAUCHAORTA[0] } }]
+      if (sono) return []
+      for (let zurueck = 1; zurueck <= 3; zurueck++) {
+        const quartal = verschiebeQuartal(fall.quartal, -zurueck)
+        const damals = bestand.fall(fall.patientennummer, quartal)
+        if (damals && hat(damals, BAUCHAORTA[1])) return [{ gop: BAUCHAORTA[0], punkte: punkteVon(BAUCHAORTA[0], null), angaben: { neben: BAUCHAORTA[1], bezug: quartal } }]
+      }
+      return []
+    },
+  },
+  {
+    id: 'IMPFSERIE_REIHENFOLGE',
+    fassung: 1,
+    titel: 'Impfserie: letzte Dosis vor der ersten',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'Symbolnummernverzeichnis der KVWL, Schutzimpfungen: Buchstaben A/V (erste Dosen bzw. unvollständige Impfserie) und B/W (letzte Dosis bzw. abgeschlossene Impfung)',
+    beschreibung:
+      'Im Quartal steht dieselbe Impfung mit dem Buchstaben für die letzte Dosis (B oder W) an einem früheren Tag als mit dem Buchstaben für eine erste Dosis (A oder V). Die abschließende Dosis kann nicht vor der ersten gegeben sein — meist sind die Buchstaben vertauscht. Die Buchstaben bestimmen, ob die KV die Serie als abgeschlossen führt.',
+    pruefe: (fall) => {
+      const treffer = new Map<string, Treffer>()
+      for (const letzte of fall.leistungen) {
+        if (!istImpfziffer(letzte.gop) || !/[BW]$/.test(letzte.gop) || letzte.gop.startsWith('898')) continue
+        const g = grundziffer(letzte.gop)
+        const erste = `${g}${letzte.gop.endsWith('B') ? 'A' : 'V'}`
+        if (!fall.leistungen.some((l) => l.gop === erste && l.datum > letzte.datum)) continue
+        treffer.set(g, { gop: g, punkte: impfpunkte(letzte.gop, fall.quartal) })
+      }
+      return [...treffer.values()]
+    },
+  },
+  {
+    id: 'DMP_REIHENFOLGE',
+    fassung: 1,
+    titel: 'DMP-Folgedokumentation vor der Erstdokumentation',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'Symbolnummernverzeichnis der KVWL: 90241/90281 Erstdokumentation, 90242/90282 Folgedokumentation',
+    beschreibung:
+      'Im Quartal steht die Folgedokumentation eines DMP (90242, 90282) an einem früheren Tag als die Erstdokumentation desselben Programms (90241, 90281). Die Folgedokumentation setzt die Einschreibung mit der Erstdokumentation voraus. Meist ist der Tag oder die Ziffer vertauscht.',
+    pruefe: (fall) => {
+      const treffer: Treffer[] = []
+      DMP_FOLGEDOKU.forEach((folge, i) => {
+        const tagFolge = fruehesterTag(fall, folge)
+        const tagErst = fruehesterTag(fall, DMP_ERSTDOKU[i])
+        if (tagFolge && tagErst && tagFolge < tagErst) treffer.push({ gop: folge, punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { neben: DMP_ERSTDOKU[i] } })
+      })
+      return treffer
+    },
   },
 ]
 const NACH_ID = new Map(REGELN.map((r) => [r.id, r]))

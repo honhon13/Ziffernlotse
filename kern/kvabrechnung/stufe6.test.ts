@@ -53,7 +53,7 @@ describe('4-3-2-Regel der Chronikerpauschale', () => {
   })
 
   it('meldet drei Quartale, von denen nur eines persönlich war', () => {
-    const h = regeln([schein('2026-2', REZEPT), schein('2026-3', REZEPT), schein('2026-4', ['03004', '03220', '03221'], { zweiter: ['03230'] })])
+    const h = regeln([schein('2026-2', REZEPT), schein('2026-3', REZEPT), schein('2026-4', ['03004', '03220'], { zweiter: ['03230', '03221'] })])
     expect(chroniker(h)).toEqual(['CHRONIKER_ZWEI_PERSOENLICH'])
     const treffer = h.find((x) => x.regel === 'CHRONIKER_ZWEI_PERSOENLICH')!
     expect(treffer).toMatchObject({ gop: '03220', angaben: { quartale: 3, anzahl: 1 } })
@@ -96,7 +96,9 @@ describe('4-3-2-Regel der Chronikerpauschale', () => {
     expect(chroniker(regeln([...vorher, schein('2026-4', ['03004', '03220', '03221'], { zweiter: ['03230', '01450'] })]))).toEqual(['INTENSIV_ZWEI_KONTAKTE'])
     expect(chroniker(regeln([...vorher, schein('2026-4', ['03004', '03220', '03221'], { zweiter: ['01435'] })]))).toEqual(['INTENSIV_ZWEI_KONTAKTE'])
     // … ein persönlicher schon, auch nur mit dem Kontaktkennzeichen der KVWL.
-    expect(chroniker(regeln([...vorher, schein('2026-4', ['03004', '03220', '03221'], { zweiter: ['91215'] })]))).toEqual([])
+    expect(chroniker(regeln([...vorher, schein('2026-4', ['03004', '03220'], { zweiter: ['91215', '03221'] })]))).toEqual([])
+    // Am ersten Tag abgerechnet, ist der zweite Kontakt zwar belegt — der Zuschlag steht aber zu früh.
+    expect(chroniker(regeln([...vorher, schein('2026-4', ['03004', '03220', '03221'], { zweiter: ['91215'] })]))).toEqual(['INTENSIV_VOR_ZWEITEM_KONTAKT'])
   })
 
   it('schlägt die 03220 vor, wenn die Regel erfüllt ist und sie nie abgerechnet wurde', () => {

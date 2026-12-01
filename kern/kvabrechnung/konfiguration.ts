@@ -286,6 +286,22 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return a.bezug ? `Die ${gop} wurde schon in ${bezug} abgerechnet — einmal im Kalenderjahr.` : `Die ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — einmal im Kalenderjahr.`
     case 'KREBSVORSORGE_MANN_MOEGLICH':
       return `Mann ab 45, in diesem Kalenderjahr (${a.quartale ?? 1} ${(a.quartale ?? 1) === 1 ? 'Quartal' : 'Quartale'} geladen) keine Krebsfrüherkennung abgerechnet — die ${gop} kommt in Betracht.`
+    case 'CHRONIKER_REIHENFOLGE':
+      return `Die zweite Chronikerpauschale ${gop} steht vor der ersten, ${a.neben ?? '03220'} — der Zuschlag kann nicht vor der 03220 erbracht sein. Tage in InterARZT prüfen.`
+    case 'INTENSIV_VOR_ZWEITEM_KONTAKT':
+      return `Der Zuschlag ${gop} steht am Tag des ersten persönlichen Kontakts — vollständig erbracht ist er erst mit dem zweiten. An den Tag des zweiten Kontakts legen.`
+    case 'CHRONIKER_VOR_VERSICHERTENPAUSCHALE':
+      return `Die Chronikerpauschale ${gop} steht vor der Versichertenpauschale — als Zuschlag dazu gehört sie nicht vor die Grundleistung. Tage in InterARZT prüfen.`
+    case 'GERIATRIE_REIHENFOLGE':
+      return `Der Betreuungskomplex ${gop} steht vor dem Basisassessment ${a.neben ?? '03360'} — er setzt dessen Ergebnisse voraus.`
+    case 'BAUCHAORTA_REIHENFOLGE':
+      return a.bezug
+        ? `Die Aufklärung ${gop} steht hier, die Ultraschalluntersuchung ${a.neben ?? '01748'} schon in ${bezug} — die Aufklärung geht dem Screening voraus.`
+        : `Die Ultraschalluntersuchung ${gop} steht vor der Aufklärung ${a.neben ?? '01747'} — die Aufklärung geht dem Screening voraus.`
+    case 'IMPFSERIE_REIHENFOLGE':
+      return `Die Impfung ${gop} steht mit dem Buchstaben der letzten Dosis an einem früheren Tag als mit dem Buchstaben einer ersten Dosis — Buchstaben vertauscht?`
+    case 'DMP_REIHENFOLGE':
+      return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? '90241'} desselben DMP.`
     default:
       return regel(regelId)?.titel ?? 'Hinweis'
   }
