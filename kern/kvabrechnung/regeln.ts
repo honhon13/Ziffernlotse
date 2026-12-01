@@ -596,6 +596,17 @@ function schliesstAus(a: string, b: string, bezug: Tabellenbezug): boolean {
 }
 
 /**
+ * Die erste Ziffer im Fall, neben der die 03221 im Behandlungsfall nicht
+ * berechnungsfähig ist: 01630 und 32779 aus ihrer eigenen Legende, dazu alle,
+ * deren Legende die 03221 im Behandlungsfall ausschließt.
+ */
+function intensivAusschluss(fall: Fall): string | undefined {
+  const eigene = ['01630', '32779'].find((g) => hat(fall, g))
+  if (eigene) return eigene
+  return fall.leistungen.map((l) => tabellenziffer(l.gop)).find((g) => g !== CHRONIKER_INTENSIV && schliesstAus(g, CHRONIKER_INTENSIV, 'fall'))
+}
+
+/**
  * Paare, die eine handgeschriebene Regel schon prüft — sie sollen nicht
  * doppelt gemeldet werden. Bewusst grob: Wo eine eigene Regel mit eigenem
  * Wissen urteilt, schweigt die Tabelle.
@@ -753,16 +764,16 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_FEHLT',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 fehlt',
     kategorie: 'NACHTRAGEN',
-    fundstelle: 'EBM 3.2.2, GOP 03221',
+    fundstelle: 'EBM 3.2.2, GOP 03221: Zuschlag zur 03220, obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"',
     beschreibung:
-      'Die 03220 steht im Fall, und an mindestens zwei Tagen des Quartals sind Leistungen dokumentiert. Der Zuschlag 03221 verlangt zwei PERSÖNLICHE Kontakte und die Überprüfung oder Anpassung der Behandlung — beides zeigt nur die Akte.',
+      'Die 03220 steht im Fall, und die Datei zeigt an mindestens zwei Tagen einen PERSÖNLICHEN Kontakt — Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen nicht. Der Zuschlag 03221 verlangt außerdem die Überprüfung, Anpassung oder Einleitung leitliniengestützter Maßnahmen — das zeigt nur die Akte. Nicht gemeldet, wenn eine Leistung im Fall steht, neben der die 03221 im Behandlungsfall ausgeschlossen ist.',
     pruefe: (fall) => {
       if (!hat(fall, CHRONIKER) || hat(fall, CHRONIKER_INTENSIV)) return []
-      if (hat(fall, ['01630', '32779'])) return []
-      const tage = kontakttage(fall)
+      if (intensivAusschluss(fall)) return []
+      const tage = persoenlicheTage(fall)
       if (tage < 2) return []
       return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { tage } }]
     },
@@ -782,14 +793,15 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'INTENSIV_AUSSCHLUSS',
-    fassung: 1,
+    fassung: 2,
     titel: 'Zuschlag 03221 neben ausgeschlossener Ziffer',
     kategorie: 'ENTFERNEN',
-    fundstelle: 'EBM 3.2.2, GOP 03221: nicht neben 01630 und 32779 im Behandlungsfall',
-    beschreibung: 'Der Zuschlag 03221 steht im selben Behandlungsfall wie die 01630 oder die 32779.',
+    fundstelle: 'EBM 3.2.2, GOP 03221: nicht neben 01630 und 32779 im Behandlungsfall; Legenden der Abschnitte 30.5, 30.7, 30.9, 35.1 und 35.2: nicht neben 03221 im Behandlungsfall',
+    beschreibung:
+      'Der Zuschlag 03221 steht im selben Behandlungsfall wie eine Leistung, neben der er ausgeschlossen ist: 01630 und 32779 (Legende der 03221) oder eine Leistung, deren Legende die 03221 im Behandlungsfall ausschließt (Schmerztherapie, Akupunktur, Schlafmedizin, Psychotherapie u. a., aus dem Wortlaut des EBM gelesen).',
     pruefe: (fall) => {
       if (!hat(fall, CHRONIKER_INTENSIV)) return []
-      const neben = ['01630', '32779'].find((g) => hat(fall, g))
+      const neben = intensivAusschluss(fall)
       if (!neben) return []
       return [{ gop: CHRONIKER_INTENSIV, punkte: punkteVon(CHRONIKER_INTENSIV, null), angaben: { neben } }]
     },

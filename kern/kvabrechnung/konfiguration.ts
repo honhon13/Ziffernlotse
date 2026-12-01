@@ -145,7 +145,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'CHRONIKER_OHNE_DIAGNOSE':
       return `Die ${gop} steht im Fall, aber keine gesicherte Diagnose (G).`
     case 'INTENSIV_FEHLT':
-      return `Die 03220 steht im Fall und an ${a.tage ?? 2} Tagen sind Leistungen dokumentiert — bei zwei persönlichen Kontakten kommt der Zuschlag ${gop} in Betracht.`
+      return `Die 03220 steht im Fall und die Datei zeigt ${a.tage ?? 2} Tage mit persönlichem Kontakt — wurde dabei die Behandlung überprüft oder angepasst, kommt der Zuschlag ${gop} in Betracht.`
     case 'INTENSIV_OHNE_BASIS':
       return `Der Zuschlag ${gop} steht ohne die Chronikerpauschale 03220 im Fall.`
     case 'INTENSIV_AUSSCHLUSS':
