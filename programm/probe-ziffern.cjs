@@ -160,7 +160,8 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet') && !document.getElementById('ziffernsuche')`, 'auch die Zifferneingabe ist gesperrt')
         await knopf('Regelwerk')
         await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
-        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 10, 'zehn Regeln sind als „nur KVWL" gekennzeichnet')
+        // So viele Einträge hat REGIONSREGELN in kern/produkt/regionen.ts — bei neuen KVWL-Regeln mitziehen.
+        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 12, 'zwölf Regeln sind als „nur KVWL" gekennzeichnet')
         await bild('regelwerk')
         await knopf('Prüfung')
         await knopf('Lizenz eintragen')
