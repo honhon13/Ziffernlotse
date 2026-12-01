@@ -142,20 +142,20 @@ export function belegtKontakt(gop: string): boolean {
  *   ePA- und Telematik-Zuschläge (01431, 01642, 01648), telefonische Kontakte
  *   (01438), Fallkonferenzen und Telekonsile ohne Patient (01442, 01443,
  *   01670–01672, 01681, 01682, 01758, 01881, 37120, 37320, 37550–37556,
- *   37720, 37804), Auswertung digitaler Gesundheitsanwendungen (01470–01483),
+ *   37650–37656 für Kinder und Jugendliche, 37720, 37804), Auswertung digitaler Gesundheitsanwendungen (01470–01483),
  *   Berichte, Briefe und Bescheinigungen (01600–01626 ohne 01613), Vorhaltepauschalen und
  *   ihre Zuschläge (03040–03048, 03060, 03061), Besuche der NäPA bzw. der
  *   Praxismitarbeiter in Abwesenheit des Arztes (03062–03065, 38100–38207),
  *   der KV-Zuschlag 03222, Langzeit-EKG und -Blutdruck (Anlegen und Auswertung:
  *   03241, 03322, 03324), Telemonitoring (03326) und die Pauschalen für
  *   Koordination, Telefon und Erreichbarkeit der Kooperationsverträge (37105,
- *   37314, 37317, 37318, 37400, 37530, 37570, 37714).
+ *   37314, 37317, 37318, 37400, 37530, 37570, 37630, 37714).
  */
 const OHNE_ARZTKONTAKT = [
   '01431', '01438', '01442', '01443', ['01470', '01483'], ['01600', '01612'], ['01615', '01626'], '01642', '01648',
   ['01670', '01672'], '01681', '01682', '01758', '01881',
   ['03040', '03048'], ['03060', '03065'], '03222', '03241', '03322', '03324', '03326',
-  '37105', '37120', '37314', '37317', '37318', '37320', '37400', '37530', ['37550', '37556'], '37570', '37714', '37720', '37804',
+  '37105', '37120', '37314', '37317', '37318', '37320', '37400', '37530', ['37550', '37556'], '37570', '37630', ['37650', '37656'], '37714', '37720', '37804',
   ['38100', '38207'],
 ] as const
 
@@ -513,6 +513,8 @@ const VSP_FOLGEQUARTAL_ARZT = ['01430', '01431', '01435', '01437', '01700', '017
 const VSP_NICHT_AM_TAG = [
   '01436', '03360', '03362', '03370', '03371', '03372', '03373', '38200', '38205',
   '37100', '37102', '37105', '37113', '37120', '37300', '37302', '37305', '37306', '37318', '37320', '37400',
+  // Fallbesprechungen und Hilfekonferenzen nach KSVPsych-RL und KJ-KSVPsych-RL
+  '37550', '37551', '37555', '37556', '37650', '37651', '37655', '37656',
 ] as const
 
 /**

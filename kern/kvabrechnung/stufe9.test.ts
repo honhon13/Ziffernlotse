@@ -34,7 +34,7 @@ function intensiv(scheine: Testschein[]): string[] {
 
 describe('Was als persönlicher Kontakt zählt', () => {
   it('Briefe, Bescheinigungen, NäPA- und Mitarbeiterbesuche, Langzeit-EKG und Fallkonferenzen sind keine Arzt-Patienten-Kontakte', () => {
-    for (const gop of ['01601', '01621', '03062', '03063', '38100', '38105', '03322', '03324', '03241', '01442', '37120', '01431', '01438', '03040', '03222', '03220', '03221']) {
+    for (const gop of ['01601', '01621', '03062', '03063', '38100', '38105', '03322', '03324', '03241', '01442', '37120', '37550', '37650', '37651', '37655', '37656', '37630', '01431', '01438', '03040', '03222', '03220', '03221']) {
       expect(belegtKontakt(gop), gop).toBe(false)
     }
     // Besuch, Gespräch, Geriatrie, Impfung, Notfalldaten mit Kontakt und das KVWL-Kontaktkennzeichen schon.
@@ -51,6 +51,11 @@ describe('Was als persönlicher Kontakt zählt', () => {
     expect(intensiv([...vorher(), schein([...am(T1, '03004', '03220'), ...am(T2, '01430', '03221')])])).toEqual(['INTENSIV_ZWEI_KONTAKTE'])
     // Ein Hausbesuch durch den Arzt ist einer.
     expect(intensiv([...vorher(), schein([...am(T1, '03004', '03220'), ...am(T2, '01410', '03221')])])).toEqual([])
+  })
+
+  it('eine Fallbesprechung für ein Kind (37650, 37655) ist kein zweiter persönlicher Kontakt für die 03221', () => {
+    expect(intensiv([...vorher(), schein([...am(T1, '03004', '03220'), ...am(T2, '37650', '03221')])])).toEqual(['INTENSIV_ZWEI_KONTAKTE'])
+    expect(intensiv([...vorher(), schein([...am(T1, '03004', '03220'), ...am(T2, '37655', '03221')])])).toEqual(['INTENSIV_ZWEI_KONTAKTE'])
   })
 
   it('ein Brief oder ein Langzeit-EKG macht aus einem Tag keinen Kontakttag', () => {
