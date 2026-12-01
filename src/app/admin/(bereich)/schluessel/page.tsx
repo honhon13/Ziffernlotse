@@ -12,7 +12,14 @@ export const metadata: Metadata = { title: 'Schlüssel' }
 const STAND = {
   passt: { klasse: 'gut', text: 'LIZENZ_PRIVAT ist gesetzt und passt zum Programm. Käufe und Verlängerungen bekommen ihren Schlüssel von selbst.' },
   'passt-nicht': { klasse: 'schlecht', text: 'LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel im Programm. Ausgestellte Schlüssel würden abgelehnt.' },
-  fehlt: { klasse: 'warn', text: 'LIZENZ_PRIVAT ist nicht gesetzt. Ohne ihn stellt weder der Verkauf noch dieser Bereich Schlüssel aus.' },
+  fehlt: {
+    klasse: 'warn',
+    text: 'LIZENZ_PRIVAT ist in dieser Umgebung nicht gesetzt (Production und Preview haben bei Vercel getrennte Variablen; nach dem Setzen neu ausrollen). Ohne ihn stellt weder der Verkauf noch dieser Bereich Schlüssel aus.',
+  },
+  unlesbar: {
+    klasse: 'schlecht',
+    text: 'LIZENZ_PRIVAT ist gesetzt, aber kein lesbarer privater Schlüssel. Hinein gehört der ganze Inhalt der Datei lizenz-privat.pem (mit den Zeilen BEGIN und END) — nicht ein Lizenzschlüssel ZL1-… und nicht der öffentliche Schlüssel.',
+  },
 } as const
 
 export default async function Schluessel({ searchParams }: { searchParams: Suche }) {
@@ -33,7 +40,7 @@ export default async function Schluessel({ searchParams }: { searchParams: Suche
         <div className="karte">
           <h2>Schlüsselpaar</h2>
           <p style={{ marginBottom: 12 }}>
-            <span className={`stand ${stand.klasse}`}>{stand.klasse === 'gut' ? 'Bereit' : stand.klasse === 'warn' ? 'Fehlt' : 'Passt nicht'}</span>
+            <span className={`stand ${stand.klasse}`}>{{ passt: 'Bereit', fehlt: 'Fehlt', unlesbar: 'Unlesbar', 'passt-nicht': 'Passt nicht' }[schluesselStand()]}</span>
           </p>
           <p style={{ color: 'var(--tinte-2)', fontSize: 15 }}>{stand.text}</p>
           <dl className="angaben" style={{ marginTop: 14 }}>

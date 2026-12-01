@@ -217,3 +217,17 @@ describe('Anmeldung zur Testversion', () => {
     expect((await ladeKunden()).map((k) => k.praxis)).toEqual(['Praxis Sonne'])
   })
 })
+
+describe('LIZENZ_PRIVAT einlesen', () => {
+  it('nimmt die PEM-Datei auch verrutscht eingefügt an', async () => {
+    const { generateKeyPairSync, createPrivateKey } = await import('node:crypto')
+    const { lesePem } = await import('@/lib/lizenzdienst')
+    const pem = generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' }).toString()
+    const kern = pem.split('\n').filter((z) => z && !z.startsWith('-----')).join('')
+    for (const variante of [pem, pem.replace(/\n/g, '\\n'), pem.replace(/\n/g, ' '), `"${pem}"`, kern, pem.replace(/\n/g, '\r\n')]) {
+      expect(() => createPrivateKey(lesePem(variante)!)).not.toThrow()
+    }
+    expect(lesePem('')).toBeNull()
+    expect(() => createPrivateKey(lesePem('ZL1-abc.def')!)).toThrow()
+  })
+})

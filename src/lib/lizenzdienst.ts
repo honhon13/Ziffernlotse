@@ -29,15 +29,34 @@ export interface Ausstellung {
   kauf?: Kauf | null
 }
 
+/**
+ * LIZENZ_PRIVAT in Form bringen: der Inhalt der PEM-Datei, mehrzeilig oder
+ * mit \n in einer Zeile. Was beim Einfügen verrutscht, wird geduldet:
+ * Anführungszeichen außen herum, Leerzeichen statt Zeilenumbrüchen, oder nur
+ * der Base64-Teil ohne BEGIN/END-Zeilen.
+ */
+export function lesePem(roh: string | undefined): string | null {
+  const text = roh?.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n').replace(/\r/g, '').trim()
+  if (!text) return null
+  const huelle = /-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/.exec(text)
+  const art = huelle ? huelle[1] : 'PRIVATE KEY'
+  const kern = (huelle ? huelle[2] : text).replace(/\s+/g, '')
+  if (!/^[A-Za-z0-9+/=]+$/.test(kern)) return text
+  return `-----BEGIN ${art}-----\n${kern.match(/.{1,64}/g)!.join('\n')}\n-----END ${art}-----\n`
+}
+
 let privat: KeyObject | null | undefined
+let unlesbar = false
 function privaterSchluessel(): KeyObject | null {
   if (privat !== undefined) return privat
-  const pem = process.env.LIZENZ_PRIVAT?.trim().replace(/\\n/g, '\n')
+  const pem = lesePem(process.env.LIZENZ_PRIVAT)
+  unlesbar = false
   try {
     privat = pem ? createPrivateKey(pem) : null
   } catch {
     console.error('[lizenz] LIZENZ_PRIVAT ist kein lesbarer privater Schlüssel.')
     privat = null
+    unlesbar = true
   }
   return privat
 }
@@ -91,8 +110,8 @@ export function signiere(lizenz: Lizenz): string | null {
 }
 
 /** Ist LIZENZ_PRIVAT gesetzt und passt zum Programm? */
-export function schluesselStand(): 'fehlt' | 'passt' | 'passt-nicht' {
-  if (!privaterSchluessel()) return 'fehlt'
+export function schluesselStand(): 'fehlt' | 'unlesbar' | 'passt' | 'passt-nicht' {
+  if (!privaterSchluessel()) return unlesbar ? 'unlesbar' : 'fehlt'
   try {
     signiere({ nr: 'ZL-PROBE', kunde: 'Probe', bis: '2000-01-01', merkmale: [], regionen: [], ausgestellt: '2000-01-01' })
     return 'passt'

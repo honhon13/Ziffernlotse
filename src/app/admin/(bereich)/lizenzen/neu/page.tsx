@@ -26,7 +26,9 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
         <p className="meldung hinweis">
           {schluessel === 'fehlt'
             ? 'LIZENZ_PRIVAT ist nicht gesetzt: Die Lizenz wird eingetragen, aber ohne Schlüssel. Den Schlüssel dann mit „npm run lizenz -- ausstellen" erzeugen.'
-            : 'LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel im Programm — so ausgestellte Schlüssel würde das Programm ablehnen.'}
+            : schluessel === 'unlesbar'
+              ? 'LIZENZ_PRIVAT ist gesetzt, lässt sich aber nicht als privater Schlüssel lesen. Inhalt der Datei lizenz-privat.pem komplett einfügen.'
+              : 'LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel im Programm — so ausgestellte Schlüssel würde das Programm ablehnen.'}
         </p>
       ) : null}
       <div className="karte">

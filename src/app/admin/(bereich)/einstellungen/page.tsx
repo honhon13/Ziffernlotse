@@ -21,7 +21,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
     { name: 'Paddle-Kasse', ok: !!kasse, text: kasse ? (kasse.sandbox ? 'eingerichtet (Sandbox)' : 'eingerichtet') : 'PADDLE_CLIENT_TOKEN / PADDLE_PREIS_* fehlen' },
     { name: 'Paddle-API', ok: gesetzt('PADDLE_API_KEY'), text: gesetzt('PADDLE_API_KEY') ? 'gesetzt' : 'PADDLE_API_KEY fehlt' },
     { name: 'Webhook', ok: gesetzt('PADDLE_WEBHOOK_SECRET'), text: gesetzt('PADDLE_WEBHOOK_SECRET') ? 'gesetzt' : 'PADDLE_WEBHOOK_SECRET fehlt' },
-    { name: 'Lizenzschlüssel', ok: schluesselStand() === 'passt', text: { passt: 'LIZENZ_PRIVAT passt zum Programm', fehlt: 'LIZENZ_PRIVAT fehlt', 'passt-nicht': 'LIZENZ_PRIVAT passt nicht zum Programm' }[schluesselStand()] },
+    { name: 'Lizenzschlüssel', ok: schluesselStand() === 'passt', text: { passt: 'LIZENZ_PRIVAT passt zum Programm', fehlt: 'LIZENZ_PRIVAT fehlt in dieser Umgebung', unlesbar: 'LIZENZ_PRIVAT ist gesetzt, aber kein lesbarer privater Schlüssel', 'passt-nicht': 'LIZENZ_PRIVAT passt nicht zum Programm' }[schluesselStand()] },
     { name: 'E-Mail-Versand', ok: gesetzt('RESEND_API_KEY') && gesetzt('LIZENZ_ABSENDER'), text: gesetzt('RESEND_API_KEY') && gesetzt('LIZENZ_ABSENDER') ? 'Resend eingerichtet' : 'RESEND_API_KEY / LIZENZ_ABSENDER fehlen' },
     { name: 'KI-Frage', ok: gesetzt('ANTHROPIC_API_KEY'), text: gesetzt('ANTHROPIC_API_KEY') ? 'ANTHROPIC_API_KEY gesetzt' : 'ANTHROPIC_API_KEY fehlt' },
     { name: 'Downloads', ok: gesetzt('PROGRAMM_GITHUB_TOKEN'), text: gesetzt('PROGRAMM_GITHUB_TOKEN') ? 'PROGRAMM_GITHUB_TOKEN gesetzt' : 'PROGRAMM_GITHUB_TOKEN fehlt' },
