@@ -197,7 +197,9 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'IMPFUNG_OHNE_CHARGE':
       return `${a.anzahl ?? 1} Impfleistung(en) ohne Chargennummer (Feld 5010), zum Beispiel die ${gop}.`
     case 'GESPRAECH_NEBEN_PSYCHOSOMATIK':
-      return `Das Gespräch ${gop} steht am selben Tag wie die 35100 oder 35110 — nebeneinander nicht berechnungsfähig.`
+      return `Das Gespräch ${gop} steht am selben Tag wie die 35100 oder 35110 — in derselben Sitzung nicht berechnungsfähig. Waren es getrennte Kontakte, gehört an beide die Uhrzeit.`
+    case 'GESPRAECH_IM_NOTFALL':
+      return `Das Gespräch ${gop} steht am selben Tag wie eine Notfallpauschale — im Notfall und im Notdienst ist es nicht berechnungsfähig.`
     case 'GERIATRIE_BETREUUNG_EIN_KONTAKT':
       return `Die ${gop} steht neben der Versichertenpauschale, die Datei zeigt aber nur ${a.tage ?? 1} Kontakttag — verlangt ist ein weiterer persönlicher Kontakt.`
     case 'GERIATRIE_BETREUUNG_OHNE_ASSESSMENT':

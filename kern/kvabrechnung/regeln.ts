@@ -596,6 +596,50 @@ function jeTag(fall: Fall): Map<string, Leistung[]> {
   return tage
 }
 
+/**
+ * Lagen zwei Ziffern eines Tages in getrennten Sitzungen? Nur dann, wenn die
+ * Datei an JEDER der beiden eine Uhrzeit (Feld 5006) führt und keine Uhrzeit
+ * bei beiden vorkommt. Ein Ausschluss „nicht neben" ohne Zeitraum gilt für
+ * dieselbe Sitzung (Allgemeine Bestimmungen 4.4.1); getrennte Kontakte am
+ * selben Tag weist die Praxis mit der Uhrzeit nach.
+ */
+function getrennteSitzungen(leistungen: readonly Leistung[], a: readonly string[], b: readonly string[]): boolean {
+  const zeiten = (gops: readonly string[]) => leistungen.filter((l) => gops.includes(tabellenziffer(l.gop))).map((l) => l.uhrzeit)
+  const za = zeiten(a)
+  const zb = zeiten(b)
+  if (za.length === 0 || zb.length === 0 || [...za, ...zb].some((z) => !z)) return false
+  return !za.some((z) => zb.includes(z))
+}
+
+/**
+ * Behandlungsfälle eines Falls für das Gesprächsbudget der 03230 (Präambel 3.1
+ * Nr. 10 EBM): alle Behandlungsfälle des Quartals nach § 21 BMV-Ä — jede
+ * Inanspruchnahme, auch ohne persönlichen Kontakt. Nicht mit: Fälle mit
+ * ausschließlich Kostenerstattungen (Kapitel 40) und — als Näherung für die
+ * Überweisungsfälle „ausschließlich Probenuntersuchungen" — Fälle mit
+ * ausschließlich Labor (Kapitel 32). Notfälle im Notdienst und Belegarzt-Fälle
+ * liest die Datei gar nicht erst ein. Ein Kassenwechsel im Quartal sind zwei
+ * Behandlungsfälle.
+ */
+function gespraechsbudgetFaelle(fall: Fall): number {
+  if (!fall.leistungen.some((l) => !/^(32|40)/.test(l.gop))) return 0
+  return Math.max(1, fall.kostentraeger.length)
+}
+
+/** Das Gesprächsbudget eines Quartals: abgerechnete 03230 und Behandlungsfälle (Präambel 3.1 Nr. 9 und 10). */
+function gespraechsbudget(quartal: Quartal, bestand: Bestand): { anzahl: number; faelle: number; grenze: number } {
+  let anzahl = 0
+  let faelle = 0
+  for (const f of bestand.faelleIm(quartal)) {
+    anzahl += anzahlVon(f, GESPRAECH)
+    faelle += gespraechsbudgetFaelle(f)
+  }
+  return { anzahl, faelle, grenze: Math.floor((faelle * GESPRAECHSBUDGET_JE_FALL) / punkteVon(GESPRAECH, null)) }
+}
+
+/** Notfallpauschalen und Notfallkonsultationspauschalen im organisierten Not(-fall)dienst (Abschnitt 1.2 EBM). */
+const NOTFALLPAUSCHALEN = ['01205', '01207', '01210', '01212', '01214', '01216', '01218'] as const
+
 /** Steht eine der Ziffern in einem geladenen Quartal zwischen `von` und `bis` Quartalen zurück? */
 function inFrueherenQuartalen(fall: Fall, bestand: Bestand, gops: string | readonly string[], bis: number): Quartal | null {
   for (let zurueck = 1; zurueck <= bis; zurueck++) {
@@ -684,7 +728,7 @@ function handgeprueft(a: string, b: string): boolean {
   const eine = (z: string) => a === z || b === z
   const paar = (x: string, y: readonly string[]) => (a === x && y.includes(b)) || (b === x && y.includes(a))
   if (eine('03220') || eine('03221') || eine('03100') || eine('03110') || eine('01630')) return true
-  if (paar('03230', ['35100', '35110'])) return true
+  if (paar('03230', ['35100', '35110', ...NOTFALLPAUSCHALEN])) return true
   if (paar('03360', ['03242', '01613']) || paar('03362', ['03242', '01613'])) return true
   if (paar('01745', ['01732', '01746'])) return true
   if (a === '01732' ? inBereichen(b, GU_LABOR) : b === '01732' && inBereichen(a, GU_LABOR)) return true
@@ -1022,30 +1066,18 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'GESPRAECH_BUDGET',
-    fassung: 1,
+    fassung: 2,
     titel: 'Gesprächsbudget 03230 überschritten',
     kategorie: 'PRUEFEN',
-    fundstelle: 'EBM 3.2.2, GOP 03230: Punktzahlvolumen 64 Punkte je Behandlungsfall',
+    fundstelle: 'EBM Präambel 3.1 Nr. 9 und 10: Punktzahlvolumen für die GOP 03230, 64 Punkte je Behandlungsfall',
     beschreibung:
-      'Praxisweit: Die abgerechneten Gespräche 03230 übersteigen das Punktzahlvolumen von 64 Punkten je Behandlungsfall. Was darüber liegt, wird nicht vergütet. Als Behandlungsfälle zählen hier alle Fälle mit mindestens einem Kontakttag — die KV rechnet nach Präambel 3.1 Nr. 10 und kann leicht abweichen.',
+      'Praxisweit: Die abgerechneten Gespräche 03230 übersteigen das Punktzahlvolumen von 64 Punkten je Behandlungsfall. Was darüber liegt, wird nicht vergütet. Als Behandlungsfälle zählen nach Präambel 3.1 Nr. 10 alle Fälle des Quartals, auch ohne persönlichen Kontakt (Rezept, Telefon) — nicht aber Fälle mit ausschließlich Labor oder Kostenpauschalen; ein Kassenwechsel zählt doppelt. Selektivverträge (HZV) zählen für die 03230 nicht mit. Die KV kann leicht abweichen.',
     pruefePraxis: (quartal, bestand) => {
-      const alle = bestand.faelleIm(quartal)
-      let anzahl = 0
-      let faelle = 0
-      for (const f of alle) {
-        anzahl += anzahlVon(f, GESPRAECH)
-        if (kontakttage(f) > 0) faelle++
-      }
+      const { anzahl, faelle, grenze } = gespraechsbudget(quartal, bestand)
       const verbraucht = anzahl * punkteVon(GESPRAECH, null)
       const budget = faelle * GESPRAECHSBUDGET_JE_FALL
       if (verbraucht <= budget) return []
-      return [
-        {
-          gop: GESPRAECH,
-          punkte: verbraucht - budget,
-          angaben: { anzahl, faelle, grenze: Math.floor(budget / punkteVon(GESPRAECH, null)) },
-        },
-      ]
+      return [{ gop: GESPRAECH, punkte: verbraucht - budget, angaben: { anzahl, faelle, grenze } }]
     },
   },
 
@@ -1303,14 +1335,34 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'GESPRAECH_NEBEN_PSYCHOSOMATIK',
-    fassung: 1,
+    fassung: 2,
     titel: 'Gespräch 03230 am Tag der Psychosomatik',
     kategorie: 'ENTFERNEN',
-    fundstelle: 'EBM 3.2.2, GOP 03230: nicht neben den GOP 35100 und 35110',
+    fundstelle: 'EBM 3.2.2, GOP 03230 und EBM 35.1, GOP 35100 und 35110: wechselseitig „nicht neben"; Allgemeine Bestimmungen 4.4.1',
     beschreibung:
-      'Das problemorientierte Gespräch 03230 steht am selben Tag wie die psychosomatische Grundversorgung 35100 oder 35110. Nebeneinander sind sie nicht berechnungsfähig — an verschiedenen Tagen schon.',
+      'Das problemorientierte Gespräch 03230 steht am selben Tag wie die psychosomatische Grundversorgung 35100 oder 35110. In derselben Sitzung sind sie nicht nebeneinander berechnungsfähig — an verschiedenen Tagen schon, und am selben Tag nur bei getrennten Kontakten, die die Uhrzeit (Feld 5006) belegt. Führt die Datei an beiden Ziffern verschiedene Uhrzeiten, schweigt die Regel.',
     pruefe: (fall) => {
-      const tage = new Set(fall.leistungen.filter((l) => ['35100', '35110'].includes(grundziffer(l.gop))).map((l) => l.datum))
+      const tage = new Set(
+        [...jeTag(fall)]
+          .filter(([, leistungen]) => leistungen.some((l) => ['35100', '35110'].includes(grundziffer(l.gop))) && !getrennteSitzungen(leistungen, [GESPRAECH], ['35100', '35110']))
+          .map(([tag]) => tag)
+      )
+      const betroffen = fall.leistungen.filter((l) => grundziffer(l.gop) === GESPRAECH && tage.has(l.datum))
+      if (betroffen.length === 0) return []
+      const anzahl = betroffen.reduce((s, l) => s + l.anzahl, 0)
+      return [{ gop: GESPRAECH, punkte: anzahl * punkteVon(GESPRAECH, null), angaben: { anzahl, tage: new Set(betroffen.map((l) => l.datum)).size } }]
+    },
+  },
+  {
+    id: 'GESPRAECH_IM_NOTFALL',
+    fassung: 1,
+    titel: 'Gespräch 03230 im Notfall',
+    kategorie: 'ENTFERNEN',
+    fundstelle: 'EBM 3.2.2, GOP 03230: „im Notfall und im organisierten Not(-fall)dienst nicht berechnungsfähig"',
+    beschreibung:
+      'Das problemorientierte Gespräch 03230 steht am selben Tag wie eine Notfallpauschale (01205, 01207, 01210, 01212) oder Notfallkonsultationspauschale (01214, 01216, 01218). Im Notfall und im organisierten Not(-fall)dienst ist die 03230 nicht berechnungsfähig — anders als bei den Ausschlüssen „nicht neben" auch nicht in einer getrennten Sitzung. Notfallscheine (Satzart 0104) liest das Programm nicht ein; die Regel findet Notfallpauschalen, die auf dem gewöhnlichen Behandlungsschein stehen.',
+    pruefe: (fall) => {
+      const tage = new Set(fall.leistungen.filter((l) => (NOTFALLPAUSCHALEN as readonly string[]).includes(grundziffer(l.gop))).map((l) => l.datum))
       const betroffen = fall.leistungen.filter((l) => grundziffer(l.gop) === GESPRAECH && tage.has(l.datum))
       if (betroffen.length === 0) return []
       const anzahl = betroffen.reduce((s, l) => s + l.anzahl, 0)
@@ -1401,23 +1453,16 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'GESPRAECH_FREI',
-    fassung: 1,
+    fassung: 2,
     titel: 'Gesprächsbudget 03230 nicht ausgeschöpft',
     kategorie: 'POTENZIAL',
-    fundstelle: 'EBM 3.2.2, GOP 03230: Punktzahlvolumen 64 Punkte je Behandlungsfall',
+    fundstelle: 'EBM Präambel 3.1 Nr. 9 und 10: Punktzahlvolumen für die GOP 03230, 64 Punkte je Behandlungsfall',
     beschreibung:
-      'Praxisweit: Die abgerechneten Gespräche 03230 nutzen weniger als die Hälfte des Punktzahlvolumens von 64 Punkten je Behandlungsfall. Bis zur Grenze wird jedes Gespräch von mindestens zehn Minuten voll vergütet. Der genannte Betrag ist der Spielraum, kein Anspruch — abrechnen lässt sich nur, was geführt und dokumentiert ist.',
+      'Praxisweit: Die abgerechneten Gespräche 03230 nutzen weniger als die Hälfte des Punktzahlvolumens von 64 Punkten je Behandlungsfall (Behandlungsfälle gezählt wie beim überschrittenen Budget). Bis zur Grenze wird je vollendete zehn Minuten Gespräch eine 03230 voll vergütet. Der genannte Betrag ist der Spielraum, kein Anspruch — abrechnen lässt sich nur, was geführt und dokumentiert ist: ein Gespräch, das Art und Schwere der Erkrankung erfordern, nicht im Notfall, und neben anderen Leistungen nur mit mindestens zehn Minuten längerer Kontaktzeit.',
     pruefePraxis: (quartal, bestand) => {
-      let anzahl = 0
-      let faelle = 0
-      for (const f of bestand.faelleIm(quartal)) {
-        anzahl += anzahlVon(f, GESPRAECH)
-        if (kontakttage(f) > 0) faelle++
-      }
-      const jeGespraech = punkteVon(GESPRAECH, null)
-      const grenze = Math.floor((faelle * GESPRAECHSBUDGET_JE_FALL) / jeGespraech)
+      const { anzahl, faelle, grenze } = gespraechsbudget(quartal, bestand)
       if (grenze < 10 || anzahl * 2 >= grenze) return []
-      return [{ gop: GESPRAECH, punkte: (grenze - anzahl) * jeGespraech, angaben: { anzahl, faelle, grenze } }]
+      return [{ gop: GESPRAECH, punkte: (grenze - anzahl) * punkteVon(GESPRAECH, null), angaben: { anzahl, faelle, grenze } }]
     },
   },
   {
@@ -1838,12 +1883,12 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'EBM_AUSSCHLUSS_SITZUNG',
-    fassung: 1,
+    fassung: 2,
     titel: 'Am selben Tag nicht nebeneinander berechnungsfähig',
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM, Legende der jeweiligen Ziffer: „nicht neben den Gebührenordnungspositionen …"',
     beschreibung:
-      'Zwei Ziffern stehen am selben Tag, obwohl die Legende der einen die andere ausschließt. Ohne weiteren Zusatz gilt ein solcher Ausschluss für dieselbe Sitzung: Lagen zwei getrennte Kontakte an dem Tag vor, sind beide berechnungsfähig — dann gehört die Uhrzeit in die Abrechnung. Die Datei kennt keine Uhrzeiten, deshalb ist das ein Prüfauftrag. Automatisch aus dem Wortlaut des EBM gelesen; gemeldet wird die geringer bewertete Ziffer.',
+      'Zwei Ziffern stehen am selben Tag, obwohl die Legende der einen die andere ausschließt. Ohne weiteren Zusatz gilt ein solcher Ausschluss für dieselbe Sitzung: Lagen zwei getrennte Kontakte an dem Tag vor, sind beide berechnungsfähig — dann gehört die Uhrzeit (Feld 5006) in die Abrechnung. Führt die Datei an beiden Ziffern verschiedene Uhrzeiten, schweigt die Regel; sonst ist es ein Prüfauftrag. Automatisch aus dem Wortlaut des EBM gelesen; gemeldet wird die geringer bewertete Ziffer.',
     pruefe: (fall) => {
       const jahre = alter(fall)
       const treffer = new Map<string, Treffer>()
@@ -1852,7 +1897,7 @@ export const REGELN: readonly Regel[] = [
         for (let i = 0; i < amTag.length; i++) {
           for (let j = i + 1; j < amTag.length; j++) {
             const [a, b] = [amTag[i], amTag[j]]
-            if (!schliesstAus(a, b, 'sitzung') || handgeprueft(a, b)) continue
+            if (!schliesstAus(a, b, 'sitzung') || handgeprueft(a, b) || getrennteSitzungen(leistungen, [a], [b])) continue
             // Was schon für das ganze Quartal oder den Tag ausgeschlossen ist, meldet EBM_AUSSCHLUSS.
             if (schliesstAus(a, b, 'fall') || schliesstAus(a, b, 'tag') || schliesstAus(a, b, 'krankheitsfall')) continue
             const [gop, neben] = geringere(a, b, jahre)
