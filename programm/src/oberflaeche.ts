@@ -266,13 +266,64 @@ function zeilen(): Zeile[] {
   })
 }
 
-function sichtbareZeilen(): Zeile[] {
+/** Zeilen in Zeitraum und Suche — mit den erledigten, auch wenn diese ausgeblendet sind. */
+function zeilenImBlick(): Zeile[] {
   const gesucht = zustand.suche.trim().toLowerCase()
   return zeilen().filter(
-    (z) =>
-      (zustand.erledigteZeigen || !z.erledigt) &&
-      imZeitraum(z.hinweis, zustand.von, zustand.bis) &&
-      (!gesucht || z.person.toLowerCase().includes(gesucht) || z.hinweis.gop.includes(gesucht))
+    (z) => imZeitraum(z.hinweis, zustand.von, zustand.bis) && (!gesucht || z.person.toLowerCase().includes(gesucht) || z.hinweis.gop.includes(gesucht))
+  )
+}
+
+function sichtbareZeilen(): Zeile[] {
+  return zeilenImBlick().filter((z) => zustand.erledigteZeigen || !z.erledigt)
+}
+
+/** Abgehakt-Stand einer Menge von Vorschlägen; der Prozentwert wird abgerundet, damit 100 % nur bei wirklich allem steht. */
+function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; prozent: number; offenCent: number } {
+  const erledigt = zs.filter((z) => z.erledigt).length
+  const gesamt = zs.length
+  return {
+    gesamt,
+    erledigt,
+    offen: gesamt - erledigt,
+    prozent: gesamt === 0 ? 0 : Math.floor((erledigt / gesamt) * 100),
+    offenCent: zs.reduce((s, z) => s + (z.erledigt ? 0 : z.cent), 0),
+  }
+}
+
+function balken(prozent: number, beschriftung: string): HTMLElement {
+  const fuellung = h('span', { class: 'fuellung' })
+  // Breite über das CSSOM, nicht als style-Attribut: Die Inhaltsrichtlinie (style-src 'self') sperrt Inline-Stile.
+  fuellung.style.width = `${prozent}%`
+  return h('span', { class: 'balken', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(prozent), 'aria-label': beschriftung }, fuellung)
+}
+
+/**
+ * Fortschritt unter den Kacheln: wie viel der gewählten Arten schon abgehakt ist und wie viel offen bleibt.
+ * Zählt auch ausgeblendete Erledigte mit, beachtet aber Kachelwahl, Datum und Suche — also genau den Ausschnitt, den man abarbeitet.
+ */
+function fortschritt(imBlick: Zeile[]): HTMLElement {
+  const s = stand(imBlick.filter((z) => imFilter(z.kategorie)))
+  const auswahl = zustand.filter.size === 0 ? 'Alle Vorschläge' : KATEGORIEN.filter((k) => zustand.filter.has(k)).map((k) => KATEGORIE_UEBERSCHRIFT[k]).join(' + ')
+  const eingeschraenkt = [zustand.suche.trim() && 'Suche', (zustand.von || zustand.bis) && 'Datum'].filter(Boolean)
+  return h(
+    'div',
+    { class: `fortschritt${s.gesamt > 0 && s.offen === 0 ? ' fertig' : ''}` },
+    h(
+      'div',
+      { class: 'kopfzeile' },
+      h('span', { class: 'fortschrittstitel' }, h('b', {}, `${s.prozent} % erledigt`), ` · ${auswahl}${eingeschraenkt.length ? ` (nach ${eingeschraenkt.join(' und ')})` : ''}`),
+      h(
+        'span',
+        { class: 'zahlen' },
+        s.gesamt === 0
+          ? 'Keine Vorschläge in dieser Auswahl'
+          : s.offen === 0
+            ? `Alle ${s.gesamt.toLocaleString('de-DE')} abgehakt`
+            : `${s.erledigt.toLocaleString('de-DE')} abgehakt · ${s.offen.toLocaleString('de-DE')} offen${s.offenCent > 0 ? ` (rund ${euro(s.offenCent)})` : ''}`
+      )
+    ),
+    balken(s.prozent, `${s.prozent} Prozent erledigt`)
   )
 }
 
@@ -461,7 +512,8 @@ function dateikarte(): HTMLElement {
 function ergebnis(): HTMLElement | null {
   if (!zustand.bestand || zustand.gewaehlt.length === 0) return null
   const alle = zeilen()
-  const sichtbar = sichtbareZeilen()
+  const imBlick = zeilenImBlick()
+  const sichtbar = imBlick.filter((z) => zustand.erledigteZeigen || !z.erledigt)
   const karte = h(
     'section',
     {},
@@ -483,6 +535,7 @@ function ergebnis(): HTMLElement | null {
       { class: 'kacheln', role: 'group', 'aria-label': 'Nach Art filtern' },
       ...KATEGORIEN.map((k) => {
         const s = summe(k)
+        const st = stand(imBlick.filter((z) => z.kategorie === k))
         const aktiv = zustand.filter.has(k)
         return h(
           'button',
@@ -497,11 +550,13 @@ function ergebnis(): HTMLElement | null {
           },
           h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
           h('span', { class: 'zahl' }, s.anzahl.toLocaleString('de-DE')),
-          h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag')
+          h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag'),
+          st.gesamt > 0 && h('span', { class: 'kachelstand' }, balken(st.prozent, `${KATEGORIE_UEBERSCHRIFT[k]}: ${st.prozent} Prozent erledigt`), h('span', {}, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % · ${st.offen.toLocaleString('de-DE')} offen`))
         )
       })
     )
   )
+  karte.append(fortschritt(imBlick))
   // Mehrere Kacheln lassen sich zugleich wählen; wer gewählt hat, soll mit einem Griff zurück zu allen.
   if (zustand.filter.size > 0) {
     karte.append(
