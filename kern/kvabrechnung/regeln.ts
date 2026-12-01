@@ -1160,6 +1160,31 @@ export const REGELN: readonly Regel[] = [
       return [{ gop: '01747', punkte: punkteVon('01747', null) }]
     },
   },
+  {
+    id: 'VORSORGE_DARMKREBS_BERATUNG',
+    fassung: 1,
+    titel: 'Beratung zur Darmkrebs-Früherkennung möglich',
+    kategorie: 'POTENZIAL',
+    fundstelle: 'EBM 1.7.2, GOP 01740: einmalige Beratung frühzeitig nach Vollendung des 50. Lebensjahres; oKFE-RL Teil II § 5',
+    beschreibung:
+      'Die Person ist 50 bis 54 Jahre alt, war im Quartal persönlich in der Praxis, und weder in diesem noch in einem geladenen Vorquartal steht die Beratung 01740. Die Legende verlangt die Beratung „frühzeitig nach Vollendung des 50. Lebensjahres" — deshalb nur bis 54. Gemeldet wird nur, wenn die Praxis die 01740 in den geladenen Quartalen überhaupt abrechnet. Der Anspruch besteht einmal im Leben; ob er schon eingelöst ist, zeigt die Akte.',
+    pruefe: (fall, bestand) => {
+      const jahre = alter(fall)
+      if (jahre === null || jahre < 50 || jahre >= 55) return []
+      if (hat(fall, '01740') || persoenlicheTage(fall) < 1) return []
+      if (!hat(fall, VERSICHERTENPAUSCHALEN) && !hat(fall, VERSORGUNGSPAUSCHALE)) return []
+      const quartale: Quartal[] = [fall.quartal]
+      for (let zurueck = 1; zurueck <= 20; zurueck++) {
+        const quartal = verschiebeQuartal(fall.quartal, -zurueck)
+        if (!bestand.istGeladen(quartal)) continue
+        const damals = bestand.fall(fall.patientennummer, quartal)
+        if (damals && hat(damals, '01740')) return []
+        quartale.push(quartal)
+      }
+      if (!praxisRechnetAb(bestand, ['01740'], quartale)) return []
+      return [{ gop: '01740', punkte: punkteVon('01740', null), angaben: { quartale: quartale.length } }]
+    },
+  },
   // ── Stufe 3: aus der InterARZT-Datei ───────────────────────────────────────
   {
     id: 'VP_ALTERSKLASSE',

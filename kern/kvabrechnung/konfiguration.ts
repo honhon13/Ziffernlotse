@@ -302,6 +302,8 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Die Impfung ${gop} steht mit dem Buchstaben der letzten Dosis an einem früheren Tag als mit dem Buchstaben einer ersten Dosis — Buchstaben vertauscht?`
     case 'DMP_REIHENFOLGE':
       return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? '90241'} desselben DMP.`
+    case 'VORSORGE_DARMKREBS_BERATUNG':
+      return `Zwischen 50 und 54 Jahren und in den geladenen Quartalen (${a.quartale ?? 1}) keine Beratung zur Darmkrebs-Früherkennung — die ${gop} kommt in Betracht (einmal im Leben).`
     default:
       return regel(regelId)?.titel ?? 'Hinweis'
   }

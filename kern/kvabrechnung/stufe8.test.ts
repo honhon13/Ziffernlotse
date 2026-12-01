@@ -130,3 +130,27 @@ describe('Impfserie und DMP: Erstes vor dem Folgenden', () => {
     expect(hinweise([schein([...am(T1, '03005', '90282'), ...am(T2, '90241')])])).toEqual([])
   })
 })
+
+describe('Beratung zur Darmkrebs-Früherkennung (01740)', () => {
+  // Eine zweite Person mit 01740 zeigt, dass die Praxis die Beratung abrechnet.
+  const andere = schein(am(T1, '03004', '01740'), { patientennummer: '50', geburtsdatum: '1970-01-01' })
+  const darm = (scheine: Testschein[]) => {
+    const dateien = [leseKvdt(baueTestdatei([...scheine, andere]))]
+    return pruefe(baueBestand(dateien), ['2026-4' as never]).filter((h) => h.patientennummer === '1' && h.regel === 'VORSORGE_DARMKREBS_BERATUNG')
+  }
+
+  it('schlägt die 01740 zwischen 50 und 54 vor', () => {
+    const h = darm([schein(am(T1, '03004'), { geburtsdatum: '1974-03-01' })])
+    expect(h).toHaveLength(1)
+    expect(h[0]).toMatchObject({ gop: '01740', angaben: { quartale: 1 } })
+    expect(regel('VORSORGE_DARMKREBS_BERATUNG')?.kategorie).toBe('POTENZIAL')
+    expect(hinweistext(h[0].regel, h[0].gop, h[0].angaben)).toContain('einmal im Leben')
+  })
+
+  it('schweigt unter 50, ab 55, mit 01740 im Fall und ohne persönlichen Kontakt', () => {
+    expect(darm([schein(am(T1, '03003'), { geburtsdatum: '1980-03-01' })])).toEqual([])
+    expect(darm([schein(am(T1, '03004'), { geburtsdatum: '1960-03-01' })])).toEqual([])
+    expect(darm([schein(am(T1, '03004', '01740'), { geburtsdatum: '1974-03-01' })])).toEqual([])
+    expect(darm([schein(am(T1, '03004', '01450'), { geburtsdatum: '1974-03-01' })])).toEqual([])
+  })
+})
