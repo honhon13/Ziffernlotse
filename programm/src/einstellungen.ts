@@ -11,6 +11,7 @@ import {
   type Reiterkennung,
   type Schriftgroesse,
 } from '../../kern/kvabrechnung/programmoberflaeche'
+import { setzeRegion } from '../../kern/produkt/regionen'
 import './bruecke'
 import { h } from './dom'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
@@ -36,6 +37,8 @@ export const e = {
 /** Schriftgröße und Breite der Leiste wirken über Kennzeichen am Wurzelelement (stil.css). */
 export function wendeDarstellungAn(): void {
   document.documentElement.dataset.schrift = e.werte.schrift
+  // Impfziffern, Kontaktkennzeichen und Suche gelten für den eingestellten KV-Bezirk.
+  setzeRegion(e.werte.profil.region)
 }
 
 export async function ladeEinstellungen(): Promise<void> {

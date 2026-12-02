@@ -95,8 +95,8 @@ Die Adresse steckt danach fest im Programm. **Programme, die ohne Adresse gebaut
 Nur nötig für Lizenzen außerhalb von Paddle (Pilotpraxen, Ersatz).
 
 ```
-npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis
-npm run lizenz -- ausstellen --nr ZL-2027-0002 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif pro
+npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis --region kvwl
+npm run lizenz -- ausstellen --nr ZL-2027-0002 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif pro --region kvb
 ```
 
 Die Tarife stehen in `kern/produkt/tarife.ts`: **Basis** 50 € und **Pro** 80 € je Praxis und Monat (netto). Pro ist Basis mit der KI-Frage — im Schlüssel steht dafür der Zusatz `ki`. Website, AGB und Programm lesen Namen und Preise von dort.

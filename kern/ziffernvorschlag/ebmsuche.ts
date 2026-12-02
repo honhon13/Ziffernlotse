@@ -1,6 +1,7 @@
 import { EBM_LEGENDEN } from './ebmlegenden.daten'
 import { EBM_STAND, ebmZeit, type EbmZeit } from './ebmzeiten'
-import { REGIONALZIFFERN, REGIONAL_STAND, regionalvarianten } from './regional'
+import { aktiveRegion } from '../produkt/regionen'
+import { regionalvarianten, regionalziffern, verzeichnis } from './regional'
 
 /**
  * Suche im hinterlegten EBM — ohne Netz und ohne KI.
@@ -13,8 +14,9 @@ import { REGIONALZIFFERN, REGIONAL_STAND, regionalvarianten } from './regional'
  *     Posten beim Verbrauch gewesen (docs/ziffernvorschlag.md).
  *
  * Gesucht wird nur in den Kapiteln, die eine Hausarztpraxis abrechnen kann
- * (`werkzeuge/ebm-legenden.ts`) — und in den Impfziffern der KVWL
- * (`regional.ts`), die nicht im EBM stehen. Nur auf dem Server einbinden — die Daten sind
+ * (`werkzeuge/ebm-legenden.ts`) — und in den Impfziffern des eingestellten
+ * KV-Bezirks (`regional.ts`), die nicht im EBM stehen. Die Ziffern eines
+ * anderen Bezirks findet die Suche nicht. Nur auf dem Server einbinden — die Daten sind
  * ein halbes Megabyte.
  */
 
@@ -27,42 +29,59 @@ export interface Legende {
   /** Der Anfang des Wortlauts bis zum ersten Abschnitt — als Überschrift. */
   titel: string
   zeit: EbmZeit | undefined
-  /** Eine Impfziffer der KVWL — nicht aus dem EBM; `seite` ist dann 0. */
+  /** Eine regionale Impfziffer — nicht aus dem EBM; `seite` ist dann 0. */
   regional?: true
+  /** Bei einer regionalen Ziffer: der KV-Bezirk, aus dessen Verzeichnis sie stammt. */
+  region?: string
   /** Vergütung in Cent, wo es keine Punktzahl gibt (regionale Ziffern). */
   preisCent?: number | null
 }
 
 const TITELENDE = / (?:Obligater Leistungsinhalt|Fakultativer Leistungsinhalt|Die Gebührenordnungsposition|Die Berechnung|Abrechnungsbestimmung|Anmerkung|je |einmal |höchstens )/
 
-const LEGENDEN: ReadonlyMap<string, Legende> = new Map([
-  ...EBM_LEGENDEN.map(([gop, seite, punkte, text]) => {
+/** Die Legenden des EBM — bundesweit, für jeden Bezirk dieselben. */
+const LEGENDEN: ReadonlyMap<string, Legende> = new Map(
+  EBM_LEGENDEN.map(([gop, seite, punkte, text]) => {
     const schnitt = text.search(TITELENDE)
     const titel = (schnitt > 20 ? text.slice(0, schnitt) : text).slice(0, 160)
     // Die Versichertenpauschale hat fünf Punktzahlen nach Alter — die erste
     // als „die" Punktzahl zu nennen wäre falsch.
     return [gop, { gop, seite, punkte: gop.endsWith('000') ? null : punkte, text, titel, zeit: ebmZeit(gop) }] as [string, Legende]
-  }),
-  // Die Impfziffern der KVWL: mit Buchstabe als eigener Eintrag.
-  ...REGIONALZIFFERN.map(
-    (z): [string, Legende] => [
-      z.gop,
-      { gop: z.gop, seite: 0, punkte: null, text: z.suchtext, titel: z.bezeichnung, zeit: ebmZeit(z.gop), regional: true, preisCent: z.preisCent },
-    ]
-  ),
-])
+  })
+)
+
+/** Die Impfziffern EINES Bezirks, mit Buchstabe als eigener Eintrag. */
+const REGIONALLEGENDEN = new Map<string, ReadonlyMap<string, Legende>>()
+function regionallegenden(region: string): ReadonlyMap<string, Legende> {
+  let fertig = REGIONALLEGENDEN.get(region)
+  if (!fertig) {
+    fertig = new Map(
+      regionalziffern(region).map((z): [string, Legende] => [
+        z.gop,
+        { gop: z.gop, seite: 0, punkte: null, text: z.suchtext, titel: z.bezeichnung, zeit: { bezeichnung: z.bezeichnung, pruefzeitMinuten: 0, eignung: 'KEINE', regional: true }, regional: true, region, preisCent: z.preisCent },
+      ])
+    )
+    REGIONALLEGENDEN.set(region, fertig)
+  }
+  return fertig
+}
+
+const nachschlagen = (gop: string, region: string): Legende | undefined => LEGENDEN.get(gop) ?? regionallegenden(region).get(gop)
 
 export const LEGENDEN_ANZAHL = LEGENDEN.size
 
-export function legende(gop: string): Legende | undefined {
+export function legende(gop: string, region: string = aktiveRegion()): Legende | undefined {
   // Erst genau (89100A), dann fünfstellig — bei einer regionalen Nummer ohne
   // Buchstaben die erste Variante.
-  return LEGENDEN.get(gop) ?? LEGENDEN.get(gop.slice(0, 5)) ?? LEGENDEN.get(regionalvarianten(gop)[0]?.gop ?? '')
+  return nachschlagen(gop, region) ?? nachschlagen(gop.slice(0, 5), region) ?? regionallegenden(region).get(regionalvarianten(gop, region)[0]?.gop ?? '')
 }
 
 /** „EBM 1/2026, Seite 183" — so lässt sich die Stelle in der Gesamtfassung der KBV finden. */
 export function fundstelle(l: Legende): string {
-  if (l.regional) return `Symbolnummernverzeichnis der KVWL (Stand ${REGIONAL_STAND}), SNR ${l.gop}`
+  if (l.regional) {
+    const v = verzeichnis(l.region)
+    return `${v.kurzquelle}${v.stand ? ` (Stand ${v.stand})` : ''}, ${v.nummernart} ${l.gop}`
+  }
   return `EBM ${EBM_STAND}, GOP ${l.gop}, Seite ${l.seite}`
 }
 
@@ -175,11 +194,21 @@ interface Suchzeile {
   titel: string[]
   text: string
 }
-const SUCHZEILEN: readonly Suchzeile[] = [...LEGENDEN.values()].map((l) => ({
+const alsSuchzeile = (l: Legende): Suchzeile => ({
   l,
   titel: normalisiere(`${l.titel} ${l.zeit?.bezeichnung ?? ''}`).split(' '),
   text: ` ${normalisiere(l.text)} `,
-}))
+})
+const SUCHZEILEN: readonly Suchzeile[] = [...LEGENDEN.values()].map(alsSuchzeile)
+const REGIONALE_SUCHZEILEN = new Map<string, readonly Suchzeile[]>()
+function suchzeilen(region: string): readonly Suchzeile[] {
+  let regional = REGIONALE_SUCHZEILEN.get(region)
+  if (!regional) {
+    regional = [...regionallegenden(region).values()].map(alsSuchzeile)
+    REGIONALE_SUCHZEILEN.set(region, regional)
+  }
+  return regional.length ? [...SUCHZEILEN, ...regional] : SUCHZEILEN
+}
 
 /** Trifft ein Suchwort ein Wort der Legende? Auch als Wortanfang — „besuch" findet „besuche". */
 const trifft = (wort: string, ziel: string) => ziel === wort || (wort.length >= 4 && ziel.startsWith(wort)) || (ziel.length >= 5 && wort.startsWith(ziel))
@@ -191,20 +220,20 @@ const trifft = (wort: string, ziel: string) => ziel === wort || (wort.length >= 
  * Sonst zählt ein Treffer in der Überschrift viel, einer im übrigen Wortlaut
  * wenig, und das hausärztliche Kapitel 3 bekommt einen kleinen Vorsprung.
  */
-export function sucheEbm(begriffe: readonly string[], hoechstens = 10): Legende[] {
+export function sucheEbm(begriffe: readonly string[], hoechstens = 10, region: string = aktiveRegion()): Legende[] {
   // Eine genannte Ziffer steht vorn; eine regionale Nummer ohne Buchstaben bringt alle ihre Varianten mit.
   const direkt = begriffe
     .flatMap((b) => b.toUpperCase().match(/\b\d{5}[A-Z]?\b/g) ?? [])
     .flatMap((gop) => {
-      const genau = LEGENDEN.get(gop)
-      return genau ? [genau] : regionalvarianten(gop).map((z) => LEGENDEN.get(z.gop))
+      const genau = nachschlagen(gop, region)
+      return genau ? [genau] : regionalvarianten(gop, region).map((z) => nachschlagen(z.gop, region))
     })
     .filter((l): l is Legende => l !== undefined)
   const woerter = suchwoerter(begriffe).filter((w) => !/^\d+$/.test(w))
   if (woerter.length === 0) return [...new Set(direkt)].slice(0, hoechstens)
 
   const bewertet: { l: Legende; punkte: number }[] = []
-  for (const zeile of SUCHZEILEN) {
+  for (const zeile of suchzeilen(region)) {
     let punkte = 0
     let getroffen = 0
     for (const wort of woerter) {

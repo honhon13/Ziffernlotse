@@ -1,5 +1,6 @@
 import { EBM_STAND, istEbmZiffer } from '../ziffernvorschlag/ebmzeiten'
-import { REGIONAL_STAND, regionalvarianten, regionalziffer } from '../ziffernvorschlag/regional'
+import { regionalvarianten, regionalziffer, verzeichnis } from '../ziffernvorschlag/regional'
+import { aktiveRegion, region } from '../produkt/regionen'
 import { hinweistext } from './konfiguration'
 import { quartalVonDatum } from './quartal'
 import { REGELN, type Bestand } from './regeln'
@@ -12,7 +13,8 @@ import type { Fall } from './typen'
  * EINEM Kontakt an EINEM Tag zusammen eingetragen wird. Geprüft wird deshalb,
  * was sich daran entscheiden lässt — und nur das:
  *
- *   1. Gibt es die Ziffer? Im hinterlegten EBM oder im Verzeichnis der KVWL.
+ *   1. Gibt es die Ziffer? Im hinterlegten EBM oder im Verzeichnis des
+ *      eingestellten KV-Bezirks.
  *   2. Darf eine hausärztliche Praxis sie abrechnen? Die Kapitel 4 bis 27
  *      gehören anderen Fachgruppen.
  *   3. Verträgt sie sich mit den anderen Ziffern der Auswahl, und steht sie
@@ -111,8 +113,11 @@ export function pruefeZiffer(gop: string): { sperre?: string; hinweis?: string }
 
   if (istRegional(ziffer)) {
     if (regionalziffer(gop) || regionalvarianten(ziffer).length > 0) return {}
-    // Das hinterlegte Verzeichnis der KVWL umfasst nur einen Teil der Symbolnummern — Unbekanntes ist deshalb nicht falsch.
-    return { hinweis: `Die ${gop} steht nicht im hinterlegten Verzeichnis der KVWL (Stand ${REGIONAL_STAND}). Bitte selbst prüfen, ob es sie gibt — Prüfzeit und Profil sind von Hand anzugeben.` }
+    // Das hinterlegte Verzeichnis umfasst nur einen Teil der regionalen Nummern — Unbekanntes ist deshalb nicht falsch.
+    const v = verzeichnis()
+    const kv = region(aktiveRegion())?.kurz ?? 'KV'
+    const satz = v.stand ? `Die ${gop} steht nicht im hinterlegten Verzeichnis der ${kv} (Stand ${v.stand}).` : `Die regionalen Nummern der ${kv} sind noch nicht hinterlegt — die ${gop} lässt sich nicht nachprüfen.`
+    return { hinweis: `${satz} Bitte selbst prüfen, ob es sie gibt — Prüfzeit und Profil sind von Hand anzugeben.` }
   }
 
   const kapitel = FREMDE_KAPITEL[ziffer.slice(0, 2)]

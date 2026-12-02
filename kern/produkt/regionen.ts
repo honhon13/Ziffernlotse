@@ -8,9 +8,10 @@
  * Bezirk zuordnet. Die Prüfung nimmt nur, was zum eingestellten Profil passt.
  *
  * ── Ein weiterer KV-Bezirk ──────────────────────────────────────────────────
- * 1. Hier `verfuegbar: true` setzen.
- * 2. Die regionalen Ziffern hinterlegen — wie `kern/ziffernvorschlag/regional.ts`
- *    für Westfalen-Lippe — und in `regionaldaten()` eintragen.
+ * 1. Hier `verfuegbar: true` setzen, `kontaktkennzeichen` und
+ *    `chronikerkennzeichen` nur mit Fundstelle der KV.
+ * 2. Die regionalen Ziffern hinterlegen — wie `kern/ziffernvorschlag/regional.kvwl.ts`
+ *    — und in `kern/ziffernvorschlag/regional.ts` eintragen.
  * 3. Regeln, die nur dort gelten, ins Regelwerk schreiben und in
  *    `REGIONSREGELN` dem Bezirk zuordnen.
  * 4. Bundesweite Regeln, die eine Nummer der KVWL voraussetzen, prüfen
@@ -26,14 +27,42 @@ export interface Region {
   kurz: string
   /** Gibt es das regionale Paket schon? Sonst steht der Bezirk nur in der Liste. */
   verfuegbar: boolean
+  /**
+   * Die Kennzeichnung der KV für einen Arzt-Patienten-Kontakt ohne eigene
+   * abrechenbare Leistung — sie belegt einen Kontakt (Chronikerpauschalen).
+   * Nur, wo das Verzeichnis der KV sie ausdrücklich so beschreibt.
+   */
+  kontaktkennzeichen?: { gop: string; quelle: string }
+  /**
+   * Buchstaben, die die KV über das bundesweite „H“ hinaus an die
+   * Chronikerpauschale setzen lässt, damit die Kontakte in der eigenen Praxis
+   * nicht verlangt werden.
+   */
+  chronikerkennzeichen?: { buchstaben: string; quelle: string }
 }
 
 /** Die 17 Kassenärztlichen Vereinigungen. */
 export const REGIONEN: readonly Region[] = [
-  { id: 'kvwl', name: 'Westfalen-Lippe', kurz: 'KVWL', verfuegbar: true },
+  {
+    id: 'kvwl',
+    name: 'Westfalen-Lippe',
+    kurz: 'KVWL',
+    verfuegbar: true,
+    kontaktkennzeichen: { gop: '91215', quelle: 'Symbolnummernverzeichnis der KVWL: 91215 „weiterer Arzt-Patienten-Kontakt“' },
+    chronikerkennzeichen: { buchstaben: 'B', quelle: 'KVWL, Chronikerpauschale: Suffix „B“ bei Wechsel der Betriebsstättennummer' },
+  },
   { id: 'kvno', name: 'Nordrhein', kurz: 'KVNO', verfuegbar: false },
   { id: 'kvbw', name: 'Baden-Württemberg', kurz: 'KVBW', verfuegbar: false },
-  { id: 'kvb', name: 'Bayern', kurz: 'KVB', verfuegbar: false },
+  {
+    id: 'kvb',
+    name: 'Bayern',
+    kurz: 'KVB',
+    verfuegbar: true,
+    kontaktkennzeichen: {
+      gop: '99215',
+      quelle: 'KVB, Übersicht Kennzeichnungsnummern / Pseudo-Nummern (Stand 28.10.2026): 99215 „Kennzeichnung zur Dokumentation von Arzt-Patientenkontakten in einem ambulanten kurativen Fall“',
+    },
+  },
   { id: 'kvberlin', name: 'Berlin', kurz: 'KV Berlin', verfuegbar: false },
   { id: 'kvbb', name: 'Brandenburg', kurz: 'KVBB', verfuegbar: false },
   { id: 'kvhb', name: 'Bremen', kurz: 'KVHB', verfuegbar: false },
@@ -84,6 +113,9 @@ export interface Profil {
   praxissoftware: string
 }
 
+/** Die Bezirke, für die es das regionale Paket gibt — nur sie lassen sich einstellen und lizenzieren. */
+export const VERFUEGBARE_REGIONEN: readonly Region[] = REGIONEN.filter((r) => r.verfuegbar)
+
 export const STANDARDPROFIL: Profil = { region: 'kvwl', fachgruppe: 'hausarzt', praxissoftware: 'interarzt' }
 
 export const region = (id: string): Region | undefined => REGIONEN.find((r) => r.id === id)
@@ -118,6 +150,35 @@ export const REGIONSREGELN: Readonly<Record<string, string>> = {
   DMP_FOLGEDOKU_FAELLIG: 'kvwl',
   DMP_REIHENFOLGE: 'kvwl',
   DMP_DIABETES_MOEGLICH: 'kvwl',
+}
+
+/**
+ * Der Bezirk, für den gerade gerechnet wird. Das Programm setzt ihn nach dem
+ * eingestellten Profil (`setzeRegion`), die Prüfung für ihre Dauer
+ * (`mitRegion`). Was regional verschieden ist — Impfziffern, Kennzeichen —
+ * fragt ihn ab, statt ihn durch jede Hilfsfunktion zu reichen. Auf dem Server
+ * (mehrere Anfragen zugleich) wird der Bezirk stattdessen ausdrücklich übergeben.
+ */
+let aktiv = STANDARDPROFIL.region
+
+export function aktiveRegion(): string {
+  return aktiv
+}
+
+/** Setzt den Bezirk; ein unbekannter oder nicht verfügbarer fällt auf den Standard. */
+export function setzeRegion(id: string): void {
+  aktiv = region(id)?.verfuegbar ? id : STANDARDPROFIL.region
+}
+
+/** Rechnet `tu` für den Bezirk `id` und stellt danach den vorigen wieder her. */
+export function mitRegion<T>(id: string, tu: () => T): T {
+  const vorher = aktiv
+  setzeRegion(id)
+  try {
+    return tu()
+  } finally {
+    aktiv = vorher
+  }
 }
 
 /** Für diese Fachgruppen ist das Regelwerk geschrieben. */

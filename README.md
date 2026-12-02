@@ -28,7 +28,7 @@ Die Schritte stehen in `docs/betrieb.md`. Kurz:
 2. Dieses Repository bei Vercel als Projekt anlegen, die Variablen aus `.env.example` setzen.
 3. Die Adresse des Dienstes als Repository-Variable `ZIFFERNLOTSE_DIENST` eintragen und den Bau anstoßen.
 4. Adminbereich unter `/admin`: Datenbank (Neon) verbinden und `ADMIN_EMAIL` setzen — `docs/betrieb.md`, Abschnitt 2b.
-5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro`.
+5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro --region kvwl|kvb`.
 
 ## Entwickeln
 

@@ -11,7 +11,13 @@ const AM = (tag: string) => Date.parse(`${tag}T12:00:00Z`)
 
 describe('Ausweis für die KI-Frage', () => {
   it('eine gültige Lizenz mit KI darf fragen', () => {
-    expect(pruefeKiAusweis(kopf(LIZENZ), OEFFENTLICH, [], AM('2027-06-30'))).toEqual({ ok: true, nr: 'ZL-2026-0007' })
+    expect(pruefeKiAusweis(kopf(LIZENZ), OEFFENTLICH, [], AM('2027-06-30'))).toEqual({ ok: true, nr: 'ZL-2026-0007', region: 'kvwl' })
+  })
+
+  it('nennt den KV-Bezirk der Lizenz — danach richtet sich die KI-Frage', () => {
+    expect(pruefeKiAusweis(kopf({ ...LIZENZ, regionen: ['kvb'] }), OEFFENTLICH, [], AM('2027-06-30'))).toMatchObject({ ok: true, region: 'kvb' })
+    // Ältere Lizenzen ohne Bezirk gelten für Westfalen-Lippe.
+    expect(pruefeKiAusweis(kopf({ ...LIZENZ, regionen: [] }), OEFFENTLICH, [], AM('2027-06-30'))).toMatchObject({ ok: true, region: 'kvwl' })
   })
 
   it('ohne Ausweis, mit Unsinn oder mit fremder Unterschrift: 401', () => {

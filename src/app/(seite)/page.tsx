@@ -2,11 +2,11 @@ import { REGELN } from '@kern/kvabrechnung/regeln'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
-import { REGIONEN, STANDARDPROFIL, giltFuer } from '@kern/produkt/regionen'
+import { REGIONSREGELN, STANDARDPROFIL, VERFUEGBARE_REGIONEN, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { anbieter } from '@/lib/anbieter'
 import { ladeKasse } from '@/lib/paddle'
-import { Kaufknopf } from './kaufknopf'
+import { Bezirkswahl, Kaufknopf } from './kaufknopf'
 import { Testfehler } from './testfehler'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
@@ -26,8 +26,9 @@ export default async function Startseite() {
   const kasse = ladeKasse()
   const auskunft = await ladeProgrammstand()
   const stand = auskunft.ok ? auskunft.stand : null
-  const regeln = REGELN.filter((r) => giltFuer(r.id, STANDARDPROFIL)).length
-  const bezirk = REGIONEN.find((r) => r.id === STANDARDPROFIL.region)!
+  const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
+  const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
+  const bezirksnamen = bezirke.map((r) => r.name).join(' und ')
   const bestellen = (name: string) =>
     a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
   const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
@@ -50,7 +51,7 @@ export default async function Startseite() {
               </a>
             </div>
             <p className="klein">
-              Für hausärztliche Praxen im Bezirk der KV {bezirk.name} · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
+              Für hausärztliche Praxen in {bezirksnamen} · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
             </p>
           </div>
           <div className="muster" aria-hidden="true">
@@ -86,7 +87,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Was {PRODUKTNAME} für Sie tut</h2>
           <p className="einleitung">
-            {regeln} Regeln aus dem EBM {EBM_STAND} und dem Symbolnummernverzeichnis der KV {bezirk.name} — von Hand abgeleitet, jede mit Fundstelle. Geprüft wird das jüngste Quartal; die Vorquartale dienen als Vorgeschichte.
+            {bundesweit} bundeseinheitliche Regeln aus dem EBM {EBM_STAND}, dazu die Regeln der eigenen KV ({bezirke.map((r) => `${r.kurz}: ${r.eigene}`).join(', ')}) — von Hand abgeleitet, jede mit Fundstelle. Regeln einer KV gelten nie in einer anderen. Geprüft wird das jüngste Quartal; die Vorquartale dienen als Vorgeschichte.
           </p>
           <div className="arten">
             {ARTEN.map((art) => (
@@ -214,37 +215,39 @@ export default async function Startseite() {
           <p className="einleitung">
             Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf erhalten Sie sofort Ihren Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
           </p>
-          <div className="tarife">
-            {TARIFE.map((t) => (
-              <div className={t.id === 'pro' ? 'tarif empfohlen' : 'tarif'} key={t.id}>
-                <div className="tarifkopf">
-                  <h3>{t.name}</h3>
-                  {t.id === 'pro' ? <span className="marke-klein">mit KI</span> : null}
+          <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
+            <div className="tarife">
+              {TARIFE.map((t) => (
+                <div className={t.id === 'pro' ? 'tarif empfohlen' : 'tarif'} key={t.id}>
+                  <div className="tarifkopf">
+                    <h3>{t.name}</h3>
+                    {t.id === 'pro' ? <span className="marke-klein">mit KI</span> : null}
+                  </div>
+                  <p className="preis">
+                    <b>{preistext(t.preisMonat)}</b> je Monat
+                  </p>
+                  <p className="netto">
+                    je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
+                  </p>
+                  <p className="fuer">{t.fuer}</p>
+                  <ul>
+                    {t.leistungen.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                  {kasse ? (
+                    <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
+                      {t.name} kaufen
+                    </Kaufknopf>
+                  ) : (
+                    <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
+                      {t.name} anfragen
+                    </a>
+                  )}
                 </div>
-                <p className="preis">
-                  <b>{preistext(t.preisMonat)}</b> je Monat
-                </p>
-                <p className="netto">
-                  je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
-                </p>
-                <p className="fuer">{t.fuer}</p>
-                <ul>
-                  {t.leistungen.map((l) => (
-                    <li key={l}>{l}</li>
-                  ))}
-                </ul>
-                {kasse ? (
-                  <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} region={bezirk.id} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
-                    {t.name} kaufen
-                  </Kaufknopf>
-                ) : (
-                  <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
-                    {t.name} anfragen
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </Bezirkswahl>
           <div className="spalten zwei">
             <div className="kachel">
               <h3>So funktioniert die KI-Frage in Pro</h3>
@@ -259,7 +262,7 @@ export default async function Startseite() {
                 <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
                 <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
-                <li>Regeln für den Bezirk der KV {bezirk.name}; weitere Bezirke sind in Vorbereitung.</li>
+                <li>Regeln für die KV-Bezirke {bezirksnamen}; weitere Bezirke sind in Vorbereitung.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
               </ul>
             </div>

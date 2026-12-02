@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { ebmPreisCent } from './ebmpreise'
 import { fundstelle, legende, sucheEbm } from './ebmsuche'
 import { ebmZeit, istEbmZiffer } from './ebmzeiten'
-import { REGIONALZIFFERN, regionalvarianten, regionalziffer } from './regional'
+import { regionalvarianten, regionalziffer, regionalziffern } from './regional'
 import { fundstellenZu, neueWerkzeugbank } from './werkzeuge'
+import { systemauftrag } from './auftrag'
+import { mitRegion } from '../produkt/regionen'
 
 describe('Impfziffern der KVWL', () => {
   it('führt jede Ziffer einmal, im Format der Abrechnung', () => {
-    const ziffern = REGIONALZIFFERN.map((z) => z.gop)
+    const ziffern = regionalziffern('kvwl').map((z) => z.gop)
     expect(new Set(ziffern).size).toBe(ziffern.length)
     expect(ziffern.every((g) => /^89\d{3}[A-Z]?$/.test(g))).toBe(true)
     expect(ziffern.length).toBeGreaterThan(150)
@@ -60,5 +62,35 @@ describe('Impfziffern der KVWL', () => {
     const text = neueWerkzeugbank().fuehreAus('ebm_ziffer', { gops: ['89111', '89100a'] })
     expect(text).toContain('GOP 89111 — Impfung Influenza (Grippe) — Standardimpfung — regionale Impfziffer der KVWL, nicht EBM, 11,09 €')
     expect(text).toContain('GOP 89100A')
+  })
+})
+
+describe('Regionale Ziffern je Bezirk', () => {
+  it('Bayern hat (noch) kein Verzeichnis — und erbt keines aus Westfalen-Lippe', () => {
+    expect(regionalziffern('kvb')).toEqual([])
+    expect(regionalziffer('89111', 'kvb')).toBeUndefined()
+    expect(regionalvarianten('89100', 'kvb')).toEqual([])
+    expect(ebmZeit('89111', 'kvb')).toBeUndefined()
+    expect(mitRegion('kvb', () => ebmPreisCent('89111'))).toBeNull()
+    expect(mitRegion('kvb', () => legende('89111'))).toBeUndefined()
+  })
+
+  it('die Suche findet nur die Impfziffern des Bezirks', () => {
+    expect(sucheEbm(['Grippeimpfung'], 10, 'kvwl').some((l) => l.regional)).toBe(true)
+    expect(sucheEbm(['Grippeimpfung'], 10, 'kvb').some((l) => l.regional)).toBe(false)
+    expect(sucheEbm(['89111'], 10, 'kvb')).toEqual([])
+  })
+
+  it('KI-Werkzeuge und Fundstellen folgen dem Bezirk der Lizenz', () => {
+    expect(neueWerkzeugbank('kvb').fuehreAus('ebm_ziffer', { gops: ['89111'] })).toContain('steht nicht im EBM')
+    expect(fundstellenZu('ZIFFER|89111|Grippe|?|?', 'kvb')).toEqual([])
+  })
+
+  it('der Auftrag an das Modell nennt den Bezirk und erfindet keine bayerischen Impfziffern', () => {
+    expect(systemauftrag('kvwl')).toContain('KV Westfalen-Lippe')
+    const bayern = systemauftrag('kvb')
+    expect(bayern).toContain('KV Bayerns')
+    expect(bayern).not.toContain('Westfalen-Lippe')
+    expect(bayern).toContain('nicht hinterlegt')
   })
 })
