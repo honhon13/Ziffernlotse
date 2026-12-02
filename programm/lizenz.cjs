@@ -16,7 +16,7 @@
  *
  * Geprüft wird ohne jede Verbindung. Der Schlüssel verlässt den Rechner nur
  * als Ausweis für die KI-Frage (`dienste.cjs`) — und nur, wenn die Lizenz die
- * KI enthält.
+ * KI enthält — und mit einer Fehlermeldung, die die Praxis selbst abschickt.
  */
 
 const { app } = require('electron')
@@ -104,4 +104,13 @@ function kiAusweis(region) {
   return merk.schluessel && lizenzstand(region).ki ? merk.schluessel : null
 }
 
-module.exports = { lizenzstand, setzeLizenz, entferneLizenz, kiAusweis }
+/**
+ * Der Ausweis zu einer Fehlermeldung: der eingetragene Schlüssel, sofern er echt ist — gleich welcher Tarif
+ * und ob er noch gilt. Er ordnet die Meldung beim Anbieter der Lizenz zu; ohne ihn geht sie ohne Absender.
+ */
+function meldeAusweis() {
+  const merk = merkzettel()
+  return merk.schluessel && kern.pruefeSchluessel(merk.schluessel, OEFFENTLICH) ? merk.schluessel : null
+}
+
+module.exports = { lizenzstand, setzeLizenz, entferneLizenz, kiAusweis, meldeAusweis }

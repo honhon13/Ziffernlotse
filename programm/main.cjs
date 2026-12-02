@@ -30,6 +30,12 @@
  * Fenster bleibt dabei ohne Netz; es erreicht den Hauptprozess über eine
  * schmale Brücke (`preload.cjs`, `dienste.cjs`).
  *
+ * ── Fehler melden (Käfer unten rechts) ──────────────────────────────────────
+ * Die dritte Verbindung nach außen, nur auf Knopfdruck: Beschreibung und, auf
+ * Wunsch, ein Bild DIESES Fensters gehen vom Hauptprozess an den Produktdienst.
+ * Vor der Aufnahme deckt die Oberfläche Namen und Nummern ab; die Praxis sieht
+ * das Bild, bevor es gesendet wird (`src/meldung.ts`, `dienste.cjs`).
+ *
  * ── Lizenz ──────────────────────────────────────────────────────────────────
  * Geprüft wird die Lizenz ohne Verbindung (`lizenz.cjs`): Die Unterschrift des
  * Schlüssels wird mit dem öffentlichen Schlüssel verglichen, der im Programm

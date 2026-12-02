@@ -38,7 +38,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
-const { entferneLizenz, kiAusweis, lizenzstand, setzeLizenz } = require('./lizenz.cjs')
+const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, setzeLizenz } = require('./lizenz.cjs')
 
 /** Windows: mit dem Schutz des Benutzerkontos verschlüsseln. */
 const verschluesselt = () => process.platform === 'win32' && safeStorage.isEncryptionAvailable()
@@ -226,6 +226,27 @@ function pruefeAusgabe(a) {
   return null
 }
 
+// ── Meldungen ────────────────────────────────────────────────────────────────
+
+const MAX_MELDUNG_TEXT = 4000
+const MAX_MELDUNG_BILD = 3_000_000
+const MELDUNG_UMGEBUNG = ['ansicht', 'lizenz', 'ebm', 'fenster']
+
+/** Lässt eine Meldung nur in der bekannten Form hinaus: Art, Text, ein JPEG, eine E-Mail, vier kurze Angaben. */
+function pruefeMeldung(roh) {
+  const { art, text, bild, kontakt, umgebung } = roh ?? {}
+  if (art !== 'fehler' && art !== 'wunsch') return null
+  if (typeof text !== 'string' || text.trim().length < 3 || text.length > MAX_MELDUNG_TEXT) return null
+  if (bild !== null && (typeof bild !== 'string' || bild.length > MAX_MELDUNG_BILD || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(bild))) return null
+  if (typeof kontakt !== 'string' || kontakt.length > 200) return null
+  const angaben = {}
+  for (const name of MELDUNG_UMGEBUNG) {
+    const wert = umgebung?.[name]
+    if (typeof wert === 'string') angaben[name] = wert.slice(0, 80)
+  }
+  return { art, text: text.trim(), bild, kontakt: kontakt.trim(), umgebung: angaben }
+}
+
 function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   // Ohne Dienst (ein Bau ohne `ZIFFERNLOTSE_DIENST`) gibt es keine KI-Frage.
   const KI_ADRESSE = dienst ? `${dienst}/api/programm/ki` : null
@@ -299,6 +320,66 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
       return { ok: true, eingerichtet: auskunft?.eingerichtet !== false }
     } catch {
       return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Besteht eine Internetverbindung?' }
+    }
+  }))
+
+  // ── Fehler melden und Wünsche äußern (Käfer unten rechts) ──────────────────
+  // Die dritte Ausnahme vom „kein Netzwerk": nur auf Knopfdruck und nur, was die
+  // Praxis im Meldefenster gesehen hat. Das Bild nimmt der Hauptprozess auf —
+  // von DIESEM Fenster, nicht vom Bildschirm. Vorher hat die Oberfläche Namen
+  // und Nummern abgedeckt (`src/meldung.ts`).
+  const MELDUNG_ADRESSE = dienst ? `${dienst}/api/programm/meldung` : null
+  let meldesitzung = null
+  const meldeSitzung = () => {
+    if (!meldesitzung) {
+      meldesitzung = session.fromPartition('meldung', { cache: false })
+      meldesitzung.webRequest.onBeforeRequest((anfrage, weiter) => weiter({ cancel: MELDUNG_ADRESSE === null || anfrage.url !== MELDUNG_ADRESSE }))
+    }
+    return meldesitzung
+  }
+  ipcMain.handle('meldung:verfuegbar', nur(() => MELDUNG_ADRESSE !== null))
+  ipcMain.handle('meldung:bild', nur(async (ereignis) => {
+    try {
+      const bild = await ereignis.sender.capturePage()
+      if (bild.isEmpty()) return { ok: false }
+      // Auf hochauflösenden Bildschirmen doppelt so groß — für eine Meldung genügen 1600 Punkte Breite.
+      const klein = bild.getSize().width > 1600 ? bild.resize({ width: 1600, quality: 'good' }) : bild
+      return { ok: true, bild: klein.toDataURL() }
+    } catch {
+      return { ok: false }
+    }
+  }))
+  let meldetGerade = false
+  ipcMain.handle('meldung:sende', nur(async (_e, eingabe) => {
+    const meldung = pruefeMeldung(eingabe)
+    if (!meldung) return { ok: false, meldung: 'Die Meldung ist nicht lesbar oder zu lang.' }
+    if (!MELDUNG_ADRESSE) return { ok: false, meldung: 'In dieser Fassung des Programms ist kein Dienst für Meldungen eingerichtet.' }
+    if (meldetGerade) return { ok: false, meldung: 'Es wird schon eine Meldung gesendet.' }
+    meldetGerade = true
+    try {
+      // Version, Plattform und System trägt der Hauptprozess selbst ein — nicht das Fenster.
+      meldung.umgebung = {
+        ...meldung.umgebung,
+        version: app.getVersion(),
+        plattform: process.platform === 'darwin' ? 'Mac' : process.platform === 'win32' ? 'Windows' : process.platform,
+        system: `${process.getSystemVersion?.() ?? ''} ${process.arch}`.trim(),
+      }
+      const ausweis = meldeAusweis()
+      const antwort = await meldeSitzung().fetch(MELDUNG_ADRESSE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(ausweis ? { Authorization: `Bearer ${ausweis}` } : {}) },
+        body: JSON.stringify(meldung),
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(30_000),
+      })
+      const auskunft = await antwort.json().catch(() => ({}))
+      if (!antwort.ok) return { ok: false, meldung: typeof auskunft?.fehler === 'string' ? auskunft.fehler.slice(0, 300) : `Der Dienst antwortet mit ${antwort.status}.` }
+      return { ok: true, nr: Number(auskunft?.nr) || 0 }
+    } catch {
+      return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Besteht eine Internetverbindung? Ihre Eingaben bleiben stehen.' }
+    } finally {
+      meldetGerade = false
     }
   }))
 
@@ -376,4 +457,4 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   }))
 }
 
-module.exports = { richteDiensteEin, leseZiffern, schreibeZiffern, pruefeVerlauf, pruefeAusgabe }
+module.exports = { richteDiensteEin, leseZiffern, schreibeZiffern, pruefeVerlauf, pruefeAusgabe, pruefeMeldung }

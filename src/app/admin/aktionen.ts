@@ -7,7 +7,8 @@ import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
 import { REGIONEN } from '@kern/produkt/regionen'
 import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
-import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, naechsteNummer } from '@/lib/admin/daten'
+import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
+import { MELDUNGSSTATUS, type Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from '@/lib/admin/db'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
@@ -303,4 +304,42 @@ export async function reiterLoeschen(f: FormData): Promise<void> {
   await zeilen('DELETE FROM admin_reiter WHERE id = $1', [id])
   await protokolliere(admin.email, 'Reiter gelöscht', '', String(id))
   zurueck('/admin/einstellungen', 'ok', 'Reiter entfernt.')
+}
+
+// ── Fehler und Wünsche ───────────────────────────────────────────────────────
+
+/** Status und Notiz einer Meldung. Erledigt/abgelehnt merkt sich den Zeitpunkt (für die Löschfrist der Bilder). */
+export async function meldungBearbeiten(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const vorher = id ? await ladeMeldung(id) : null
+  if (!vorher) zurueck('/admin/meldungen', 'fehler', 'Diese Meldung gibt es nicht.')
+  const status = (text(f, 'status', 20) || vorher.status) as Meldungsstatus
+  if (!(status in MELDUNGSSTATUS)) zurueck(`/admin/meldungen/${id}`, 'fehler', 'Unbekannter Status.')
+  const notiz = f.has('notiz') ? text(f, 'notiz', 4000) : vorher.notiz
+  await zeilen(
+    `UPDATE meldungen SET status = $1, notiz = $2, geaendert = now(),
+       abgeschlossen = CASE WHEN $1 IN ('erledigt', 'abgelehnt') THEN COALESCE(abgeschlossen, now()) ELSE NULL END
+     WHERE id = $3`,
+    [status, notiz, id]
+  )
+  if (status !== vorher.status) await protokolliere(admin.email, 'Meldung bearbeitet', `meldung:${id}`, `${MELDUNGSSTATUS[vorher.status] ?? vorher.status} → ${MELDUNGSSTATUS[status]}`)
+  // Aus der Liste heraus (Schnellwahl) zurück zur Liste, sonst zur Meldung.
+  zurueck(ziel(f, `/admin/meldungen/${id}`), 'ok', status !== vorher.status ? `Meldung ${id}: ${MELDUNGSSTATUS[status]}.` : 'Gespeichert.')
+}
+
+export async function meldungBildLoeschen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  await zeilen('UPDATE meldungen SET bild = NULL, geaendert = now() WHERE id = $1', [id])
+  await protokolliere(admin.email, 'Bild einer Meldung gelöscht', `meldung:${id}`, '')
+  zurueck(`/admin/meldungen/${id}`, 'ok', 'Bild gelöscht.')
+}
+
+export async function meldungLoeschen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  await zeilen('DELETE FROM meldungen WHERE id = $1', [id])
+  await protokolliere(admin.email, 'Meldung gelöscht', `meldung:${id}`, '')
+  zurueck('/admin/meldungen', 'ok', `Meldung ${id} gelöscht.`)
 }

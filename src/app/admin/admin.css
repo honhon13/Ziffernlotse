@@ -13,6 +13,7 @@
 .leiste a.eintrag:hover { background: var(--grund); color: var(--tinte); }
 .leiste a.eintrag[aria-current='page'] { background: var(--marke-hell); color: var(--marke); font-weight: 650; box-shadow: inset 3px 0 0 var(--marke); }
 .leiste a.eintrag svg { width: 18px; height: 18px; flex: none; }
+.leiste a.eintrag .zaehler { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--marke); color: #fff; font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .leiste a.eintrag .extern { margin-left: auto; font-size: 12px; color: var(--tinte-3); }
 .leiste .unten { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--linie); display: grid; gap: 8px; font-size: 13px; color: var(--tinte-3); }
 .leiste .unten form { display: contents; }
@@ -155,3 +156,22 @@ details.aufklapp { border: 1px solid var(--linie); border-radius: 12px; padding:
 details.aufklapp summary { cursor: pointer; padding: 12px 0; font-weight: 600; font-size: 15px; }
 details.aufklapp[open] summary { border-bottom: 1px solid var(--linie); margin-bottom: 14px; }
 details.aufklapp > *:last-child { margin-bottom: 14px; }
+
+/* Fehler und Wünsche */
+.stand.lila { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; }
+.meldungsliste { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.meldungskarte { display: grid; gap: 6px; padding: 14px 16px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; color: var(--tinte); text-decoration: none; }
+.meldungskarte:hover { border-color: var(--marke-rand); background: #fafbfd; }
+.meldungskarte.neu { box-shadow: inset 3px 0 0 var(--marke); }
+.meldungskarte .marken { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.meldungskarte .nr { margin-left: auto; font-size: 13px; color: var(--tinte-3); font-variant-numeric: tabular-nums; }
+.meldungskarte b { font-size: 15.5px; font-weight: 650; overflow-wrap: anywhere; }
+.meldungskarte .auszug { font-size: 14px; color: var(--tinte-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.meldungskarte .neben { font-size: 13px; color: var(--tinte-3); }
+.meldungstext { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.55; margin: 0; }
+.bildschirmfoto { display: block; border: 1px solid var(--linie); border-radius: 12px; overflow: hidden; background: var(--grund); }
+.bildschirmfoto img { display: block; width: 100%; height: auto; }
+.statuswahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.statuswahl label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--linie); border-radius: 999px; font-size: 14.5px; font-weight: 500; cursor: pointer; background: var(--flaeche); }
+.statuswahl input { accent-color: var(--marke); width: 16px; height: 16px; }
+.statuswahl label:has(input:checked) { border-color: var(--marke); background: var(--marke-hell); color: var(--marke); font-weight: 650; }

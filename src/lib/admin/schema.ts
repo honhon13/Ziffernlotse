@@ -141,4 +141,23 @@ ALTER TABLE kunden ADD COLUMN IF NOT EXISTS test_plattform text;
 ALTER TABLE kunden ADD COLUMN IF NOT EXISTS test_downloads integer NOT NULL DEFAULT 0;
 ALTER TABLE kunden ADD COLUMN IF NOT EXISTS kontakt_erlaubt boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS kunden_email ON kunden (lower(email));
+
+-- Fehlermeldungen und Wünsche aus dem Programm (Käfer unten rechts, 2026-12-02)
+CREATE TABLE IF NOT EXISTS meldungen (
+  id            serial PRIMARY KEY,
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  art           text NOT NULL,
+  status        text NOT NULL DEFAULT 'neu',
+  text          text NOT NULL,
+  bild          text,
+  hatte_bild    boolean NOT NULL DEFAULT false,
+  kontakt       text NOT NULL DEFAULT '',
+  lizenz_nr     text,
+  praxis        text NOT NULL DEFAULT '',
+  umgebung      text NOT NULL DEFAULT '{}',
+  notiz         text NOT NULL DEFAULT '',
+  geaendert     timestamptz NOT NULL DEFAULT now(),
+  abgeschlossen timestamptz
+);
+CREATE INDEX IF NOT EXISTS meldungen_status ON meldungen (status, angelegt DESC);
 `

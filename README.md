@@ -9,7 +9,7 @@ Dieses Repository enthält das ganze Produkt:
 | `kern/` | Leser, Regelwerk, Zifferneingabe — der fachliche Kern, ohne Fenster und ohne Server |
 | `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
 | `programm/` | Das Programm für Windows und Mac (Electron) |
-| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Adminbereich unter `/admin` (Next.js) |
+| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
 | `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
 | `docs/` | Betrieb und Erweiterung |
 
@@ -42,7 +42,7 @@ npm install
 npm start                # baut und startet das Programm
 ```
 
-Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
+Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
 
 ## Was vor dem Verkauf noch offen ist
 

@@ -78,6 +78,8 @@ Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downlo
 
 **Testversion:** Die Website fragt vor dem Download nach Praxis und E-Mail (`/api/programm/test`); die Praxis erscheint unter Testversionen mit Status „Testet". Ohne Lizenz werden Tester nach 180 Tagen gelöscht (steht so in der Datenschutzerklärung). Ist die Datenbank nicht erreichbar, geht der Download trotzdem durch.
 
+**Fehler und Wünsche:** Im Programm sitzt unten rechts ein Käfer. Darüber meldet eine Praxis einen Fehler oder äußert einen Wunsch — mit Beschreibung und, auf Wunsch, einem Bildschirmfoto des Programmfensters, auf dem sie Pfeile setzen und Stellen schwärzen kann. Namen, Patientennummern und Geburtsdaten deckt das Programm vor der Aufnahme selbst ab (`programm/src/meldung.ts`, Elemente mit `data-geheim`). Die Meldung geht an `/api/programm/meldung` und erscheint im Adminbereich unter **Fehler und Wünsche** (Zahl der neuen in der Seitenleiste). Dort: Status Neu → In Arbeit → Erledigt/Abgelehnt, eine Notiz, „Praxis antworten" per E-Mail, „Kopieren" (Beschreibung samt Version für die Entwicklung), Bild oder ganze Meldung löschen. Bilder erledigter und abgelehnter Meldungen werden nach 90 Tagen gelöscht. Nötig ist dafür nur die Datenbank (Punkt 1) — ohne sie sagt das Programm, dass Meldungen noch nicht angenommen werden. Wer neue Stellen mit Patientendaten in die Oberfläche bringt, markiert sie mit `'data-geheim': true`.
+
 **Was gespeichert wird:** Kunden (aus Paddle, aus der Testanmeldung oder von Hand), Lizenzen, ausgestellte Schlüssel, Zahlungen, Stand der Abos, Kosten, Protokoll. Downloads nur als Zahl je Tag, Plattform und Land. Ohne `DATABASE_URL` läuft der Dienst wie bisher, nur ohne Erfassung.
 
 **Sperren** im Adminbereich wirkt wie `LIZENZ_GESPERRT` (beides gilt) — nach höchstens einer Minute.
@@ -116,8 +118,9 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
 | KI-Frage, „KI-Verbindung prüfen" (nur Tarif Pro, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
+| Fehler melden / Wunsch äußern (Käfer unten rechts, nur auf Knopfdruck) | `/api/programm/meldung` | Beschreibung, Art, auf Wunsch ein Bild des Programmfensters (Namen und Nummern abgedeckt), E-Mail für Rückfragen, Version und Reiter, ein eingetragener Lizenzschlüssel |
 
-Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nichts; Downloads werden nur gezählt (Tag, Plattform, Land). In seinen Logs stehen Statuscodes und Zahlen.
+Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nichts außer den Meldungen (Adminbereich → Fehler und Wünsche; Bilder erledigter Meldungen nach 90 Tagen gelöscht); Downloads werden nur gezählt (Tag, Plattform, Land). In seinen Logs stehen Statuscodes und Zahlen.
 
 ## 6. EBM
 

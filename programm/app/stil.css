@@ -383,3 +383,59 @@ dialog.einrichtung label.schalter { display: flex; gap: 10px; align-items: flex-
 dialog.einrichtung label.schalter small { display: block; font-weight: 400; color: var(--tinte-2); }
 dialog.einrichtung .leiste.unten { justify-content: flex-end; margin-top: 18px; }
 @media print { dialog.einrichtung, .lizenzzeile { display: none !important; } }
+
+/* ── Fehler melden, Wünsche äußern (meldung.ts) ───────────────────────────── */
+/* Platz unten, damit der Käfer am Ende der Seite nichts verdeckt. */
+.seite { padding-bottom: 84px; }
+.kaefer { position: fixed; right: 18px; bottom: 18px; z-index: 20; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--linie); background: var(--flaeche); color: var(--tinte-2); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16); cursor: pointer; }
+.kaefer:hover { color: var(--marke); border-color: var(--marke-rand); background: var(--marke-hell); }
+.kaefer:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.kaefer svg { width: 22px; height: 22px; }
+/* Während der Aufnahme: kein Käfer, und alles, was eine Person erkennen lässt, grau abgedeckt. */
+body.fuer-foto .kaefer { display: none; }
+body.fuer-foto [data-geheim] { color: transparent !important; background: #94a3b8 !important; border-radius: 4px; text-shadow: none !important; -webkit-text-fill-color: transparent; }
+body.fuer-foto [data-geheim] * { visibility: hidden; }
+body.fuer-foto input[data-geheim]::placeholder { color: transparent; }
+
+dialog.meldung { width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--linie); border-radius: 18px; color: var(--tinte); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); }
+dialog.meldung::backdrop { background: rgba(15, 23, 42, 0.45); }
+dialog.meldung form { display: flex; flex-direction: column; max-height: calc(100vh - 34px); }
+dialog.meldung header { display: flex; gap: 10px; align-items: flex-start; padding: 16px 18px 12px; border-bottom: 1px solid var(--linie); }
+dialog.meldung header > div { flex: 1; min-width: 0; }
+dialog.meldung header h2 { font-size: 20px; }
+dialog.meldung header p { color: var(--tinte-2); font-size: 14px; }
+dialog.meldung .inhalt { overflow-y: auto; padding: 14px 18px; display: grid; gap: 8px; }
+dialog.meldung footer { display: flex; gap: 10px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--linie); flex-wrap: wrap; }
+dialog.meldung footer .ort { flex: 1; font-size: 12.5px; color: var(--tinte-3); min-width: 180px; }
+dialog.meldung label.feld { font-weight: 600; font-size: 14px; margin-top: 6px; }
+dialog.meldung label.feld small { font-weight: 400; color: var(--tinte-3); }
+dialog.meldung textarea, dialog.meldung input[type="email"] { width: 100%; font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: var(--flaeche); color: var(--tinte); }
+dialog.meldung textarea { min-height: 96px; resize: vertical; }
+dialog.meldung textarea:focus-visible, dialog.meldung input[type="email"]:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
+dialog.meldung .warnung { margin-top: 0; font-size: 13px; padding: 6px 10px; }
+dialog.meldung .fehler { margin-top: 4px; }
+.artwahlen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.artwahl { display: grid; gap: 2px; text-align: left; padding: 10px 14px; border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche); cursor: pointer; }
+.artwahl small { color: var(--tinte-3); font-size: 13px; }
+.artwahl:hover { border-color: var(--marke-rand); }
+.artwahl[aria-pressed="true"] { border-color: var(--marke); background: var(--marke-hell); box-shadow: inset 0 0 0 1px var(--marke); }
+.artwahl[aria-pressed="true"] b { color: var(--marke); }
+.artwahl:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.bildteil { display: grid; gap: 8px; margin-top: 6px; }
+.bildteil label.schalter { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.bildteil label.schalter small { display: block; color: var(--tinte-3); }
+.bildteil .datenschutz { background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: 12px; padding: 8px 12px; font-size: 13.5px; }
+.bildteil .werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bildteil .werkzeuge .abstand { flex: 1; }
+.bildteil .werkzeug { display: inline-flex; align-items: center; gap: 6px; }
+.bildteil .werkzeug svg { width: 18px; height: 18px; }
+.bildteil .malrahmen { border: 1px solid var(--linie); border-radius: 12px; overflow: hidden; background: var(--grund); line-height: 0; }
+.bildteil .malflaeche { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.bildteil .fuss { font-size: 12.5px; color: var(--tinte-3); }
+.bildteil.aus .datenschutz, .bildteil.aus .werkzeuge, .bildteil.aus .malrahmen, .bildteil.aus .fuss { display: none; }
+.knopf:disabled { opacity: 0.5; cursor: default; }
+dialog.meldung .danke { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 36px 24px 28px; }
+dialog.meldung .danke svg { width: 44px; height: 44px; color: var(--gruen); }
+dialog.meldung .danke p { color: var(--tinte-2); max-width: 460px; }
+@media (max-width: 640px) { .artwahlen { grid-template-columns: 1fr; } }
+@media print { .kaefer, dialog.meldung { display: none !important; } }

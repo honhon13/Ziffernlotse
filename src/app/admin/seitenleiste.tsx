@@ -12,7 +12,8 @@ const Zeichen = ({ symbol }: { symbol: Symbol }) => (
   </svg>
 )
 
-export function Seitenleiste({ email, eigene, produkt }: { email: string; eigene: { id: number; titel: string; adresse: string }[]; produkt: string }) {
+/** `zaehler`: Zahl neben einem Reiter, etwa die offenen Meldungen — je Pfad. */
+export function Seitenleiste({ email, eigene, produkt, zaehler = {} }: { email: string; eigene: { id: number; titel: string; adresse: string }[]; produkt: string; zaehler?: Record<string, number> }) {
   const pfad = usePathname()
   const [offen, setOffen] = useState(false)
   useEffect(() => setOffen(false), [pfad])
@@ -44,6 +45,11 @@ export function Seitenleiste({ email, eigene, produkt }: { email: string; eigene
                     <Link className="eintrag" href={r.pfad} aria-current={aktiv(r.pfad) ? 'page' : undefined}>
                       <Zeichen symbol={r.symbol} />
                       {r.titel}
+                      {zaehler[r.pfad] ? (
+                        <span className="zaehler" aria-label={`${zaehler[r.pfad]} neu`}>
+                          {zaehler[r.pfad]}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 ))}
