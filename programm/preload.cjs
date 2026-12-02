@@ -14,6 +14,7 @@
  *   lizenz     den Lizenzschlüssel eintragen und entfernen, den Stand erfahren
  *              — lesen kann das Fenster den Schlüssel nicht
  *   ki         eine Frage stellen, abbrechen, die Antwort Stück für Stück hören
+ *   meldung    ein Bild dieses Fensters aufnehmen, einen Fehler oder Wunsch senden
  *
  * Was jeder Aufruf annimmt, prüft der Hauptprozess (`dienste.cjs`).
  */
@@ -45,6 +46,11 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     setze: (schluessel) => ipcRenderer.invoke('lizenz:setze', schluessel),
     entferne: () => ipcRenderer.invoke('lizenz:entferne'),
     pruefeKi: () => ipcRenderer.invoke('lizenz:pruefeKi'),
+  },
+  meldung: {
+    verfuegbar: () => ipcRenderer.invoke('meldung:verfuegbar'),
+    bildschirmfoto: () => ipcRenderer.invoke('meldung:bild'),
+    sende: (meldung) => ipcRenderer.invoke('meldung:sende', meldung),
   },
   ki: {
     frage: (id, verlauf, gruendlich) => ipcRenderer.invoke('ki:frage', id, verlauf, gruendlich),

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { STATUSTEXT, euro, type Lizenzstatus } from '@/lib/admin/kennzahlen'
 import { KUNDENSTATUS, type Kundenstatus } from '@/lib/admin/daten'
+import { MELDUNGSARTEN, MELDUNGSSTATUS, type Meldungsart, type Meldungsstatus } from '@/lib/meldung'
 
 /** Bausteine der Seiten im Adminbereich. */
 
@@ -49,6 +50,10 @@ export const LizenzMarke = ({ status }: { status: Lizenzstatus }) => <span class
 
 const KUNDENFARBE: Record<Kundenstatus, string> = { interessent: 'neutral', test: 'blau', kunde: 'gut', ehemalig: 'neutral' }
 export const KundenMarke = ({ status }: { status: Kundenstatus }) => <span className={`stand ${KUNDENFARBE[status] ?? 'neutral'}`}>{KUNDENSTATUS[status] ?? status}</span>
+
+const MELDUNGSFARBE: Record<Meldungsstatus, string> = { neu: 'blau', arbeit: 'warn', erledigt: 'gut', abgelehnt: 'neutral' }
+export const MeldungsMarke = ({ status }: { status: Meldungsstatus }) => <span className={`stand ${MELDUNGSFARBE[status] ?? 'neutral'}`}>{MELDUNGSSTATUS[status] ?? status}</span>
+export const ArtMarke = ({ art }: { art: Meldungsart }) => <span className={`stand ${art === 'fehler' ? 'schlecht' : 'lila'}`}>{MELDUNGSARTEN[art] ?? art}</span>
 
 export const TarifMarke = ({ tarif }: { tarif: string }) => <span className={`stand ${tarif === 'pro' ? 'blau' : 'neutral'}`}>{tarif === 'pro' ? 'Pro' : 'Basis'}</span>
 

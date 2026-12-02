@@ -1,4 +1,5 @@
 import 'server-only'
+import type { Meldungsart, Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from './db'
 
 /** Lesen für die Seiten des Adminbereichs. Schreiben steht in `app/admin/aktionen.ts`. */
@@ -169,3 +170,49 @@ export async function naechsteNummer(jahr: number): Promise<string> {
   const z = await zeile<{ hoechste: number | null }>(`SELECT max(substring(nr from ${vorsatz.length + 1})::int) AS hoechste FROM lizenzen WHERE nr ~ $1`, [`^${vorsatz}[0-9]{4}$`])
   return `${vorsatz}${String((z?.hoechste ?? 0) + 1).padStart(4, '0')}`
 }
+
+export interface MeldungZeile {
+  id: number
+  angelegt: Date
+  art: Meldungsart
+  status: Meldungsstatus
+  text: string
+  /** Ob die Meldung mit Bild kam — das Bild selbst kann inzwischen gelöscht sein. */
+  hatte_bild: boolean
+  hat_bild: boolean
+  /** Nur in `ladeMeldung` geladen — die Liste braucht das Bild nicht. */
+  bild?: string | null
+  kontakt: string
+  lizenz_nr: string | null
+  praxis: string
+  kunde_id: number | null
+  umgebung: string
+  notiz: string
+  geaendert: Date
+  abgeschlossen: Date | null
+}
+
+const MELDUNG_SQL = (mitBild: boolean) => `
+  SELECT m.id, m.angelegt, m.art, m.status, m.text, m.hatte_bild, (m.bild IS NOT NULL) AS hat_bild, m.kontakt, m.lizenz_nr,
+         COALESCE(NULLIF(m.praxis, ''), k.praxis, '') AS praxis, l.kunde_id, m.umgebung, m.notiz, m.geaendert, m.abgeschlossen${mitBild ? ', m.bild' : ''}
+  FROM meldungen m
+  LEFT JOIN lizenzen l ON l.nr = m.lizenz_nr
+  LEFT JOIN kunden k ON k.id = l.kunde_id`
+
+/** Meldungen, neueste zuerst. Status `offen` heißt: neu oder in Arbeit. */
+export function ladeMeldungen(status = '', art = ''): Promise<MeldungZeile[]> {
+  const bedingungen: string[] = []
+  const werte: string[] = []
+  if (status === 'offen') bedingungen.push(`m.status IN ('neu', 'arbeit')`)
+  else if (status) {
+    werte.push(status)
+    bedingungen.push(`m.status = $${werte.length}`)
+  }
+  if (art) {
+    werte.push(art)
+    bedingungen.push(`m.art = $${werte.length}`)
+  }
+  return zeilen<MeldungZeile>(`${MELDUNG_SQL(false)} ${bedingungen.length ? `WHERE ${bedingungen.join(' AND ')}` : ''} ORDER BY m.angelegt DESC, m.id DESC LIMIT 500`, werte)
+}
+export const ladeMeldung = (id: number) => zeile<MeldungZeile>(`${MELDUNG_SQL(true)} WHERE m.id = $1`, [id])
+export const zaehleMeldungen = () => zeilen<{ status: Meldungsstatus; art: Meldungsart; anzahl: number }>('SELECT status, art, count(*)::int AS anzahl FROM meldungen GROUP BY status, art')

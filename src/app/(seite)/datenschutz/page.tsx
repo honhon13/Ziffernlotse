@@ -4,6 +4,7 @@ import { PRODUKTNAME } from '@kern/produkt/marke'
 import { tarif } from '@kern/produkt/tarife'
 import { ANFRAGEN_JE_FENSTER, FENSTER_MS } from '@kern/ziffernvorschlag/begrenzung'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
+import { BILD_AUFBEWAHRUNG_TAGE } from '@/lib/meldung'
 import { anbieter } from '@/lib/anbieter'
 
 export const metadata: Metadata = { title: 'Datenschutz' }
@@ -47,6 +48,9 @@ export default function Datenschutz() {
         </li>
         <li>
           <strong>Testversion:</strong> Zum Herunterladen tragen Sie Praxis und E-Mail-Adresse ein. Wir nutzen sie, um Ihren Test zuzuordnen und Fragen zu beantworten, und löschen sie ohne Kauf nach {TEST_AUFBEWAHRUNG_TAGE} Tagen.
+        </li>
+        <li>
+          <strong>Fehler melden:</strong> Nur wenn Sie im Programm über den Käfer unten rechts einen Fehler oder Wunsch absenden, erhalten wir Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem das Programm Namen und Patientennummern vorher abdeckt (Abschnitt 7).
         </li>
         <li>Die Website setzt keine Cookies und misst keine Reichweite. Erst wenn Sie auf „kaufen“ klicken, wird die Kasse von Paddle geladen.</li>
       </ul>
@@ -132,6 +136,9 @@ export default function Datenschutz() {
       <p>
         Schreiben Sie uns, etwa für eine Lizenzanfrage, verarbeiten wir Ihre E-Mail-Adresse, Ihren Namen und den Inhalt der Nachricht, um die Anfrage zu beantworten. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO, soweit es um einen Vertrag geht, sonst Art. 6 Abs. 1 lit. f DSGVO. Wir löschen die Nachrichten, wenn sie erledigt sind und keine Aufbewahrungspflicht besteht. Bitte senden Sie uns keine Patientendaten oder Probeabrechnungen per E-Mail. E-Mail-Anbieter: {OFFEN}
       </p>
+      <p id="meldung">
+        <strong>Fehler melden und Wünsche äußern im Programm:</strong> Über den Käfer unten rechts im Programm können Sie uns einen Fehler oder Wunsch schicken. Eine Verbindung entsteht nur, wenn Sie „Senden“ wählen. Übertragen werden: die Art (Fehler oder Wunsch), Ihre Beschreibung, auf Wunsch Ihre E-Mail-Adresse für Rückfragen, technische Angaben (Programmversion, Betriebssystem, geöffneter Reiter, Lizenzstand, EBM-Fassung, Fenstergröße), ein eingetragener Lizenzschlüssel als Absender (er enthält Lizenznummer und Namen der Praxis) und — wenn Sie es nicht abwählen — ein Bildschirmfoto des Programmfensters. Vor der Aufnahme deckt das Programm Namen, Patientennummern und Geburtsdaten ab; im Meldefenster sehen Sie das Bild, bevor es gesendet wird, und können weitere Stellen schwärzen oder ohne Bild senden. Bitte achten Sie darauf, dass Bild und Text keine Angaben enthalten, die einen Patienten erkennbar machen. Wir speichern die Meldung in unserer Kundenverwaltung (Datenbank-Anbieter: {OFFEN}), um den Fehler zu beheben und Ihnen zu antworten. Bilder löschen wir {BILD_AUFBEWAHRUNG_TAGE} Tage, nachdem die Meldung erledigt ist; erreicht uns versehentlich ein Bild mit Patientendaten, löschen wir es sofort. Text und technische Angaben bewahren wir auf, solange sie für die Weiterentwicklung nötig sind. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Fehlerbehebung als Teil der Lizenz) und lit. f DSGVO (berechtigtes Interesse an einem fehlerfreien Programm, auch im Testzeitraum). Die Meldung ist freiwillig.
+      </p>
 
       <h2>8. Diese Website und die Downloads</h2>
       <p>
@@ -174,7 +181,7 @@ export default function Datenschutz() {
 
       <h2>10. Für Praxen: Berufsgeheimnis und Auftragsverarbeitung</h2>
       <p>
-        Weil Probeabrechnungen den Rechner nicht verlassen, offenbart die Praxis uns durch die Nutzung von {PRODUKTNAME} keine Patientengeheimnisse. Für die KI-Frage im Tarif {pro} stellen wir auf Wunsch einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO bereit, der Anthropic als Unterauftragsverarbeiter nennt: {OFFEN}
+        Weil Probeabrechnungen den Rechner nicht verlassen, offenbart die Praxis uns durch die Nutzung von {PRODUKTNAME} keine Patientengeheimnisse. Das gilt auch für Fehlermeldungen: Das Programm deckt Namen und Nummern auf dem Bildschirmfoto ab, und die Praxis sieht vor dem Senden, was übertragen wird (Abschnitt 7). Für die KI-Frage im Tarif {pro} stellen wir auf Wunsch einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO bereit, der Anthropic als Unterauftragsverarbeiter nennt: {OFFEN}
       </p>
 
       <h2>11. Ihre Rechte</h2>

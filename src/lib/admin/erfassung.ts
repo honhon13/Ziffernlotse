@@ -3,6 +3,7 @@ import { tarif } from '@kern/produkt/tarife'
 import type { Ausstellung } from '@/lib/lizenzdienst'
 import type { Kauf } from '@/lib/paddle'
 import { lizenzAusKauf } from '@/lib/paddle'
+import { BILD_AUFBEWAHRUNG_TAGE, type Meldungseingabe } from '@/lib/meldung'
 import { datenbankEingerichtet, zeile, zeilen } from './db'
 
 /**
@@ -223,6 +224,33 @@ export async function loescheAlteTests(): Promise<number> {
        AND k.test_seit < now() - make_interval(days => $1::int)
        AND NOT EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id) RETURNING 1`,
     [TEST_AUFBEWAHRUNG_TAGE]
+  )
+  return weg.length
+}
+
+// ── Fehlermeldungen und Wünsche aus dem Programm ─────────────────────────────
+
+/** Legt eine Meldung an. `lizenz`: aus dem mitgeschickten Schlüssel, falls er echt ist. Gibt die Nummer zurück. */
+export async function erfasseMeldung(m: Meldungseingabe, lizenz: { nr: string; praxis: string } | null): Promise<number> {
+  const neu = await zeile<{ id: number }>(
+    `INSERT INTO meldungen (art, text, bild, hatte_bild, kontakt, lizenz_nr, praxis, umgebung) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [m.art, m.text, m.bild, m.bild !== null, m.kontakt, lizenz?.nr ?? null, lizenz?.praxis ?? '', JSON.stringify(m.umgebung)]
+  )
+  const id = neu!.id
+  await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('programm', $1, $2, $3)`, [
+    m.art === 'fehler' ? 'Fehler gemeldet' : 'Wunsch geäußert',
+    `meldung:${id}`,
+    m.text.split('\n')[0].slice(0, 120),
+  ])
+  return id
+}
+
+/** Entfernt die Bilder abgeschlossener Meldungen nach BILD_AUFBEWAHRUNG_TAGE. Die Meldung selbst bleibt. */
+export async function loescheAlteBilder(): Promise<number> {
+  const weg = await zeilen(
+    `UPDATE meldungen SET bild = NULL WHERE bild IS NOT NULL AND status IN ('erledigt', 'abgelehnt')
+       AND abgeschlossen < now() - make_interval(days => $1::int) RETURNING 1`,
+    [BILD_AUFBEWAHRUNG_TAGE]
   )
   return weg.length
 }

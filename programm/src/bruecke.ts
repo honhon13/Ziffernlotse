@@ -51,6 +51,19 @@ export interface Bruecke {
     /** Fragt den Dienst, ob er die Lizenz für die KI annimmt. */
     pruefeKi(): Promise<{ ok: boolean; meldung?: string; eingerichtet?: boolean }>
   }
+  meldung: {
+    /** Ist ein Dienst eingerichtet, der Meldungen annimmt? */
+    verfuegbar(): Promise<boolean>
+    /** Ein Bild dieses Fensters (PNG als Daten-Adresse). */
+    bildschirmfoto(): Promise<{ ok: true; bild: string } | { ok: false }>
+    sende(meldung: {
+      art: 'fehler' | 'wunsch'
+      text: string
+      bild: string | null
+      kontakt: string
+      umgebung: { ansicht: string; lizenz: string; ebm: string; fenster: string }
+    }): Promise<{ ok: true; nr: number } | { ok: false; meldung?: string }>
+  }
   ki: {
     frage(id: number, verlauf: { rolle: 'nutzer' | 'assistent'; text: string }[], gruendlich: boolean): Promise<{ ok: boolean }>
     abbrich(id: number): Promise<{ ok: boolean }>

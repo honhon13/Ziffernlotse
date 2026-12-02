@@ -21,7 +21,8 @@ import { h } from './dom'
 import { reiter, sichtbareReiter, startreiter, type Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
 import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEinstellungen } from './einstellungen'
 import { seitenleiste, type Ansicht } from './seitenleiste'
-import { einrichtungsfenster, gesperrt, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
+import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
+import { richteMeldungEin } from './meldung'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
 
@@ -572,6 +573,8 @@ function ergebnis(): HTMLElement | null {
   const suchfeld = h('input', {
     type: 'search',
     id: 'suche',
+    // Kann einen Namen enthalten — auf dem Bildschirmfoto einer Meldung unkenntlich (meldung.ts).
+    'data-geheim': true,
     placeholder: 'Patientennummer, Name oder Ziffer',
     'aria-label': 'In der Liste suchen',
     value: zustand.suche,
@@ -689,8 +692,8 @@ function ergebnis(): HTMLElement | null {
                 'span',
                 {},
                 z.hinweis.patientennummer
-                  ? h('button', { class: 'person personknopf', title: 'Alle Ziffern dieser Person zeigen', click: () => oeffnePatient(z.hinweis.patientennummer) }, z.person)
-                  : h('span', { class: 'person' }, z.person),
+                  ? h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Alle Ziffern dieser Person zeigen', click: () => oeffnePatient(z.hinweis.patientennummer) }, z.person)
+                  : h('span', { class: 'person', 'data-geheim': true }, z.person),
                 h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
                 wann(z.hinweis)
               ),
@@ -938,7 +941,7 @@ function suchauskunft(): HTMLElement | '' {
           'li',
           {},
           h('span', { class: `grund ${p.grund}` }, SUCHGRUND_TEXT[p.grund]),
-          h('span', { class: 'was' }, h('button', { class: 'person personknopf', title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name].filter(Boolean).join(' · ')), h('span', {}, zusatz(p))),
+          h('span', { class: 'was' }, h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name].filter(Boolean).join(' · ')), h('span', {}, zusatz(p))),
           abhilfe(p)
         )
       )
@@ -971,7 +974,7 @@ function fensterOhneVorschlag(nummer: string): HTMLDialogElement {
     h(
       'header',
       {},
-      h('div', {}, h('h2', { id: 'patient-titel' }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`), h('p', {}, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')),
+      h('div', {}, h('h2', { id: 'patient-titel', 'data-geheim': true }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`), h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')
     ),
@@ -1083,7 +1086,7 @@ function patientenliste(sichtbar: Zeile[]): HTMLElement {
       h(
         'button',
         { class: `patientzeile${p.offen === 0 ? ' erledigt' : ''}`, click: () => oeffnePatient(p.nummer) },
-        h('span', { class: 'wer' }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? `Nr. ${p.nummer}` : '')),
+        h('span', { class: 'wer', 'data-geheim': true }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? `Nr. ${p.nummer}` : '')),
         zaehlmarken(p.zeilen),
         h('span', { class: 'anzahl' }, h('b', {}, p.offen === 0 ? 'erledigt' : `${p.offen} offen`), p.cent > 0 && h('span', {}, euro(p.cent))),
         h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '›')
@@ -1215,8 +1218,8 @@ function patientenfenster(): HTMLDialogElement | null {
       h(
         'div',
         {},
-        h('h2', { id: 'patient-titel' }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`),
-        h('p', {}, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')
+        h('h2', { id: 'patient-titel', 'data-geheim': true }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`),
+        h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')
       ),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')
@@ -1513,4 +1516,10 @@ void ladeEinstellungen().then(async () => {
   zeichne()
   void ladeZiffern(zeichne)
   void ladeGespeicherteAbrechnungen()
+  // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).
+  richteMeldungEin(() => ({
+    ansicht: zustand.ansicht === 'einstellungen' ? 'Einstellungen' : reiter(zustand.ansicht).titel,
+    lizenz: lizenz.stand?.zustand ?? '',
+    ebm: EBM_STAND,
+  }))
 })
