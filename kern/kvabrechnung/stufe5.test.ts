@@ -193,6 +193,54 @@ describe('KVWL: Kontaktkennzeichen und DMP', () => {
     expect(nur(hinweise([q('2026-1', '2026-02-02', '90242'), q('2026-2', '2026-05-04', '90242'), q('2026-3', T1, '90242')]), 'DMP_FOLGEDOKU_FAELLIG')).toEqual([])
   })
 
+  it('DMP Diabetes Typ 1: 91111/91112 wie die übrigen Programme', () => {
+    expect(nur(hinweise([schein(am(T1, '03003', '91112', '91112'))]), 'DMP_DOKU_MEHRFACH')[0]).toMatchObject({ gop: '91112', angaben: { anzahl: 2 } })
+    const q = (quartal: string, tag: string, ...gops: string[]) => schein(am(tag, '03003', ...gops), { quartal })
+    const faellig = hinweise([q('2026-1', '2026-02-02', '91112'), q('2026-2', '2026-05-04', '91112'), q('2026-3', T1)])
+    expect(nur(faellig, 'DMP_FOLGEDOKU_FAELLIG')[0]).toMatchObject({ gop: '91112' })
+    expect(nur(hinweise([schein([...am(T1, '03003', '91112'), ...am(T2, '91111')])]), 'DMP_REIHENFOLGE')[0]).toMatchObject({ gop: '91112', angaben: { neben: '91111' } })
+  })
+
+  it('DMP_DIAGNOSE_FEHLT: Dokumentation ohne passende Einschreibediagnose', () => {
+    const typ2 = { dauerdiagnosen: [['E11.90', 'G']] as [string, string][] }
+    const typ1 = { dauerdiagnosen: [['E10.90', 'G']] as [string, string][] }
+    expect(nur(hinweise([schein(am(T1, '03003', '90242'), typ2)]), 'DMP_DIAGNOSE_FEHLT')).toEqual([])
+    expect(nur(hinweise([schein(am(T1, '03003', '91112'), typ1)]), 'DMP_DIAGNOSE_FEHLT')).toEqual([])
+    expect(nur(hinweise([schein(am(T1, '03003', '90242'))]), 'DMP_DIAGNOSE_FEHLT')[0]).toMatchObject({ gop: '90242', angaben: { anzahl: 1 } })
+    expect(nur(hinweise([schein(am(T1, '03003', '90242'), typ1)]), 'DMP_DIAGNOSE_FEHLT')[0]).toMatchObject({ gop: '90242', angaben: { neben: 'E10' } })
+    // Das DMP KHK prüft die Regel nicht.
+    expect(nur(hinweise([schein(am(T1, '03003', '90282'))]), 'DMP_DIAGNOSE_FEHLT')).toEqual([])
+  })
+
+  it('DMP_SCHULUNG_OHNE_DMP: Schulung ohne Dokumentation, nur mit geladenem Vorquartal', () => {
+    const q = (quartal: string, tag: string, ...gops: string[]) => schein(am(tag, '03003', ...gops), { quartal })
+    expect(nur(hinweise([q('2026-2', '2026-05-04'), q('2026-3', T1, '90249', '90250')]), 'DMP_SCHULUNG_OHNE_DMP')[0]).toMatchObject({ gop: '90249', angaben: { anzahl: 2 } })
+    expect(nur(hinweise([q('2026-2', '2026-05-04', '90242'), q('2026-3', T1, '90249', '90250')]), 'DMP_SCHULUNG_OHNE_DMP')).toEqual([])
+    expect(nur(hinweise([q('2026-3', T1, '90249', '90250')]), 'DMP_SCHULUNG_OHNE_DMP')).toEqual([])
+  })
+
+  it('DMP_SCHULUNG_BERECHTIGUNG: Schulungen nur für Schwerpunktpraxen', () => {
+    expect(nur(hinweise([schein(am(T1, '03003', '90242', '90354E'))]), 'DMP_SCHULUNG_BERECHTIGUNG')[0]).toMatchObject({ gop: '90354' })
+    expect(nur(hinweise([schein(am(T1, '03003', '90242', '90249E'))]), 'DMP_SCHULUNG_BERECHTIGUNG')).toEqual([])
+  })
+
+  it('DMP_SCHULUNG_MATERIAL_MEHRFACH', () => {
+    expect(nur(hinweise([schein(am(T1, '03003', '90250', '90250'))]), 'DMP_SCHULUNG_MATERIAL_MEHRFACH')[0]).toMatchObject({ gop: '90250', angaben: { anzahl: 2 } })
+    const frueher = hinweise([schein(am('2026-05-04', '03003', '90250'), { quartal: '2026-2' }), schein(am(T1, '03003', '90250'))])
+    expect(nur(frueher, 'DMP_SCHULUNG_MATERIAL_MEHRFACH')[0]).toMatchObject({ gop: '90250', angaben: { bezug: '2026-2' } })
+    // Zwei Diabetes-Schulungen: auffällig. Hypertonie daneben: erlaubt.
+    expect(nur(hinweise([schein(am(T1, '03003', '90250', '90266'))]), 'DMP_SCHULUNG_MATERIAL_MEHRFACH')[0]).toMatchObject({ gop: '90266', angaben: { neben: '90250' } })
+    expect(nur(hinweise([schein(am(T1, '03003', '90250', '90253'))]), 'DMP_SCHULUNG_MATERIAL_MEHRFACH')).toEqual([])
+    // 91117U ist die Materialpauschale zur 91117, die Schulung selbst zählt nicht.
+    expect(nur(hinweise([schein(am(T1, '03003', '91117', '91117', '91117U'))]), 'DMP_SCHULUNG_MATERIAL_MEHRFACH')).toEqual([])
+  })
+
+  it('DMP_SCHULUNG_NICHT_NEBEN: CGM neben 03355, BGAT neben HyPOS', () => {
+    expect(nur(hinweise([schein(am(T1, '03003', '90354', '03355'))]), 'DMP_SCHULUNG_NICHT_NEBEN')[0]).toMatchObject({ gop: '90354', angaben: { neben: '03355', tage: 1 } })
+    expect(nur(hinweise([schein([...am(T1, '03003', '90354'), ...am(T2, '03355')])]), 'DMP_SCHULUNG_NICHT_NEBEN')).toEqual([])
+    expect(nur(hinweise([schein(am(T1, '03003', '90272', '90274'))]), 'DMP_SCHULUNG_NICHT_NEBEN')[0]).toMatchObject({ gop: '90274', angaben: { neben: '90272' } })
+  })
+
   it('DMP_DIABETES_MOEGLICH: Typ-2-Diabetes als Dauerdiagnose ohne Dokumentation', () => {
     const diabetes = { dauerdiagnosen: [['E11.90', 'G']] as [string, string][] }
     expect(nur(hinweise([schein(am(T1, '03003', '03220'), diabetes)]), 'DMP_DIABETES_MOEGLICH')).toHaveLength(1)

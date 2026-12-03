@@ -1,6 +1,6 @@
 import { EBM_LEGENDEN } from './ebmlegenden.daten'
 import { EBM_STAND, ebmZeit, type EbmZeit } from './ebmzeiten'
-import { REGIONALZIFFERN, REGIONAL_STAND, regionalvarianten } from './regional'
+import { REGIONALZIFFERN, quelleVon, regionalvarianten, type Regionalquelle } from './regional'
 
 /**
  * Suche im hinterlegten EBM — ohne Netz und ohne KI.
@@ -14,7 +14,7 @@ import { REGIONALZIFFERN, REGIONAL_STAND, regionalvarianten } from './regional'
  *
  * Gesucht wird nur in den Kapiteln, die eine Hausarztpraxis abrechnen kann
  * (`werkzeuge/ebm-legenden.ts`) — und in den Impfziffern der KVWL
- * (`regional.ts`), die nicht im EBM stehen. Nur auf dem Server einbinden — die Daten sind
+ * (`regional.ts`) und den DMP-Ziffern der KVWL, die nicht im EBM stehen. Nur auf dem Server einbinden — die Daten sind
  * ein halbes Megabyte.
  */
 
@@ -27,8 +27,10 @@ export interface Legende {
   /** Der Anfang des Wortlauts bis zum ersten Abschnitt — als Überschrift. */
   titel: string
   zeit: EbmZeit | undefined
-  /** Eine Impfziffer der KVWL — nicht aus dem EBM; `seite` ist dann 0. */
+  /** Eine regionale Ziffer der KVWL (Impfung, DMP) — nicht aus dem EBM; `seite` ist dann 0. */
   regional?: true
+  /** Bei regionalen Ziffern: wo sie steht. */
+  quelle?: Regionalquelle
   /** Vergütung in Cent, wo es keine Punktzahl gibt (regionale Ziffern). */
   preisCent?: number | null
 }
@@ -43,11 +45,11 @@ const LEGENDEN: ReadonlyMap<string, Legende> = new Map([
     // als „die" Punktzahl zu nennen wäre falsch.
     return [gop, { gop, seite, punkte: gop.endsWith('000') ? null : punkte, text, titel, zeit: ebmZeit(gop) }] as [string, Legende]
   }),
-  // Die Impfziffern der KVWL: mit Buchstabe als eigener Eintrag.
+  // Die regionalen Ziffern der KVWL (Impfungen, DMP): mit Buchstabe als eigener Eintrag.
   ...REGIONALZIFFERN.map(
     (z): [string, Legende] => [
       z.gop,
-      { gop: z.gop, seite: 0, punkte: null, text: z.suchtext, titel: z.bezeichnung, zeit: ebmZeit(z.gop), regional: true, preisCent: z.preisCent },
+      { gop: z.gop, seite: 0, punkte: null, text: z.suchtext, titel: z.bezeichnung, zeit: ebmZeit(z.gop), regional: true, preisCent: z.preisCent, quelle: quelleVon(z) },
     ]
   ),
 ])
@@ -62,7 +64,10 @@ export function legende(gop: string): Legende | undefined {
 
 /** „EBM 1/2026, Seite 183" — so lässt sich die Stelle in der Gesamtfassung der KBV finden. */
 export function fundstelle(l: Legende): string {
-  if (l.regional) return `Symbolnummernverzeichnis der KVWL (Stand ${REGIONAL_STAND}), SNR ${l.gop}`
+  if (l.regional) {
+    const q = l.quelle ?? quelleVon(undefined)
+    return `${q.name} (Stand ${q.stand}), SNR ${l.gop}`
+  }
   return `EBM ${EBM_STAND}, GOP ${l.gop}, Seite ${l.seite}`
 }
 

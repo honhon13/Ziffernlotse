@@ -3,7 +3,7 @@
 ## Ein weiterer KV-Bezirk
 
 1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`.
-2. Regionale Ziffern hinterlegen. Vorbild ist `kern/ziffernvorschlag/regional.ts` (Impfziffern der KVWL). **Diese Datei wird heute noch direkt benutzt** — von der Ziffernsuche, der Auswahlprüfung und den Impfregeln. Für den zweiten Bezirk ist sie hinter eine Auswahl nach `profil.region` zu legen; das ist die eigentliche Arbeit.
+2. Regionale Ziffern hinterlegen. Vorbild ist `kern/ziffernvorschlag/regional.ts` (Impfziffern der KVWL) mit `regional.dmp.ts` (DMP-Ziffern Diabetes der KVWL). **Diese Datei wird heute noch direkt benutzt** — von der Ziffernsuche, der Auswahlprüfung und den Impfregeln. Für den zweiten Bezirk ist sie hinter eine Auswahl nach `profil.region` zu legen; das ist die eigentliche Arbeit.
 3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Ein Test hält die Zuordnung für die KVWL gegen die Fundstellen.
 4. Bundesweite Regeln prüfen, die eine Nummer der KVWL kennen: `KONTAKTKENNZEICHEN` (91215) in `regeln.ts` zählt als Beleg für einen weiteren Kontakt.
 5. Der KI-Auftrag (`kern/ziffernvorschlag/auftrag.ts`) nennt Westfalen-Lippe.

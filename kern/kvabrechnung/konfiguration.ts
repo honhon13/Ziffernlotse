@@ -270,6 +270,22 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Zuletzt in ${bezug} dokumentiert — die Folgedokumentation ${gop} ist nach dem bisherigen Rhythmus fällig.`
     case 'DMP_DIABETES_MOEGLICH':
       return `Diabetes Typ 2 als Dauerdiagnose gesichert, aber keine DMP-Dokumentation in den geladenen Quartalen — Teilnahme am DMP prüfen (${gop}).`
+    case 'DMP_DIAGNOSE_FEHLT':
+      return a.neben
+        ? `Die DMP-Dokumentation ${gop} gehört zu Diabetes Typ ${gop.startsWith('911') ? 1 : 2}, als Diagnose steht aber ${a.neben} — Ziffer oder Diagnose prüfen.`
+        : `Die DMP-Dokumentation ${gop} steht ohne gesicherte Diagnose ${gop.startsWith('911') ? 'E10 (Typ 1)' : 'E11 (Typ 2)'} im Quartal — ohne Einschreibediagnose keine Vergütung.`
+    case 'DMP_SCHULUNG_OHNE_DMP':
+      return `Diabetes-Schulung ${gop} abgerechnet, aber keine DMP-Diabetes-Dokumentation in den geladenen Quartalen — Einschreibung prüfen.`
+    case 'DMP_SCHULUNG_BERECHTIGUNG':
+      return `Die Schulung ${gop} dürfen nur Schwerpunktpraxen und diabetologisch besonders qualifizierte Ärzte abrechnen — Anerkennung der KVWL prüfen.`
+    case 'DMP_SCHULUNG_MATERIAL_MEHRFACH':
+      return a.neben
+        ? `Materialpauschalen zweier Diabetes-Schulungen im Quartal (${a.neben} und ${gop}) — je Person grundsätzlich nur eine Schulung.`
+        : a.bezug
+          ? `Die Materialpauschale ${gop} wurde schon in ${bezug} abgerechnet — grundsätzlich einmal je Person.`
+          : `Die Materialpauschale ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — grundsätzlich einmal je Person.`
+    case 'DMP_SCHULUNG_NICHT_NEBEN':
+      return `Die Schulung ${gop} steht an ${a.tage ?? 1} Tag(en) neben der ${a.neben ?? 'ausgeschlossenen Ziffer'} — laut Anlage 14 nicht nebeneinander abrechenbar.`
     case 'IMPFUNG_STANDARD_AB_60':
       return `${a.anzahl ?? 1} Standardimpfung(en) dieses Alters sind in den geladenen Quartalen nicht abgerechnet, zuerst die ${gop} — Impfstatus prüfen.`
     case 'CHRONIKER_ZWEI_PERSOENLICH':
@@ -303,7 +319,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'IMPFSERIE_REIHENFOLGE':
       return `Die Impfung ${gop} steht mit dem Buchstaben der letzten Dosis an einem früheren Tag als mit dem Buchstaben einer ersten Dosis — Buchstaben vertauscht?`
     case 'DMP_REIHENFOLGE':
-      return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? '90241'} desselben DMP.`
+      return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? 'des Programms'} desselben DMP.`
     case 'VORSORGE_DARMKREBS_BERATUNG':
       return `Zwischen 50 und 54 Jahren und in den geladenen Quartalen (${a.quartale ?? 1}) keine Beratung zur Darmkrebs-Früherkennung — die ${gop} kommt in Betracht (einmal im Leben).`
     default:
