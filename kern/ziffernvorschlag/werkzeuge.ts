@@ -24,7 +24,7 @@ const ZEICHEN_IN_TREFFERN = 1400
 const ZIFFERN_JE_AUFRUF = 5
 
 const kopf = (l: Legende) =>
-  `GOP ${l.gop} — ${l.titel}${l.punkte !== null ? ` — ${l.punkte} Punkte` : ''}${l.regional ? ` — regionale Impfziffer der KVWL, nicht EBM${l.preisCent != null ? `, ${alsEuro(l.preisCent)}` : ''}` : ''} — ${fundstelle(l)}`
+  `GOP ${l.gop} — ${l.titel}${l.punkte !== null ? ` — ${l.punkte} Punkte` : ''}${l.regional ? ` — regionale ${l.gop.startsWith('89') ? 'Impfziffer' : 'DMP-Ziffer'} der KVWL, nicht EBM${l.preisCent != null ? `, ${alsEuro(l.preisCent)}` : ''}` : ''} — ${fundstelle(l)}`
 
 const texte = (wert: unknown, hoechstens: number): string[] =>
   Array.isArray(wert) ? wert.filter((w): w is string => typeof w === 'string' && w.trim() !== '').slice(0, hoechstens) : []
@@ -34,7 +34,7 @@ export function neueWerkzeugbank(): { fuehreAus: (name: string, eingabe: unknown
   const geliefert = new Set<string>()
 
   const wortlaut = (l: Legende, zeichen?: number) => {
-    // Eine Impfziffer hat keinen Wortlaut über ihre Bezeichnung hinaus.
+    // Eine regionale Ziffer hat keinen Wortlaut über ihre Bezeichnung hinaus.
     if (l.regional) return kopf(l)
     if (geliefert.has(l.gop)) return `${kopf(l)}\n(Wortlaut oben bereits geliefert.)`
     geliefert.add(l.gop)
@@ -84,5 +84,5 @@ export function fundstellenZu(antworttext: string): Quelle[] {
   return leseVorschlaege(antworttext)
     .map((v) => legende(v.gop))
     .filter((l): l is Legende => l !== undefined)
-    .map((l) => ({ url: `${l.regional ? REGIONAL_ADRESSE : ONLINE_EBM}#gop-${l.gop}`, titel: `${fundstelle(l)} — ${l.titel.slice(0, 80)}` }))
+    .map((l) => ({ url: `${l.regional ? (l.quelle?.adresse ?? REGIONAL_ADRESSE) : ONLINE_EBM}#gop-${l.gop}`, titel: `${fundstelle(l)} — ${l.titel.slice(0, 80)}` }))
 }

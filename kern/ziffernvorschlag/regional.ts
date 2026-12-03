@@ -25,10 +25,22 @@
  * oder Reiseindikation. Die Ziffer wird MIT Buchstabe eingetragen.
  */
 
+import { DMP_ZIFFERN } from './regional.dmp'
+
 export const REGIONAL_STAND = '12.10.2026'
 export const REGIONAL_QUELLE = 'Symbolnummernverzeichnis der KVWL, Abschnitt Schutzimpfungen'
 export const REGIONAL_ADRESSE =
   'https://www.kvwl.de/fileadmin/user_upload/pdf/Mitglieder/Abrechnung_und_Honorar/Abrechnung_wie_was_wohin/Online-Abrechnung/SNR-Verzeichnis_aktuell.pdf'
+
+/** Woher eine regionale Ziffer stammt — für die Fundstelle. */
+export interface Regionalquelle {
+  name: string
+  stand: string
+  adresse: string
+}
+
+/** Die Impfziffern stehen im Symbolnummernverzeichnis. */
+export const IMPF_QUELLE: Regionalquelle = { name: 'Symbolnummernverzeichnis der KVWL', stand: REGIONAL_STAND, adresse: REGIONAL_ADRESSE }
 
 export interface Regionalziffer {
   /** Mit Buchstabe, wo es einen gibt: „89100A". */
@@ -38,6 +50,8 @@ export interface Regionalziffer {
   preisCent: number | null
   /** Für die Suche: alles, wonach jemand suchen könnte. */
   suchtext: string
+  /** Wo sie steht; ohne Angabe das Symbolnummernverzeichnis (Impfziffern). */
+  quelle?: Regionalquelle
 }
 
 const ERSTE = 'erste Dosen bzw. unvollständige Impfserie'
@@ -165,7 +179,14 @@ export const REGIONALZIFFERN: readonly Regionalziffer[] = [
   ...entfalte(IMPFVEREINBARUNG, (b) => DOSIS[b] ?? ''),
   ...EINZELN.map(([gop, bezeichnung, preisCent]) => ({ gop, bezeichnung, preisCent, suchtext: `Impfung Schutzimpfung ${bezeichnung}` })),
   ...entfalte(SATZUNG, (b) => NACH_ZAHL[b] ?? '', NUR_EINZELNE_KASSEN).map((z) => ({ ...z, bezeichnung: `${z.bezeichnung} (${NUR_EINZELNE_KASSEN})` })),
+  // DMP Diabetes (und die Dokumentation des DMP KHK): regional.dmp.ts.
+  ...DMP_ZIFFERN,
 ]
+
+/** Die Quelle der Ziffer — bei Impfziffern das Symbolnummernverzeichnis. */
+export function quelleVon(z: Regionalziffer | undefined): Regionalquelle {
+  return z?.quelle ?? IMPF_QUELLE
+}
 
 const NACH_ZIFFER: ReadonlyMap<string, Regionalziffer> = new Map(REGIONALZIFFERN.map((z) => [z.gop, z]))
 /** Alle Varianten einer Nummer — „89100" → 89100A, 89100B, 89100R. */

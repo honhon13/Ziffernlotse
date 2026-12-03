@@ -118,6 +118,15 @@ export const REGIONSREGELN: Readonly<Record<string, string>> = {
   DMP_FOLGEDOKU_FAELLIG: 'kvwl',
   DMP_REIHENFOLGE: 'kvwl',
   DMP_DIABETES_MOEGLICH: 'kvwl',
+  DMP_DIAGNOSE_FEHLT: 'kvwl',
+  DMP_SCHULUNG_OHNE_DMP: 'kvwl',
+  DMP_SCHULUNG_BERECHTIGUNG: 'kvwl',
+  DMP_SCHULUNG_MATERIAL_MEHRFACH: 'kvwl',
+  DMP_SCHULUNG_NICHT_NEBEN: 'kvwl',
+  DMP_FREMDE_LEISTUNG: 'kvwl',
+  DMP_HALTEPAUSCHALE_EINGETRAGEN: 'kvwl',
+  DMP_BETREUUNG_FEHLT: 'kvwl',
+  DMP_BETREUUNG_MEHRFACH: 'kvwl',
 }
 
 /** Für diese Fachgruppen ist das Regelwerk geschrieben. */

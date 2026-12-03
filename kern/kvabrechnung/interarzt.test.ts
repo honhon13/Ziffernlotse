@@ -160,8 +160,8 @@ describe('Regeln aus der InterARZT-Datei', () => {
 
   it('zählt regionale Kennziffern nicht als Kontakt — außer dem Kontaktkennzeichen 91215', () => {
     const chroniker = { dauerdiagnosen: [['I25.19', 'G']] as [string, string][] }
-    // Zweiter Tag nur mit einer DMP-Dokumentation: kein Vorschlag für die 03221.
-    expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '90242')], chroniker)]))).toEqual([])
+    // Zweiter Tag nur mit einer DMP-Dokumentation (KHK): kein Vorschlag für die 03221.
+    expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '90282')], chroniker)]))).toEqual([])
     expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '03230')], chroniker)]))).toEqual([
       'INTENSIV_FEHLT',
     ])

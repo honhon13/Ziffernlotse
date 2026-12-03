@@ -161,7 +161,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await knopf('Regelwerk')
         await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
         // So viele Einträge hat REGIONSREGELN in kern/produkt/regionen.ts — bei neuen KVWL-Regeln mitziehen.
-        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 12, 'zwölf Regeln sind als „nur KVWL" gekennzeichnet')
+        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 21, 'einundzwanzig Regeln sind als „nur KVWL" gekennzeichnet')
         await bild('regelwerk')
         await knopf('Prüfung')
         await knopf('Lizenz eintragen')

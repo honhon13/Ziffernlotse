@@ -14,6 +14,7 @@ import {
 } from './ebm'
 import { alterAm, verschiebeQuartal } from './quartal'
 import { regionalvarianten, regionalziffer } from '../ziffernvorschlag/regional'
+import { AUTOMATISCH, BGAT_HYPOS, CGM_SCHULUNGEN, DMP_PROGRAMME, DMP_SCHULUNGEN, FREMDE_DMP_LEISTUNGEN, MATERIALPAUSCHALEN, schulungsrecht, type Dmp, type Dmpprogramm } from '../ziffernvorschlag/regional.dmp'
 import { EBM_REGELN } from './ebmregeln.daten'
 import type { Fall, Hinweisangaben, Hinweiskategorie, Leistung, Quartal } from './typen'
 
@@ -800,14 +801,59 @@ const inTabelle = (gop: string) => /^\d{5}/.test(gop) && !/^[89]/.test(gop)
 const istKostenziffer = (gop: string) => /^(32|40)/.test(gop)
 
 // ── KVWL: Dokumentation der DMP ──────────────────────────────────────────────
-// Symbolnummernverzeichnis der KVWL: 90241/90281 Erstdokumentation („einmal im
-// Leben, es sei denn, eine erneute Einschreibung ist erforderlich"), 90242/90282
-// Folgedokumentation („bei dreimonatigem Dokumentationsintervall einmal im
-// Behandlungsfall, bei sechsmonatigem einmal pro Halbjahr"), je 10,00 EUR.
-const DMP_ERSTDOKU = ['90241', '90281'] as const
-const DMP_FOLGEDOKU = ['90242', '90282'] as const
-const DMP_DOKU = [...DMP_ERSTDOKU, ...DMP_FOLGEDOKU] as const
+// DMP-Verträge der KVWL: Erstdokumentation „einmalig pro Patienten, es sei denn,
+// eine erneute Einschreibung ist erforderlich", Folgedokumentation je Quartal
+// oder je Halbjahr, je 10,00 EUR; ohne gesicherte, endstellig kodierte
+// Diagnose der Erkrankung im Abrechnungszeitraum keine Vergütung. Die
+// Programme und ihre Nummern stehen in regional.dmp.ts (DMP_PROGRAMME).
+// Asthma und COPD unterscheiden sich nur am Buchstaben (91221A/91221C) —
+// deshalb vergleichen die DMP-Regeln die Nummer mit Buchstabe.
 const DMP_BETRAG_CENT = 1000
+/** Passt die abgerechnete Ziffer auf die Nummer? Mit Buchstabe genau, ohne fünfstellig. */
+const dmpPasst = (abgerechnet: string, nummer: string) => (nummer.length > 5 ? abgerechnet === nummer : grundziffer(abgerechnet) === nummer)
+function dmpAnzahl(fall: Fall | undefined, nummern: readonly string[]): number {
+  let summe = 0
+  for (const l of fall?.leistungen ?? []) if (nummern.some((n) => dmpPasst(l.gop, n))) summe += l.anzahl
+  return summe
+}
+const dmpHat = (fall: Fall | undefined, nummern: readonly string[]) => dmpAnzahl(fall, nummern) > 0
+/** Das jüngste geladene Vorquartal (bis `bis` zurück), in dem eine der Nummern steht. */
+function dmpFrueher(fall: Fall, bestand: Bestand, nummern: readonly string[], bis: number): Quartal | null {
+  for (let zurueck = 1; zurueck <= bis; zurueck++) {
+    const quartal = verschiebeQuartal(fall.quartal, -zurueck)
+    if (dmpHat(bestand.fall(fall.patientennummer, quartal), nummern)) return quartal
+  }
+  return null
+}
+function fruehesterDmpTag(fall: Fall, nummern: readonly string[]): string | null {
+  let erster: string | null = null
+  for (const l of fall.leistungen) if (nummern.some((n) => dmpPasst(l.gop, n)) && (erster === null || l.datum < erster)) erster = l.datum
+  return erster
+}
+const dokuVon = (p: Dmpprogramm) => [...p.erst, ...p.folge]
+const ALLE_DMP_DOKU = DMP_PROGRAMME.flatMap(dokuVon)
+/** Familien für die Schulungen: Diabetes Typ 1 und 2 teilen sich die Einschreibung nicht, aber die Regeln. */
+const FAMILIE: Record<Dmp, readonly Dmp[]> = { DM1: ['DM1', 'DM2'], DM2: ['DM1', 'DM2'], KHK: ['KHK'], ASTHMA: ['ASTHMA', 'COPD'], COPD: ['ASTHMA', 'COPD'], OSTEO: ['OSTEO'], RA: ['RA'] }
+const dokuDerFamilie = (dmp: Dmp) => DMP_PROGRAMME.filter((p) => FAMILIE[dmp].includes(p.dmp)).flatMap(dokuVon)
+const STURZANAMNESE = '90407'
+const STURZ_EBM = '03360'
+
+// ── KVWL: Patientenschulungen der DMP ────────────────────────────────────────
+/** Die Schulung einer Leistung — 91117U ist die Materialpauschale zur 91117, keine Schulung. */
+const dmpSchulung = (gop: string) => (MATERIALPAUSCHALEN.includes(gop) ? undefined : DMP_SCHULUNGEN.find((s) => s.nummer === grundziffer(gop)))
+const istMaterialpauschale = (gop: string) => MATERIALPAUSCHALEN.includes(gop) || MATERIALPAUSCHALEN.includes(grundziffer(gop))
+const materialVon = (gop: string) => (MATERIALPAUSCHALEN.includes(gop) ? gop : grundziffer(gop))
+const schulungZuMaterial = (material: string) => DMP_SCHULUNGEN.find((s) => s.material === material)
+const regionalCent = (gop: string) => regionalziffer(gop)?.preisCent ?? 0
+/** Stand dieselbe Materialpauschale in einem geladenen Vorquartal (bis `bis` zurück)? */
+function materialFrueher(fall: Fall, bestand: Bestand, material: string, bis: number): Quartal | null {
+  for (let zurueck = 1; zurueck <= bis; zurueck++) {
+    const quartal = verschiebeQuartal(fall.quartal, -zurueck)
+    const damals = bestand.fall(fall.patientennummer, quartal)
+    if (damals?.leistungen.some((l) => istMaterialpauschale(l.gop) && materialVon(l.gop) === material)) return quartal
+  }
+  return null
+}
 
 /** Standardimpfungen des Erwachsenenalters (STIKO 2026) mit den Ziffern der KVWL. */
 const STANDARDIMPFUNGEN = [
@@ -2011,47 +2057,46 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'DMP_DOKU_MEHRFACH',
-    fassung: 1,
+    fassung: 3,
     titel: 'DMP-Dokumentation mehrfach',
     kategorie: 'PRUEFEN',
-    fundstelle: 'Symbolnummernverzeichnis der KVWL: 90241/90281 einmal im Leben, 90242/90282 einmal im Behandlungsfall',
+    fundstelle: 'DMP-Verträge der KVWL (Diabetes, KHK, Asthma/COPD, Osteoporose, RA): Erstdokumentation einmalig je Person, Folgedokumentation je Quartal bzw. je Halbjahr',
     beschreibung:
-      'Die Folgedokumentation eines DMP (90242, 90282) steht mehr als einmal im Quartal, oder die Erstdokumentation (90241, 90281) steht mehrfach — im Quartal oder schon in einem geladenen Vorquartal. Die Erstdokumentation ist einmal im Leben abrechenbar, außer nach einer erneuten Einschreibung.',
+      'Die Folgedokumentation eines DMP steht mehr als einmal im Quartal, oder die Erstdokumentation steht mehrfach — im Quartal oder schon in einem geladenen Vorquartal. Die Erstdokumentation ist einmal abrechenbar, außer nach einer erneuten Einschreibung. Geprüft werden Diabetes Typ 1 und 2, KHK, Asthma, COPD, Osteoporose und rheumatoide Arthritis.',
     pruefe: (fall, bestand) => {
       const treffer: Treffer[] = []
-      for (const gop of DMP_FOLGEDOKU) {
-        const anzahl = anzahlVon(fall, gop)
-        if (anzahl > 1) treffer.push({ gop, punkte: punkteAusCent((anzahl - 1) * DMP_BETRAG_CENT, fall.quartal), angaben: { anzahl } })
-      }
-      for (const gop of DMP_ERSTDOKU) {
-        const anzahl = anzahlVon(fall, gop)
-        if (anzahl === 0) continue
-        const frueher = inFrueherenQuartalen(fall, bestand, gop, 40)
-        if (anzahl > 1 || frueher) treffer.push({ gop, punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { anzahl, ...(frueher ? { bezug: frueher } : {}) } })
+      for (const p of DMP_PROGRAMME) {
+        const folge = dmpAnzahl(fall, p.folge)
+        if (folge > 1) treffer.push({ gop: grundziffer(p.folge.find((n) => dmpHat(fall, [n]))!), punkte: punkteAusCent((folge - 1) * DMP_BETRAG_CENT, fall.quartal), angaben: { anzahl: folge } })
+        const erst = dmpAnzahl(fall, p.erst)
+        if (erst === 0) continue
+        const frueher = dmpFrueher(fall, bestand, p.erst, 40)
+        if (erst > 1 || frueher) treffer.push({ gop: grundziffer(p.erst.find((n) => dmpHat(fall, [n]))!), punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { anzahl: erst, ...(frueher ? { bezug: frueher } : {}) } })
       }
       return treffer
     },
   },
   {
     id: 'DMP_FOLGEDOKU_FAELLIG',
-    fassung: 1,
+    fassung: 3,
     titel: 'DMP-Folgedokumentation fällig',
     kategorie: 'POTENZIAL',
-    fundstelle: 'Symbolnummernverzeichnis der KVWL: 90242/90282 je Quartal oder je Halbjahr; DMP-Verträge der KVWL',
+    fundstelle: 'DMP-Verträge der KVWL: Folgedokumentation je Quartal oder je Halbjahr',
     beschreibung:
-      'Für die Person wurde in einem geladenen Vorquartal ein DMP dokumentiert, sie war in diesem Quartal in der Praxis, und die Folgedokumentation fehlt — obwohl nach dem bisherigen Rhythmus (jedes Quartal oder jedes zweite) eine fällig wäre. Ohne geladene Vorquartale schweigt die Regel. Eine versäumte Dokumentation gefährdet die Teilnahme am Programm.',
+      'Für die Person wurde in einem geladenen Vorquartal ein DMP dokumentiert, sie war in diesem Quartal in der Praxis, und die Folgedokumentation dieses Programms fehlt — obwohl nach dem bisherigen Rhythmus (jedes Quartal oder jedes zweite) eine fällig wäre. Ohne geladene Vorquartale schweigt die Regel. Eine versäumte Dokumentation gefährdet die Teilnahme am Programm.',
     pruefe: (fall, bestand) => {
-      if (hat(fall, DMP_DOKU) || kontakttage(fall) < 1) return []
+      if (kontakttage(fall) < 1) return []
       const damals = (zurueck: number) => bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck))
-      const doku = (zurueck: number) => DMP_DOKU.find((g) => hat(damals(zurueck) ?? fall, g) && damals(zurueck) !== undefined)
-      const vor1 = doku(1)
-      const vor2 = doku(2)
-      // Jedes Quartal dokumentiert (zwei Vorquartale in Folge) — oder halbjährlich und das letzte Mal vor zwei Quartalen.
-      const faellig = (vor1 && vor2) || (!vor1 && vor2 && bestand.istGeladen(verschiebeQuartal(fall.quartal, -1)))
-      if (!faellig) return []
-      const programm = (vor2 ?? vor1)!
-      const gop = programm.startsWith('9024') ? '90242' : '90282'
-      return [{ gop, punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { bezug: verschiebeQuartal(fall.quartal, vor1 ? -1 : -2) } }]
+      const treffer: Treffer[] = []
+      for (const p of DMP_PROGRAMME) {
+        if (dmpHat(fall, dokuVon(p))) continue
+        const vor1 = dmpHat(damals(1), dokuVon(p))
+        const vor2 = dmpHat(damals(2), dokuVon(p))
+        // Jedes Quartal dokumentiert (zwei Vorquartale in Folge) — oder halbjährlich und das letzte Mal vor zwei Quartalen.
+        const faellig = (vor1 && vor2) || (!vor1 && vor2 && bestand.istGeladen(verschiebeQuartal(fall.quartal, -1)))
+        if (faellig) treffer.push({ gop: grundziffer(p.folge[0]), punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { bezug: verschiebeQuartal(fall.quartal, vor1 ? -1 : -2) } })
+      }
+      return treffer
     },
   },
   {
@@ -2066,8 +2111,198 @@ export const REGELN: readonly Regel[] = [
       const jahre = alter(fall)
       if (jahre === null || jahre < 18 || !hat(fall, VERSICHERTENPAUSCHALEN)) return []
       if (!fall.diagnosen.some((d) => d.dauerdiagnose && d.sicherheit === 'G' && d.icd.startsWith('E11'))) return []
-      if (hat(fall, DMP_DOKU) || inFrueherenQuartalen(fall, bestand, DMP_DOKU, 3)) return []
+      if (dmpHat(fall, ALLE_DMP_DOKU) || dmpFrueher(fall, bestand, ALLE_DMP_DOKU, 3)) return []
       return [{ gop: '90241', punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal) }]
+    },
+  },
+  {
+    id: 'DMP_DIAGNOSE_FEHLT',
+    fassung: 2,
+    titel: 'DMP-Dokumentation ohne Einschreibediagnose',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL (Diabetes Anlage 12 III.4, KHK Anlage 7, Asthma/COPD Anlage 10 III.2, Osteoporose Anlage 8, RA Anlage 7): keine Vergütung ohne gesicherte, endstellig kodierte Diagnose im Abrechnungszeitraum',
+    beschreibung:
+      'Im Quartal steht eine DMP-Dokumentation, aber keine gesicherte Diagnose der Erkrankung: Diabetes Typ 2 E11, Typ 1 E10, KHK I20–I25, Asthma J45/J46, COPD J44, Osteoporose M80–M82, rheumatoide Arthritis M05/M06. Ohne Einschreibediagnose im Abrechnungszeitraum zahlt die KVWL die Pauschale nicht. Maßgeblich ist die Positivliste der KVWL; die Kodes hier sind die Kapitel der Erkrankung. Steht beim Diabetes nur der andere Typ, ist meist Ziffer oder Diagnose vertauscht.',
+    pruefe: (fall) => {
+      const treffer: Treffer[] = []
+      for (const p of DMP_PROGRAMME) {
+        const anzahl = dmpAnzahl(fall, dokuVon(p))
+        if (anzahl === 0 || hatDiagnose(fall, p.diagnose)) continue
+        const anderer = p.dmp === 'DM1' || p.dmp === 'DM2' ? (p.dmp === 'DM2' ? 'E10' : 'E11') : undefined
+        const gop = grundziffer(dokuVon(p).find((n) => dmpHat(fall, [n]))!)
+        treffer.push({ gop, punkte: punkteAusCent(anzahl * DMP_BETRAG_CENT, fall.quartal), angaben: { anzahl, ...(anderer && hatDiagnose(fall, [anderer]) ? { neben: anderer } : {}) } })
+      }
+      return treffer
+    },
+  },
+  {
+    id: 'DMP_SCHULUNG_OHNE_DMP',
+    fassung: 2,
+    titel: 'DMP-Schulung ohne DMP-Dokumentation',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL (Diabetes Anlage 14, KHK Anlage 7, Asthma/COPD Anlage 9, Osteoporose Anlage 8, RA Anlage 7): Schulungen nur für eingeschriebene Versicherte',
+    beschreibung:
+      'Im Quartal steht eine Patientenschulung eines DMP oder ihre Materialpauschale, aber weder in diesem noch in den geladenen drei Vorquartalen eine Dokumentation dieses DMP. Die Schulungen sind nur für eingeschriebene Versicherte abrechenbar. Die Regel spricht nur, wenn das Vorquartal geladen ist — sonst kann die letzte Dokumentation dort liegen. Schult die Praxis auf Überweisung des koordinierenden Arztes, ist der Hinweis gegenstandslos.',
+    pruefe: (fall, bestand) => {
+      if (!bestand.istGeladen(verschiebeQuartal(fall.quartal, -1))) return []
+      // Ein Hinweis je Person: die erste Schulung ohne Einschreibung, Betrag und Zahl aller solcher Leistungen.
+      const ohne = fall.leistungen.filter((l) => {
+        const s = dmpSchulung(l.gop) ?? (istMaterialpauschale(l.gop) ? schulungZuMaterial(materialVon(l.gop)) : undefined)
+        if (!s) return false
+        const doku = dokuDerFamilie(s.dmp)
+        return !dmpHat(fall, doku) && !dmpFrueher(fall, bestand, doku, 3)
+      })
+      if (ohne.length === 0) return []
+      const cent = ohne.reduce((summe, l) => summe + regionalCent(l.gop) * l.anzahl, 0)
+      return [{ gop: grundziffer(ohne[0].gop), punkte: punkteAusCent(cent, fall.quartal), angaben: { anzahl: ohne.reduce((n, l) => n + l.anzahl, 0) } }]
+    },
+  },
+  {
+    id: 'DMP_SCHULUNG_BERECHTIGUNG',
+    fassung: 1,
+    titel: 'Diabetes-Schulung nur für Schwerpunktpraxen',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Vertrag Diabetes der KVWL, Anlage 14, Fußnoten ** und ***: nur DSP, diabetologisch besonders qualifizierte Ärzte (und Pädiater)',
+    beschreibung:
+      'Im Quartal steht eine Patientenschulung des DMP Diabetes, die nach Anlage 14 nur diabetologische Schwerpunktpraxen und diabetologisch besonders qualifizierte Ärzte abrechnen dürfen — etwa die intensivierte Insulintherapie, BGAT, HyPOS, INPUT oder die CGM-Schulungen. Eine Hausarztpraxis ohne diese Anerkennung der KVWL bekommt sie nicht vergütet. Mit Anerkennung ist der Hinweis gegenstandslos.',
+    pruefe: (fall) => {
+      const je = new Map<string, number>()
+      for (const l of fall.leistungen) if (dmpSchulung(l.gop) && schulungsrecht(l.gop)) je.set(grundziffer(l.gop), (je.get(grundziffer(l.gop)) ?? 0) + regionalCent(l.gop) * l.anzahl)
+      return [...je].map(([gop, cent]) => ({ gop, punkte: punkteAusCent(cent, fall.quartal), angaben: {} }))
+    },
+  },
+  {
+    id: 'DMP_SCHULUNG_MATERIAL_MEHRFACH',
+    fassung: 2,
+    titel: 'Schulungsmaterial mehrfach',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL (Diabetes Anlage 14 II.c, KHK Anlage 7 VI, Asthma/COPD Anlage 9 B.I, Osteoporose Anlage 8, RA Anlage 7): je Person grundsätzlich eine Schulung und einmal das Schulungsmaterial; eine Hypertonieschulung daneben',
+    beschreibung:
+      'Die Materialpauschale einer DMP-Schulung steht mehr als einmal im Quartal oder schon in einem der geladenen sieben Vorquartale — oder im Quartal stehen die Materialpauschalen zweier verschiedener Schulungen desselben DMP. Je Person ist grundsätzlich nur eine Schulung mit einmal Material abrechenbar; eine Hypertonieschulung darf daneben stehen, und eine Wiederholungsschulung frühestens acht Quartale (Asthma/COPD: drei Jahre) nach der letzten.',
+    pruefe: (fall, bestand) => {
+      const treffer: Treffer[] = []
+      const materialien = new Map<string, number>()
+      for (const l of fall.leistungen) if (istMaterialpauschale(l.gop)) materialien.set(materialVon(l.gop), (materialien.get(materialVon(l.gop)) ?? 0) + l.anzahl)
+      for (const [gop, anzahl] of materialien) {
+        const frueher = materialFrueher(fall, bestand, gop, 7)
+        if (anzahl > 1 || frueher) treffer.push({ gop: grundziffer(gop), punkte: punkteAusCent((frueher ? anzahl : anzahl - 1) * regionalCent(gop), fall.quartal), angaben: { anzahl, ...(frueher ? { bezug: frueher } : {}) } })
+      }
+      const ohneHypertonie = [...materialien.keys()].filter((m) => !schulungZuMaterial(m)?.hypertonie)
+      for (const [i, zweite] of ohneHypertonie.entries()) {
+        const erste = ohneHypertonie.slice(0, i).find((m) => FAMILIE[schulungZuMaterial(m)!.dmp].includes(schulungZuMaterial(zweite)!.dmp))
+        if (erste && !treffer.some((t) => t.gop === grundziffer(zweite)))
+          treffer.push({ gop: grundziffer(zweite), punkte: punkteAusCent(regionalCent(zweite), fall.quartal), angaben: { anzahl: 1, neben: grundziffer(erste) } })
+      }
+      return treffer
+    },
+  },
+  {
+    id: 'DMP_SCHULUNG_NICHT_NEBEN',
+    fassung: 1,
+    titel: 'Diabetes-Schulung am selben Tag ausgeschlossen',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Vertrag Diabetes der KVWL, Anlage 14: CGM-Schulungen am Behandlungstag nicht neben 03355 und 13360 EBM; BGAT III nicht neben HyPOS',
+    beschreibung:
+      'Am selben Tag steht eine CGM-Schulung (91134, 91136, 90354) neben der Anleitung zum CGM nach EBM (03355, 13360) — am Behandlungstag nicht nebeneinander abrechenbar —, oder BGAT III neben HyPOS desselben Typs (91126/91128, 90272/90274) in derselben Sitzung.',
+    pruefe: (fall) => {
+      const treffer = new Map<string, Treffer>()
+      for (const leistungen of jeTag(fall).values()) {
+        const cent = (g: string) => leistungen.filter((l) => grundziffer(l.gop) === g).reduce((summe, l) => summe + regionalCent(l.gop) * l.anzahl, 0)
+        const melde = (gop: string, neben: string) => {
+          const bisher = treffer.get(gop)
+          treffer.set(gop, { gop, punkte: (bisher?.punkte ?? 0) + punkteAusCent(cent(gop), fall.quartal), angaben: { neben, tage: (bisher?.angaben?.tage ?? 0) + 1 } })
+        }
+        const da = (g: string) => leistungen.some((l) => grundziffer(l.gop) === g && !MATERIALPAUSCHALEN.includes(l.gop))
+        for (const cgm of CGM_SCHULUNGEN) {
+          const ebm = ['03355', '13360'].find(da)
+          if (da(cgm) && ebm) melde(cgm, ebm)
+        }
+        for (const [bgat, hypos] of BGAT_HYPOS) {
+          if (da(bgat) && da(hypos) && !getrennteSitzungen(leistungen, [bgat], [hypos])) melde(hypos, bgat)
+        }
+      }
+      return [...treffer.values()]
+    },
+  },
+  {
+    id: 'DMP_FREMDE_LEISTUNG',
+    fassung: 1,
+    titel: 'DMP-Leistung einer anderen Arztgruppe',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL: Diabetes Anlage 13 (nur DSP, Pädiater, Augenärzte); Fachärzte der 2. Versorgungsebene (Asthma/COPD 91224, KHK 90293, Osteoporose 90410, RA 90321–90324)',
+    beschreibung:
+      'Im Quartal steht eine DMP-Nummer, die eine Hausarztpraxis nicht abrechnet: die Betreuungspauschalen und Fallkennzeichnungen der diabetologischen Schwerpunktpraxen, der Pädiater und Augenärzte (907xx) oder eine Pauschale der Fachärzte der zweiten Versorgungsebene. Meist ist die Nummer verwechselt — etwa mit einer Dokumentation oder Schulung.',
+    pruefe: (fall) => {
+      const je = new Map<string, Treffer>()
+      for (const l of fall.leistungen) {
+        if (!FREMDE_DMP_LEISTUNGEN.has(l.gop)) continue
+        const gop = grundziffer(l.gop)
+        const bisher = je.get(gop)
+        je.set(gop, { gop, punkte: (bisher?.punkte ?? 0) + punkteAusCent(regionalCent(l.gop) * l.anzahl, fall.quartal), angaben: { anzahl: (bisher?.angaben?.anzahl ?? 0) + l.anzahl } })
+      }
+      return [...je.values()]
+    },
+  },
+  {
+    id: 'DMP_HALTEPAUSCHALE_EINGETRAGEN',
+    fassung: 1,
+    titel: 'DMP-Haltepauschale selbst eingetragen',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL, Abschnitt III: Qualitätsmanagement Haltearbeit (90051A/90051B) zahlt die KVWL automatisch aus',
+    beschreibung:
+      'Im Quartal steht die Pauschale für das Qualitätsmanagement zur Haltearbeit (90051A, 90051B). Die KVWL zahlt sie von selbst aus, sobald die Dokumentationen vorliegen — sie gehört nicht in die Abrechnung der Praxis.',
+    pruefe: (fall) => (dmpHat(fall, AUTOMATISCH) ? [{ gop: '90051', punkte: 0, angaben: { anzahl: dmpAnzahl(fall, AUTOMATISCH) } }] : []),
+  },
+  {
+    id: 'DMP_BETREUUNG_FEHLT',
+    fassung: 1,
+    titel: 'DMP-Betreuungspauschale fehlt',
+    kategorie: 'POTENZIAL',
+    fundstelle: 'DMP-Verträge der KVWL: Osteoporose Anlage 8 V.B (90406, 11,00 €), rheumatoide Arthritis Anlage 7 V.B (90320, 11,00 €), je einmal im Behandlungsfall',
+    beschreibung:
+      'Die Person ist im DMP Osteoporose oder rheumatoide Arthritis eingeschrieben (Dokumentation in diesem oder dem Vorquartal), war persönlich in der Praxis, und die Betreuungspauschale des koordinierenden Arztes fehlt. Sie setzt ein intensives Gespräch voraus (Krankheitsverlauf, Therapie, Motivation) — ob es stattfand, zeigt die Akte. Der Tag steht nicht fest; in Frage kommen die Tage mit persönlichem Kontakt.',
+    pruefe: (fall, bestand) => {
+      const tage = persoenlicheTagliste(fall)
+      if (tage.length === 0) return []
+      const treffer: Treffer[] = []
+      for (const p of DMP_PROGRAMME) {
+        if (!p.betreuung || dmpHat(fall, [p.betreuung])) continue
+        if (!dmpHat(fall, dokuVon(p)) && !dmpFrueher(fall, bestand, dokuVon(p), 1)) continue
+        treffer.push({ gop: p.betreuung, punkte: punkteAusCent(regionalCent(p.betreuung), fall.quartal), moeglicheTage: tage })
+      }
+      return treffer
+    },
+  },
+  {
+    id: 'DMP_BETREUUNG_MEHRFACH',
+    fassung: 1,
+    titel: 'DMP-Pauschale öfter als erlaubt',
+    kategorie: 'PRUEFEN',
+    fundstelle: 'DMP-Verträge der KVWL: 90406 und 90320 einmal im Behandlungsfall; 90407 höchstens zweimal im Krankheitsfall, nicht im selben Quartal, nicht neben 03360 und nicht im Quartal der eigenen Schulung 90415',
+    beschreibung:
+      'Die Betreuungspauschale Osteoporose (90406) oder rheumatoide Arthritis (90320) steht mehr als einmal im Quartal — oder die Sturzanamnese im DMP Osteoporose (90407) steht mehr als einmal im Quartal, öfter als zweimal in den letzten vier Quartalen, neben der 03360 EBM im Behandlungsfall oder im Quartal einer Osteoporose-Schulung (90415).',
+    pruefe: (fall, bestand) => {
+      const treffer: Treffer[] = []
+      for (const gop of ['90406', '90320']) {
+        const anzahl = dmpAnzahl(fall, [gop])
+        if (anzahl > 1) treffer.push({ gop, punkte: punkteAusCent((anzahl - 1) * regionalCent(gop), fall.quartal), angaben: { anzahl } })
+      }
+      const sturz = dmpAnzahl(fall, [STURZANAMNESE])
+      if (sturz === 0) return treffer
+      const cent = regionalCent(STURZANAMNESE)
+      let davor = 0
+      let bezug: Quartal | undefined
+      for (let zurueck = 1; zurueck <= 3; zurueck++) {
+        const quartal = verschiebeQuartal(fall.quartal, -zurueck)
+        const n = dmpAnzahl(bestand.fall(fall.patientennummer, quartal), [STURZANAMNESE])
+        if (n > 0) bezug ??= quartal
+        davor += n
+      }
+      if (sturz > 1) treffer.push({ gop: STURZANAMNESE, punkte: punkteAusCent((sturz - 1) * cent, fall.quartal), angaben: { anzahl: sturz } })
+      else if (davor + sturz > 2) treffer.push({ gop: STURZANAMNESE, punkte: punkteAusCent(cent, fall.quartal), angaben: { anzahl: davor + sturz, ...(bezug ? { bezug } : {}) } })
+      else if (hat(fall, STURZ_EBM)) treffer.push({ gop: STURZANAMNESE, punkte: punkteAusCent(cent, fall.quartal), angaben: { neben: STURZ_EBM } })
+      else if (dmpHat(fall, ['90415'])) treffer.push({ gop: STURZANAMNESE, punkte: punkteAusCent(cent, fall.quartal), angaben: { neben: '90415' } })
+      return treffer
     },
   },
   {
@@ -2337,19 +2572,19 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'DMP_REIHENFOLGE',
-    fassung: 1,
+    fassung: 3,
     titel: 'DMP-Folgedokumentation vor der Erstdokumentation',
     kategorie: 'PRUEFEN',
-    fundstelle: 'Symbolnummernverzeichnis der KVWL: 90241/90281 Erstdokumentation, 90242/90282 Folgedokumentation',
+    fundstelle: 'DMP-Verträge der KVWL: Erst- und Folgedokumentation je Programm (Diabetes, KHK, Asthma/COPD, Osteoporose, RA)',
     beschreibung:
-      'Im Quartal steht die Folgedokumentation eines DMP (90242, 90282) an einem früheren Tag als die Erstdokumentation desselben Programms (90241, 90281). Die Folgedokumentation setzt die Einschreibung mit der Erstdokumentation voraus. Meist ist der Tag oder die Ziffer vertauscht.',
+      'Im Quartal steht die Folgedokumentation eines DMP an einem früheren Tag als die Erstdokumentation desselben Programms. Die Folgedokumentation setzt die Einschreibung mit der Erstdokumentation voraus. Meist ist der Tag oder die Ziffer vertauscht.',
     pruefe: (fall) => {
       const treffer: Treffer[] = []
-      DMP_FOLGEDOKU.forEach((folge, i) => {
-        const tagFolge = fruehesterTag(fall, folge)
-        const tagErst = fruehesterTag(fall, DMP_ERSTDOKU[i])
-        if (tagFolge && tagErst && tagFolge < tagErst) treffer.push({ gop: folge, punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { neben: DMP_ERSTDOKU[i] } })
-      })
+      for (const p of DMP_PROGRAMME) {
+        const tagFolge = fruehesterDmpTag(fall, p.folge)
+        const tagErst = fruehesterDmpTag(fall, p.erst)
+        if (tagFolge && tagErst && tagFolge < tagErst) treffer.push({ gop: grundziffer(p.folge[0]), punkte: punkteAusCent(DMP_BETRAG_CENT, fall.quartal), angaben: { neben: grundziffer(p.erst[0]) } })
+      }
       return treffer
     },
   },
