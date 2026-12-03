@@ -15,9 +15,9 @@
 # dann nicht nach Updates und bietet keine KI-Frage an.
 #
 # ── Wann ────────────────────────────────────────────────────────────────────
-#   · von selbst, sobald sich auf `main` das Regelwerk, das Impfverzeichnis
-#     oder das Programm ändert;
-#   · auf Knopfdruck unter Actions → „Run workflow".
+#   · nur auf Knopfdruck unter Actions → „Ziffernlotse bauen" → „Run workflow".
+#     Änderungen auf `main` (auch ein neuer EBM) starten ihn nicht von selbst,
+#     damit nur dann Minuten der Windows- und Mac-Rechner verbraucht werden.
 #
 # ── Ohne Signatur ───────────────────────────────────────────────────────────
 # Die Dateien sind nicht mit einem gekauften Zertifikat signiert. Windows
@@ -31,12 +31,6 @@ name: Ziffernlotse bauen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'programm/**'
-      - 'kern/**'
-      - '.github/workflows/programm.yml'
 
 permissions:
   contents: write
