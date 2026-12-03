@@ -78,6 +78,23 @@ describe('DMP-Ziffern Diabetes der KVWL', () => {
     expect(ebmPreisCent('90244N')).toBe(3000)
   })
 
+  it('kennt die übrigen Programme und die Leistungen anderer Arztgruppen', () => {
+    expect(regionalziffer('91221A')?.bezeichnung).toContain('Asthma bronchiale — Erstdokumentation')
+    expect(regionalziffer('91222C')?.bezeichnung).toContain('COPD — Folgedokumentation')
+    expect(regionalziffer('90281')?.bezeichnung).toContain('Koronare Herzkrankheit')
+    expect(regionalziffer('90401')?.bezeichnung).toContain('Osteoporose')
+    expect(regionalziffer('90310')?.bezeichnung).toContain('Rheumatoide Arthritis')
+    expect(regionalziffer('91234')).toMatchObject({ preisCent: 5200 })
+    expect(regionalziffer('90330E')?.bezeichnung).toContain('Einzelschulung')
+    expect(regionalziffer('90764')?.bezeichnung).toContain('nur diabetologische Schwerpunktpraxen')
+    expect(regionalziffer('90763A')).toMatchObject({ preisCent: 23000 })
+    expect(regionalziffer('90775B')).toMatchObject({ preisCent: 1650 })
+    expect(regionalziffer('90761C')?.bezeichnung).toContain('Krebserkrankung')
+    expect(regionalziffer('90324')?.bezeichnung).toContain('Fachärzte')
+    expect(regionalziffer('90051A')?.bezeichnung).toContain('nicht in die Abrechnung eintragen')
+    expect(fundstelle(legende('91230')!)).toMatch(/Asthma bronchiale und COPD der KVWL, Anlage 9/)
+  })
+
   it('jede Schulung hat eine Materialpauschale, die es gibt', () => {
     for (const s of DMP_SCHULUNGEN) if (s.material) expect(regionalziffer(s.material)?.bezeichnung, s.nummer).toContain('Materialpauschale')
   })

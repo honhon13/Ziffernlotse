@@ -1,5 +1,6 @@
 import { quartalAlsText } from './quartal'
 import { regel } from './regeln'
+import { FREMDE_DMP_LEISTUNGEN, dmpName } from '../ziffernvorschlag/regional.dmp'
 import type { Hinweisangaben, Hinweiskategorie } from './typen'
 
 /**
@@ -273,19 +274,31 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'DMP_DIAGNOSE_FEHLT':
       return a.neben
         ? `Die DMP-Dokumentation ${gop} gehört zu Diabetes Typ ${gop.startsWith('911') ? 1 : 2}, als Diagnose steht aber ${a.neben} — Ziffer oder Diagnose prüfen.`
-        : `Die DMP-Dokumentation ${gop} steht ohne gesicherte Diagnose ${gop.startsWith('911') ? 'E10 (Typ 1)' : 'E11 (Typ 2)'} im Quartal — ohne Einschreibediagnose keine Vergütung.`
+        : `Die DMP-Dokumentation ${gop} (${dmpName(gop)}) steht ohne gesicherte Diagnose der Erkrankung im Quartal — ohne Einschreibediagnose keine Vergütung.`
     case 'DMP_SCHULUNG_OHNE_DMP':
-      return `Diabetes-Schulung ${gop} abgerechnet, aber keine DMP-Diabetes-Dokumentation in den geladenen Quartalen — Einschreibung prüfen.`
+      return `DMP-Schulung ${gop} abgerechnet, aber keine Dokumentation dieses DMP in den geladenen Quartalen — Einschreibung prüfen.`
     case 'DMP_SCHULUNG_BERECHTIGUNG':
       return `Die Schulung ${gop} dürfen nur Schwerpunktpraxen und diabetologisch besonders qualifizierte Ärzte abrechnen — Anerkennung der KVWL prüfen.`
     case 'DMP_SCHULUNG_MATERIAL_MEHRFACH':
       return a.neben
-        ? `Materialpauschalen zweier Diabetes-Schulungen im Quartal (${a.neben} und ${gop}) — je Person grundsätzlich nur eine Schulung.`
+        ? `Materialpauschalen zweier Schulungen desselben DMP im Quartal (${a.neben} und ${gop}) — je Person grundsätzlich nur eine Schulung.`
         : a.bezug
           ? `Die Materialpauschale ${gop} wurde schon in ${bezug} abgerechnet — grundsätzlich einmal je Person.`
           : `Die Materialpauschale ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — grundsätzlich einmal je Person.`
     case 'DMP_SCHULUNG_NICHT_NEBEN':
       return `Die Schulung ${gop} steht an ${a.tage ?? 1} Tag(en) neben der ${a.neben ?? 'ausgeschlossenen Ziffer'} — laut Anlage 14 nicht nebeneinander abrechenbar.`
+    case 'DMP_FREMDE_LEISTUNG':
+      return `Die ${gop} ist eine DMP-Leistung einer anderen Arztgruppe (${FREMDE_DMP_LEISTUNGEN.get(gop) ?? [...FREMDE_DMP_LEISTUNGEN].find(([g]) => g.startsWith(gop))?.[1] ?? 'nicht hausärztlich'}) — Nummer prüfen.`
+    case 'DMP_HALTEPAUSCHALE_EINGETRAGEN':
+      return 'Die Haltepauschale 90051A/B zahlt die KVWL von selbst aus — nicht in die Abrechnung eintragen.'
+    case 'DMP_BETREUUNG_FEHLT':
+      return `Im DMP ${gop === '90406' ? 'Osteoporose' : 'rheumatoide Arthritis'} eingeschrieben, aber ohne Betreuungspauschale ${gop} im Quartal — nach intensivem Gespräch abrechenbar.`
+    case 'DMP_BETREUUNG_MEHRFACH':
+      return a.neben
+        ? `Die Sturzanamnese ${gop} steht neben der ${a.neben} — nicht nebeneinander abrechenbar.`
+        : a.bezug
+          ? `Die Sturzanamnese ${gop} steht ${a.anzahl ?? 3}-mal in vier Quartalen (zuletzt ${bezug}) — höchstens zweimal im Krankheitsfall.`
+          : `Die ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — ${gop === '90407' ? 'höchstens einmal im Quartal' : 'einmal im Behandlungsfall'}.`
     case 'IMPFUNG_STANDARD_AB_60':
       return `${a.anzahl ?? 1} Standardimpfung(en) dieses Alters sind in den geladenen Quartalen nicht abgerechnet, zuerst die ${gop} — Impfstatus prüfen.`
     case 'CHRONIKER_ZWEI_PERSOENLICH':
