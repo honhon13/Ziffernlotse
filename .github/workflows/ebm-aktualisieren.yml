@@ -4,8 +4,9 @@
 # Prüft auf der Seite der KBV, welche Gesamtfassung des EBM die aktuelle ist.
 # Ist sie neuer als die hinterlegte (oder dasselbe Quartal neu herausgegeben),
 # lädt er das PDF, erzeugt daraus Prüfzeiten, Preise, Wortlaut und Regeltabelle
-# neu, lässt die Tests laufen und schreibt das Ergebnis auf `main`. Danach
-# stößt er den Bau des Programms an — die neue Fassung kommt als Update zu den
+# neu, lässt die Tests laufen und schreibt das Ergebnis auf `main`. Den Bau des
+# Programms stößt er NICHT an: Danach unter Actions → „Ziffernlotse bauen" →
+# „Run workflow" drücken, erst dann kommt die neue Fassung als Update zu den
 # Praxen.
 #
 # ── Wann ────────────────────────────────────────────────────────────────────
@@ -37,8 +38,6 @@ on:
 
 permissions:
   contents: write
-  # Um nach einer neuen Fassung den Bau des Programms „Ziffernlotse" anzustoßen.
-  actions: write
 
 concurrency:
   group: ebm-aktualisieren
@@ -101,7 +100,6 @@ jobs:
           fi
           git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
           git push origin HEAD:main
-          # Ein Push dieses Ablaufs löst keine anderen Abläufe aus. Das Programm „Ziffernlotse" trägt den
-          # EBM aber in sich — also seinen Bau ausdrücklich anstoßen. Die neue Version nennt die
-          # EBM-Fassung, und die Programme auf den Praxisrechnern holen sie beim nächsten Start von selbst.
-          gh workflow run programm.yml --repo "$GITHUB_REPOSITORY" --ref main
+          # Der Bau des Programms (programm.yml) läuft nur auf Knopfdruck. Hinweis in der Zusammenfassung des Laufs:
+          echo "### Neuer EBM ${STAND} hinterlegt" >> "$GITHUB_STEP_SUMMARY"
+          echo "Jetzt unter Actions → „Ziffernlotse bauen“ → „Run workflow“ drücken, damit die Praxen das Update bekommen." >> "$GITHUB_STEP_SUMMARY"
