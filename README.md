@@ -49,6 +49,6 @@ Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron pr
 Nicht Teil dieses Repositorys und nicht durch Code zu lösen:
 
 - **Rechtliches:** AGB, Datenschutzerklärung und Impressum sind Entwürfe. Haftung, Nutzungsrechte am EBM (KBV) und die Frage einer Zertifizierung sind zu klären.
-- **Signierte Installationsdateien:** Dafür braucht es gekaufte Zertifikate (Windows-Codesignatur, Apple Developer ID). Bis dahin warnen Windows und macOS beim ersten Start.
+- **Signierte Installationsdateien:** Der Bau signiert und notarisiert, sobald Apple Developer ID und Azure Artifact Signing hinterlegt sind (docs/betrieb.md, Abschnitt 7). Bis dahin warnen Windows und macOS beim ersten Start.
 - **Bezahlung:** Paddle ist angeschlossen (jährliches Abo, Lizenz automatisch). Konto bei Paddle und Resend einrichten: `docs/betrieb.md`, Abschnitt 2a.
 - **Fachliche Abnahme** des Regelwerks und Erprobung des Lesers an Dateien anderer Praxissoftware.

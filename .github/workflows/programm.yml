@@ -19,11 +19,18 @@
 #     Änderungen auf `main` (auch ein neuer EBM) starten ihn nicht von selbst,
 #     damit nur dann Minuten der Windows- und Mac-Rechner verbraucht werden.
 #
-# ── Ohne Signatur ───────────────────────────────────────────────────────────
-# Die Dateien sind nicht mit einem gekauften Zertifikat signiert. Windows
-# zeigt beim ersten Start „Der Computer wurde durch Windows geschützt", macOS
-# verlangt einmal „Dennoch öffnen". Die Website erklärt beides. Die macOS-App
-# wird „ad hoc" signiert — ohne das startet auf Apple Silicon gar nichts.
+# ── Signatur ────────────────────────────────────────────────────────────────
+# Signiert wird, sobald die Zugangsdaten hinterlegt sind (docs/betrieb.md,
+# Abschnitt 7). Fehlen sie, baut der Lauf wie bisher unsigniert: Windows zeigt
+# dann „Der Computer wurde durch Windows geschützt", macOS verlangt einmal
+# „Dennoch öffnen", und die macOS-App wird nur „ad hoc" signiert (ohne das
+# startet auf Apple Silicon gar nichts).
+#   · macOS: Apple „Developer ID Application"-Zertifikat, dann Notarisierung
+#     bei Apple. Secrets MAC_ZERTIFIKAT_P12, MAC_ZERTIFIKAT_PASSWORT,
+#     APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER.
+#   · Windows: Azure Artifact Signing (früher „Trusted Signing").
+#     Secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+#     Variablen AZURE_SIGNATUR_ENDPUNKT, AZURE_SIGNATUR_KONTO, AZURE_SIGNATUR_PROFIL.
 #
 # Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
 
@@ -99,18 +106,115 @@ jobs:
       - name: Version eintragen
         run: npm pkg set version="$PROGRAMM_VERSION"
 
-      - name: Windows-Installationsdatei bauen
+      - name: Windows-Installationsdatei bauen (signiert, wenn Azure eingerichtet ist)
         if: matrix.ziel == 'win'
-        run: npm run paket:win
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ENDPUNKT: ${{ vars.AZURE_SIGNATUR_ENDPUNKT }}
+          KONTO: ${{ vars.AZURE_SIGNATUR_KONTO }}
+          PROFIL: ${{ vars.AZURE_SIGNATUR_PROFIL }}
+        run: |
+          if [ -z "$AZURE_CLIENT_SECRET" ]; then
+            echo "::warning::Keine Windows-Signatur eingerichtet — die Installationsdatei bleibt unsigniert."
+            npm run paket:win
+            exit 0
+          fi
+          for feld in AZURE_TENANT_ID AZURE_CLIENT_ID ENDPUNKT KONTO PROFIL; do
+            if [ -z "${!feld}" ]; then echo "::error::Für die Windows-Signatur fehlt $feld (docs/betrieb.md, Abschnitt 7)."; exit 1; fi
+          done
+          # electron-builder signiert damit das Programm, die Einrichtung und die Deinstallation.
+          npm run paket:win -- \
+            -c.win.azureSignOptions.endpoint="$ENDPUNKT" \
+            -c.win.azureSignOptions.codeSigningAccountName="$KONTO" \
+            -c.win.azureSignOptions.certificateProfileName="$PROFIL"
+          echo "WIN_SIGNIERT=1" >> "$GITHUB_ENV"
 
-      - name: macOS-App bauen, signieren (ad hoc) und als Abbild verpacken
+      - name: Windows-Signatur prüfen
+        if: matrix.ziel == 'win' && env.WIN_SIGNIERT == '1'
+        shell: pwsh
+        run: |
+          foreach ($datei in @('ausgabe\Ziffernlotse-Setup.exe', 'ausgabe\win-unpacked\Ziffernlotse.exe')) {
+            $sig = Get-AuthenticodeSignature -FilePath $datei
+            Write-Host "$datei : $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { Write-Error "$datei ist nicht gültig signiert."; exit 1 }
+          }
+
+      - name: Apple-Zertifikat einrichten (macOS)
+        if: matrix.ziel == 'mac'
+        env:
+          MAC_ZERTIFIKAT_P12: ${{ secrets.MAC_ZERTIFIKAT_P12 }}
+          MAC_ZERTIFIKAT_PASSWORT: ${{ secrets.MAC_ZERTIFIKAT_PASSWORT }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$MAC_ZERTIFIKAT_P12" ]; then
+            echo "::warning::Keine Apple-Signatur eingerichtet — die App wird nur ad hoc signiert und nicht notarisiert."
+            exit 0
+          fi
+          for feld in MAC_ZERTIFIKAT_PASSWORT APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!feld}" ]; then echo "::error::Für die Apple-Signatur fehlt das Secret $feld (docs/betrieb.md, Abschnitt 7)."; exit 1; fi
+          done
+          # Ein eigener Schlüsselbund nur für diesen Lauf; der Rechner wird danach verworfen.
+          kc="$RUNNER_TEMP/signieren.keychain-db"
+          kcpw="$(openssl rand -hex 24)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          printf '%s' "$MAC_ZERTIFIKAT_P12" | base64 --decode > "$RUNNER_TEMP/zertifikat.p12"
+          security import "$RUNNER_TEMP/zertifikat.p12" -k "$kc" -P "$MAC_ZERTIFIKAT_PASSWORT" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/zertifikat.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identitaet="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)"
+          if [ -z "$identitaet" ]; then
+            echo "::error::Im Zertifikat steckt keine „Developer ID Application“-Identität."
+            security find-identity -v -p codesigning "$kc"; exit 1
+          fi
+          # Schlüssel für die Notarisierung (App Store Connect API).
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notar.p8"
+          {
+            echo "MAC_SIGNIERT=1"
+            echo "MAC_SCHLUESSELBUND=$kc"
+            echo "MAC_SIGNATUR_IDENTITAET=$identitaet"
+            echo "NOTAR_SCHLUESSEL=$RUNNER_TEMP/notar.p8"
+            echo "NOTAR_SCHLUESSEL_ID=$APPLE_API_KEY_ID"
+            echo "NOTAR_AUSSTELLER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
+          echo "Signiere mit: $identitaet"
+
+      - name: macOS-App bauen, signieren und als Abbild verpacken
         if: matrix.ziel == 'mac'
         run: |
           npm run paket:mac
           test "$(uname -m)" = "arm64"
           app="$(find ausgabe -maxdepth 2 -name '*.app' | head -1)"
           test -n "$app"
-          codesign --force --deep --sign - "$app"
+          # Bei Apple notarisieren und das Ergebnis anheften: notarisieren <Datei>
+          notarisieren() {
+            xcrun notarytool submit "$1" --key "$NOTAR_SCHLUESSEL" --key-id "$NOTAR_SCHLUESSEL_ID" --issuer "$NOTAR_AUSSTELLER" \
+              --wait --timeout 45m --output-format json > notar.json || true
+            cat notar.json
+            if ! grep -q '"status" *: *"Accepted"' notar.json; then
+              id="$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' notar.json | head -1)"
+              test -z "$id" || xcrun notarytool log "$id" --key "$NOTAR_SCHLUESSEL" --key-id "$NOTAR_SCHLUESSEL_ID" --issuer "$NOTAR_AUSSTELLER" || true
+              echo "::error::Apple hat $1 nicht notarisiert."; exit 1
+            fi
+          }
+          if [ "$MAC_SIGNIERT" = "1" ]; then
+            node signieren-mac.cjs "$app"
+            codesign --verify --deep --strict "$app"
+            # Die App selbst notarisieren und den Nachweis anheften — dann startet sie auch ohne Netz.
+            ditto -c -k --keepParent "$app" notar-app.zip
+            notarisieren notar-app.zip
+            rm notar-app.zip
+            xcrun stapler staple "$app"
+            spctl --assess --type execute -vv "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
           codesign --verify --deep --strict "$app"
           # Startprobe: Das Programm muss hochfahren und oben bleiben. Ein Absturz
           # beim Start (wie mit einer zu alten Electron-Fassung) fällt so hier auf
@@ -126,6 +230,12 @@ jobs:
           cp -R "$app" abbild/
           ln -s /Applications abbild/Programme
           hdiutil create -volname "Ziffernlotse" -srcfolder abbild -ov -format UDZO ausgabe/Ziffernlotse-AppleSilicon.dmg
+          if [ "$MAC_SIGNIERT" = "1" ]; then
+            codesign --sign "$MAC_SIGNATUR_IDENTITAET" --keychain "$MAC_SCHLUESSELBUND" --timestamp ausgabe/Ziffernlotse-AppleSilicon.dmg
+            notarisieren ausgabe/Ziffernlotse-AppleSilicon.dmg
+            xcrun stapler staple ausgabe/Ziffernlotse-AppleSilicon.dmg
+            spctl --assess --type open --context context:primary-signature -vv ausgabe/Ziffernlotse-AppleSilicon.dmg
+          fi
           # Für die Selbstaktualisierung: das App-Paket als Archiv (ditto erhält Signatur und Verknüpfungen).
           ditto -c -k --keepParent "$app" ausgabe/Ziffernlotse-AppleSilicon.zip
 

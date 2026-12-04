@@ -125,3 +125,48 @@ Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nich
 ## 6. EBM
 
 `.github/workflows/ebm-aktualisieren.yml` prüft montags die Fassung der KBV, erzeugt die Daten neu und schreibt sie auf `main`. Den Bau des Programms danach von Hand starten (Actions → „Ziffernlotse bauen“ → „Run workflow“); er läuft nur noch auf Knopfdruck. Erst dann laden Programme mit älterem EBM das Update beim nächsten Start von selbst. Die regionalen Ziffern der KVWL (`kern/ziffernvorschlag/regional.ts`) werden von Hand gepflegt.
+
+## 7. Signierte Installationsdateien
+
+Der Lauf „Ziffernlotse bauen“ signiert von selbst, sobald die Zugangsdaten unten hinterlegt sind (Settings → Secrets and variables → Actions). Fehlt etwas, baut er wie bisher unsigniert und zeigt eine Warnung; ist eine Plattform nur halb eingerichtet, bricht er mit dem Namen des fehlenden Eintrags ab. Kostenlose „Open-Source-Zertifikate“, denen Windows und macOS vertrauen, gibt es für ein kostenpflichtiges Programm nicht: SignPath Foundation nimmt nur reine Open-Source-Projekte, ein selbst erzeugtes Zertifikat beseitigt keine Warnung.
+
+### macOS: Apple Developer ID und Notarisierung
+
+1. Am [Apple Developer Program](https://developer.apple.com/programs/) teilnehmen (99 USD im Jahr, als Person oder Firma; eine Firma braucht eine D-U-N-S-Nummer).
+2. Auf einem Mac in Xcode → Settings → Accounts → Manage Certificates → „+“ → **Developer ID Application** anlegen (oder unter developer.apple.com → Certificates mit einer Zertifikatsanfrage aus der Schlüsselbundverwaltung). Nur der Kontoinhaber darf es anlegen.
+3. In der Schlüsselbundverwaltung das Zertifikat samt privatem Schlüssel als `.p12` exportieren und ein Passwort vergeben. Dann `base64 -i zertifikat.p12 | pbcopy`.
+4. Unter [App Store Connect → Benutzer und Zugriff → Integrationen → App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api) einen Teamschlüssel mit der Rolle „Developer“ anlegen und die `.p8`-Datei laden (geht nur einmal). Schlüssel-ID und Issuer-ID stehen auf derselben Seite.
+5. Als **Secrets** eintragen:
+
+| Secret | Inhalt |
+|---|---|
+| `MAC_ZERTIFIKAT_P12` | die base64-Zeichenfolge aus Schritt 3 |
+| `MAC_ZERTIFIKAT_PASSWORT` | das Passwort der `.p12` |
+| `APPLE_API_KEY_P8` | der ganze Text der `.p8`-Datei, mit `-----BEGIN PRIVATE KEY-----` |
+| `APPLE_API_KEY_ID` | die Schlüssel-ID (10 Zeichen) |
+| `APPLE_API_ISSUER` | die Issuer-ID (UUID) |
+
+Der Lauf signiert dann mit Hardened Runtime (`programm/signieren-mac.cjs`), lässt App und Abbild von Apple notarisieren und heftet den Nachweis an. Das dauert meist wenige Minuten länger.
+
+### Windows: Azure Artifact Signing
+
+Microsoft vergibt hierüber das Zertifikat selbst, für rund 10 USD im Monat (Basic, 5.000 Signaturen). Stand Ende 2026 nur für **Organisationen** in EU, USA, Kanada und UK mit überprüfbarem Firmennamen (Handelsregister o. Ä.), für Einzelpersonen nur in USA und Kanada.
+
+1. Ein Azure-Konto anlegen und im Portal ein **Artifact Signing Account** erstellen (Region z. B. West Europe). Der Endpunkt steht in der Übersicht, etwa `https://weu.codesigning.azure.net/`.
+2. Dort die **Identitätsprüfung** (Public Trust) für die Firma beantragen; Microsoft prüft einige Tage.
+3. Danach ein **Certificate Profile** vom Typ „Public Trust“ anlegen.
+4. In Microsoft Entra ID → App-Registrierungen eine App anlegen und ein Client-Secret erzeugen. Dieser App im Signing Account die Rolle **Artifact Signing Certificate Profile Signer** geben (ältere Bezeichnung „Trusted Signing Certificate Profile Signer“).
+5. Eintragen:
+
+| Art | Name | Inhalt |
+|---|---|---|
+| Secret | `AZURE_TENANT_ID` | Verzeichnis-ID (Mandant) der App-Registrierung |
+| Secret | `AZURE_CLIENT_ID` | Anwendungs-ID der App-Registrierung |
+| Secret | `AZURE_CLIENT_SECRET` | das Client-Secret |
+| Variable | `AZURE_SIGNATUR_ENDPUNKT` | der Endpunkt aus Schritt 1 |
+| Variable | `AZURE_SIGNATUR_KONTO` | Name des Signing Accounts |
+| Variable | `AZURE_SIGNATUR_PROFIL` | Name des Certificate Profiles |
+
+Signiert werden Programm, Einrichtung und Deinstallation. Auch signiert zeigt Windows SmartScreen bei einem neuen Herausgeber anfangs noch einen Hinweis, bis genug Downloads Ansehen aufgebaut haben; das legt sich mit der Zeit und gilt dann für alle folgenden Fassungen. Wer keine Firma hat, braucht stattdessen ein OV-Zertifikat mit Cloud-Signatur (etwa SSL.com eSigner oder Certum SimplySign); dafür müsste der Lauf angepasst werden.
+
+Nach dem ersten signierten Bau den Hinweis auf der Website (`src/app/(seite)/page.tsx`, „Dennoch öffnen“) für macOS entfernen.
