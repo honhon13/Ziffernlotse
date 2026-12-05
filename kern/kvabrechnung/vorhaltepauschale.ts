@@ -27,9 +27,19 @@ import type { Fall, Kennzahlen, Quartal } from './typen'
  * gültig ab 1. Januar 2026. Gelesen am 05.12.2026.
  *
  * ── Was die KVWL dazu sagt ──────────────────────────────────────────────────
- * - Kriterium 4 zählt die Impfungen nach Anlage 1 der Schutzimpfungs-
- *   Richtlinie, RSV eingeschlossen; Satzungs- und Reiseimpfungen zählen nicht,
- *   ein Kombinationsimpfstoff zählt einmal (eine Symbolnummer = eine Impfung).
+ * - Kriterium 4 zählt „Leistungen gemäß der Anlage 1 der Schutzimpfungs-
+ *   richtlinie" (Beschluss BA 792, Nr. 4 der achten Bestimmung zu 3.2.1.2),
+ *   RSV eingeschlossen; „Satzungsimpfungen sind nicht enthalten", ein
+ *   Kombinationsimpfstoff zählt einmal (eine Symbolnummer = eine Impfung).
+ *   Anlage 1 der SI-RL (Fassung vom 04.09.2025, in Kraft 25.10.2025,
+ *   g-ba.de/downloads/62-492-3963/) führt die berufliche Indikation und die
+ *   „Reiseindikation" nach § 11 Abs. 3 (beruflich oder durch eine Ausbildung
+ *   bedingter Auslandsaufenthalt) selbst auf; Anlage 2 gibt ihnen die
+ *   Dokumentationsnummern mit V, W, X, Y. Sie zählen deshalb mit. Die Antwort
+ *   der KVWL „Reiseimpfungen zählen nicht" begründet sie selbst mit „Es zählen
+ *   nur Impfungen gemäß Anlage 1" — gemeint sind hier deshalb die privaten
+ *   Reiseimpfungen als Satzungsleistung einzelner Kassen (89801–89814). Die COVID-19-Impfungen
+ *   stehen in Anlage 1 und haben die Dokumentationsnummern 883… (Anlage 2).
  * - Kriterium 9 (Qualitätszirkel) weist die Praxis quartalsweise mit der
  *   Symbolnummer 99305 nach — am letzten Tag des Quartals bei einem beliebigen
  *   GKV-Patienten. Steht sie in der Probeabrechnung, gilt es hier als erfüllt.
@@ -39,9 +49,18 @@ import type { Fall, Kennzahlen, Quartal } from './typen'
  * - Die Fallzahl wirkt außerdem auf die 03040 selbst: über 1.200 Fälle je
  *   Hausarzt +9 Punkte, unter 400 −13 Punkte.
  * - Fälle aus Selektivverträgen (HzV) zählen nicht — sie stehen ohnehin nicht
- *   in der Probeabrechnung. Leistungen des Palliativvertrags (Anlagen 6 und 7)
- *   zählen laut KVWL zu den Kriterien 1 und 2; ihre Symbolnummern sind hier
- *   noch nicht hinterlegt.
+ *   in der Probeabrechnung.
+ * - Palliativvertrag der KVWL (FAQ der KVWL-Seite): Für Kriterium 2 zählen
+ *   „die Leistungen der Anlage 6 (Ziffer 1-6) und Anlage 7"; für Kriterium 1
+ *   die EBM-Hausbesuche (die 91502 ff. sind nur Zuschläge dazu) und die
+ *   „Ersatzleistungen" der Anlage 7 (Ziffer 1 bis 3), also die
+ *   Hausbesuchspauschalen der QPA. Symbolnummern aus Anlage 6 und Anlage 7,
+ *   jeweils „gültig ab 01.01.2026" (kvwl.de → Rechtsquellen/Verträge →
+ *   Palliativmedizinische Versorgung). Die Wegegelder 91523 der Anlage 7 sind
+ *   Reisekostenersatz und zählen hier nicht. Zum 01.01.2027 gibt es neue
+ *   Fassungen beider Anlagen — dann die Nummern gegenprüfen.
+ *
+ * Der Reiter gilt vorerst nur für die KVWL.
  *
  * Acht Kriterien sind Anteile: gezählte Leistungen geteilt durch die
  * hausärztlichen Behandlungsfälle des laufenden Quartals. Gezählt wird jede
@@ -64,48 +83,57 @@ export interface Kriterium {
   ziffern: string
   /** Mindestanteil an den Behandlungsfällen; im 4. Quartal bei Impfungen höher. */
   schwelle: (quartal: Quartal) => number
-  /** `gop` ist die fünfstellige Grundziffer; `region` der KV-Bezirk des Profils. */
-  zaehlt: (gop: string, region?: string) => boolean
+  /** `gop` ist die fünfstellige Grundziffer. */
+  zaehlt: (gop: string) => boolean
 }
 
 const eine = (...gops: string[]) => (gop: string) => gops.includes(gop)
 
 /**
  * Keine Impfung im Sinn von Kriterium 4: Impfberatung (89999N) und
- * Vergütungsaufschlag (89900E) — beide ohne Impfdosis.
+ * Vergütungsaufschlag (89900E) der KVWL — beide ohne Impfdosis.
  */
 const KEINE_IMPFUNG = ['89999', '89900']
 /**
- * KVWL: Satzungsleistungen einzelner Kassen (HPV 18–26, Reiseimpfungen
- * 89801–89814, Meningokokken B der BARMER) — „Satzungs- und Reiseimpfungen
- * zählen nicht". Symbolnummernverzeichnis der KVWL, siehe `regional.ts`.
- * Die Nummern der KVB sind andere; dort fällt nur `KEINE_IMPFUNG` weg.
+ * Satzungsleistungen einzelner Kassen im Symbolnummernverzeichnis der KVWL
+ * (HPV 18–26 Jahre, private Reiseimpfungen 89801–89814, Meningokokken B der
+ * BARMER) — nicht in Anlage 1 der SI-RL, siehe `regional.ts`.
  */
-const SATZUNG_KVWL = ['89021', '89850']
-const istSatzungKvwl = (gop: string) => SATZUNG_KVWL.includes(gop) || /^898(0\d|1[0-4])$/.test(gop)
+const SATZUNG = ['89021', '89850']
+const istSatzung = (gop: string) => SATZUNG.includes(gop) || /^898(0\d|1[0-4])$/.test(gop)
+/** COVID-19: Dokumentationsnummern 88330–88359 (Anlage 2 SI-RL, z. B. 88345–88353). */
+const istCovidImpfung = (gop: string) => /^883[3-5]\d$/.test(gop)
 
-export function istSchutzimpfung(gop: string, region = 'kvwl'): boolean {
-  if (!gop.startsWith('89') || KEINE_IMPFUNG.includes(gop)) return false
-  return region !== 'kvwl' || !istSatzungKvwl(gop)
+/** Eine Impfung nach Anlage 1 der Schutzimpfungs-Richtlinie (Kriterium 4 und Impfabschlag). */
+export function istSchutzimpfung(gop: string): boolean {
+  if (istCovidImpfung(gop)) return true
+  return gop.startsWith('89') && !KEINE_IMPFUNG.includes(gop) && !istSatzung(gop)
 }
+
+/** Palliativvertrag der KVWL, Anlage 6 Ziffer 1–6: 91501, 91505, 91503, 91502(S/T), 91504(S/T). */
+export const PALLIATIV_ANLAGE6 = ['91501', '91502', '91503', '91504', '91505']
+/** Anlage 7 Teil 2 Ziffer 1–3: Hausbesuchspauschalen der QPA (mit S/T nach Dauer) — „Ersatzleistungen" für Kriterium 1. */
+export const PALLIATIV_HAUSBESUCHE = ['91512', '91513', '91514', '91518', '91519']
+/** Anlage 7 ohne Wegegeld: PKD (91511, 91516, 91517, 91520, 91524) und QPA (Hausbesuche, 91528, 91529). */
+export const PALLIATIV_ANLAGE7 = ['91511', '91516', '91517', '91520', '91524', ...PALLIATIV_HAUSBESUCHE, '91528', '91529']
 
 export const KRITERIEN: readonly Kriterium[] = [
   {
     nummer: 1,
     schluessel: 'besuche',
     titel: 'Haus- und Pflegeheimbesuche',
-    ziffern: '01410–01413, 01415, 01721, 03062, 03063, 38100, 38105',
+    ziffern: '01410–01413, 01415, 01721, 03062, 03063, 38100, 38105; Palliativvertrag Anlage 7 Ziffer 1–3 (91512–91514, 91518, 91519)',
     schwelle: () => 0.05,
-    zaehlt: eine('01410', '01411', '01412', '01413', '01415', '01721', '03062', '03063', '38100', '38105'),
+    zaehlt: eine('01410', '01411', '01412', '01413', '01415', '01721', '03062', '03063', '38100', '38105', ...PALLIATIV_HAUSBESUCHE),
   },
   {
     nummer: 2,
     schluessel: 'geriatrie',
     titel: 'Geriatrische und palliativmedizinische Versorgung',
-    ziffern: 'Abschnitte 3.2.4, 3.2.5 und 37.3; 30980, 30984',
+    ziffern: 'Abschnitte 3.2.4, 3.2.5 und 37.3; 30980, 30984; Palliativvertrag Anlage 6 Ziffer 1–6 (91501–91505) und Anlage 7 (ohne Wegegeld)',
     schwelle: () => 0.12,
     zaehlt: (gop) =>
-      ['03360', '03362', '03370', '03371', '03372', '03373', '30980', '30984'].includes(gop) || gop.startsWith('373'),
+      ['03360', '03362', '03370', '03371', '03372', '03373', '30980', '30984', ...PALLIATIV_ANLAGE6, ...PALLIATIV_ANLAGE7].includes(gop) || gop.startsWith('373'),
   },
   {
     nummer: 3,
@@ -119,7 +147,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 4,
     schluessel: 'impfungen',
     titel: 'Schutzimpfungen',
-    ziffern: 'Impfziffern 89… nach Schutzimpfungs-Richtlinie (je Impfdosis, ohne Satzungs- und Reiseimpfungen)',
+    ziffern: 'Impfziffern 89… und COVID-19 883… nach Anlage 1 der Schutzimpfungs-Richtlinie, berufliche Indikation eingeschlossen (je Impfdosis; ohne Satzungsimpfungen wie private Reiseimpfungen 89801–89814)',
     schwelle: (quartal) => (quartal.endsWith('-4') ? 0.25 : 0.07),
     zaehlt: istSchutzimpfung,
   },
@@ -187,7 +215,7 @@ function leer(): Kennzahlen {
   }
 }
 
-function zaehle(k: Kennzahlen, fall: Fall, region: string): void {
+function zaehle(k: Kennzahlen, fall: Fall): void {
   k.scheine += fall.scheine
   if (kontakttage(fall) > 0) k.faelle++
   if (anzahlVon(fall, CHRONIKER) > 0) k.chroniker++
@@ -198,23 +226,22 @@ function zaehle(k: Kennzahlen, fall: Fall, region: string): void {
     const gop = grundziffer(l.gop)
     if (gop === GESPRAECH) k.gespraeche += l.anzahl
     if (BEWERTET.includes(gop)) k.pauschalenPunkte += l.anzahl * punkteVon(gop, alter)
-    for (const kriterium of KRITERIEN) if (kriterium.zaehlt(gop, region)) k[kriterium.schluessel] += l.anzahl
+    for (const kriterium of KRITERIEN) if (kriterium.zaehlt(gop)) k[kriterium.schluessel] += l.anzahl
   }
 }
 
 /** Die Kennzahlen eines geladenen Quartals. */
-export function kennzahlenVon(bestand: Bestand, quartal: Quartal, region = 'kvwl'): Kennzahlen {
+export function kennzahlenVon(bestand: Bestand, quartal: Quartal): Kennzahlen {
   const k = leer()
-  for (const fall of bestand.faelleIm(quartal)) zaehle(k, fall, region)
+  for (const fall of bestand.faelleIm(quartal)) zaehle(k, fall)
   return k
 }
 
 /** KVWL-Symbolnummer „Teilnahme an Qualitätszirkeln" — Nachweis für Kriterium 9. */
 export const QUALITAETSZIRKEL_KVWL = '99305'
 
-/** Steht die 99305 im Quartal (nur KVWL)? */
-export function qualitaetszirkelVermerkt(bestand: Bestand, quartal: Quartal, region = 'kvwl'): boolean {
-  if (region !== 'kvwl') return false
+/** Steht die 99305 im Quartal? */
+export function qualitaetszirkelVermerkt(bestand: Bestand, quartal: Quartal): boolean {
   return bestand.faelleIm(quartal).some((f) => f.leistungen.some((l) => grundziffer(l.gop) === QUALITAETSZIRKEL_KVWL))
 }
 

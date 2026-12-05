@@ -164,26 +164,37 @@ describe('Vorhaltepauschale', () => {
     expect(bewerteVorhaltepauschale(k({ impfungen: 10 }), '2026-1', ohne).abschlagDroht).toBe(false)
   })
 
-  it('zählt Satzungs- und Reiseimpfungen der KVWL und die Impfberatung nicht als Schutzimpfung', () => {
-    for (const gop of ['89111', '89137', '89301', '89600']) expect(istSchutzimpfung(gop)).toBe(true)
-    for (const gop of ['89021', '89801', '89814', '89850', '89999', '89900']) expect(istSchutzimpfung(gop)).toBe(false)
-    // In Bayern sind die Satzungsnummern andere — dort fällt nur weg, was keine Impfung ist.
-    expect(istSchutzimpfung('89801', 'kvb')).toBe(true)
-    expect(istSchutzimpfung('89999', 'kvb')).toBe(false)
+  it('zählt Impfungen nach Anlage 1 der SI-RL — berufliche Indikation und COVID-19 ja, Satzungsimpfungen und Impfberatung nein', () => {
+    for (const gop of ['89111', '89137', '89301', '89600', '89130', '89131', '88345', '88353']) expect(istSchutzimpfung(gop)).toBe(true)
+    for (const gop of ['89021', '89801', '89814', '89850', '89999', '89900', '88200', '99305']) expect(istSchutzimpfung(gop)).toBe(false)
     const b = bestandAus([
-      { ...schein('2026-2', ['03000', '89111', '89802', '89999N']), leistungen: [
+      { ...schein('2026-2', ['03000', '89111', '89802', '89999N', '89105V', '88345A']), leistungen: [
         { datum: '2026-04-05', gop: '03000' }, { datum: '2026-04-05', gop: '89111' },
         { datum: '2026-04-05', gop: '89802A' }, { datum: '2026-04-06', gop: '89999N' },
+        { datum: '2026-04-07', gop: '89105V' }, { datum: '2026-04-08', gop: '88345A' },
       ] },
     ])
-    expect(kennzahlenVon(b, '2026-2').impfungen).toBe(1)
-    expect(kennzahlenVon(b, '2026-2', 'kvb').impfungen).toBe(2)
+    expect(kennzahlenVon(b, '2026-2').impfungen).toBe(3)
+  })
+
+  it('rechnet die Leistungen des KVWL-Palliativvertrags zu Besuchen und Palliativversorgung', () => {
+    const b = bestandAus([
+      { ...schein('2026-2', ['03000']), leistungen: [
+        { datum: '2026-04-05', gop: '03000' }, { datum: '2026-04-05', gop: '01410' }, { datum: '2026-04-05', gop: '91502S' },
+        { datum: '2026-04-06', gop: '91501' }, { datum: '2026-04-07', gop: '91512T' }, { datum: '2026-04-07', gop: '91523A' },
+        { datum: '2026-04-08', gop: '91506' },
+      ] },
+    ])
+    const k = kennzahlenVon(b, '2026-2')
+    // Besuche: 01410 und die QPA-Hausbesuchspauschale 91512 (Anlage 7 Ziffer 1–3); der Zuschlag 91502 nicht.
+    expect(k.besuche).toBe(2)
+    // Palliativ: 91502, 91501 (Anlage 6 Ziffer 1–6), 91512 (Anlage 7); nicht Wegegeld 91523 und nicht Anlage 6 Ziffer 7 (91506).
+    expect(k.geriatrie).toBe(3)
   })
 
   it('erkennt den Qualitätszirkel an der KVWL-Symbolnummer 99305', () => {
     const b = bestandAus([schein('2026-3', ['03000']), schein('2026-3', ['03000', '99305'], { patientennummer: '2' })])
     expect(qualitaetszirkelVermerkt(b, '2026-3')).toBe(true)
-    expect(qualitaetszirkelVermerkt(b, '2026-3', 'kvb')).toBe(false)
     expect(qualitaetszirkelVermerkt(bestandAus([schein('2026-3', ['03000'])]), '2026-3')).toBe(false)
   })
 

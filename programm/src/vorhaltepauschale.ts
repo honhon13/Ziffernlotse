@@ -33,8 +33,6 @@ const MERKER = 'ziffernlotse.vorhaltepauschale'
 interface Angaben {
   /** Fachgleiche (Teil-)BAG oder Praxis mit angestellten Hausärzten — dann braucht es die 99305 nicht. */
   bag: boolean
-  /** Qualitätszirkel von Hand angehakt (z. B. in Bayern, wo es die 99305 nicht gibt). */
-  qualitaetszirkel: boolean
   sprechzeiten: boolean
   hausaerzte: number
 }
@@ -45,12 +43,11 @@ function ladeAngaben(): Angaben {
     const zahl = Number(r.hausaerzte)
     return {
       bag: r.bag === true,
-      qualitaetszirkel: r.qualitaetszirkel === true,
       sprechzeiten: r.sprechzeiten === true,
       hausaerzte: Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? Math.round(zahl * 10) / 10 : 1,
     }
   } catch {
-    return { bag: false, qualitaetszirkel: false, sprechzeiten: false, hausaerzte: 1 }
+    return { bag: false, sprechzeiten: false, hausaerzte: 1 }
   }
 }
 
@@ -103,6 +100,16 @@ export function vorhalteansicht({
   zeichne: () => void
   zumUpload: () => void
 }): HTMLElement[] {
+  if (region !== 'kvwl') {
+    return [
+      h(
+        'section',
+        { class: 'karte', id: 'vp-nur-kvwl' },
+        h('h2', {}, 'Vorerst nur für Westfalen-Lippe'),
+        h('p', {}, 'Die Auswertung der Vorhaltepauschale folgt den Regeln und Symbolnummern der KV Westfalen-Lippe (Qualitätszirkel 99305, Palliativvertrag, Impfziffern). Für andere KV-Bezirke ist sie noch nicht eingerichtet.')
+      ),
+    ]
+  }
   if (!aktiv || !bestand || bestand.quartale.length === 0) {
     return [
       h(
@@ -120,14 +127,14 @@ export function vorhalteansicht({
   if (!gewaehlt || !quartale.includes(gewaehlt)) gewaehlt = quartale[quartale.length - 1]
   const quartal = gewaehlt
 
-  const k = kennzahlenVon(bestand, quartal, region)
-  const qzVermerkt = qualitaetszirkelVermerkt(bestand, quartal, region)
-  const zusammenarbeit = a.bag || qzVermerkt || a.qualitaetszirkel
+  const k = kennzahlenVon(bestand, quartal)
+  const qzVermerkt = qualitaetszirkelVermerkt(bestand, quartal)
+  const zusammenarbeit = a.bag || qzVermerkt
   const stand = bewerteVorhaltepauschale(k, quartal, { zusammenarbeit, sprechzeiten: a.sprechzeiten })
   const laeuft = quartalstag(quartal)
   // Hochrechnung nur im laufenden Quartal, mit der Fallzahl des Vorquartals (sonst Vorjahr) aus derselben Version.
   const frueheres = [verschiebeQuartal(quartal, -1), verschiebeQuartal(quartal, -4)].find((q) => quartale.includes(q))
-  const hoch = laeuft && frueheres ? rechneHoch(k, quartal, { zusammenarbeit, sprechzeiten: a.sprechzeiten }, { quartal: frueheres, faelle: kennzahlenVon(bestand, frueheres, region).faelle }) : null
+  const hoch = laeuft && frueheres ? rechneHoch(k, quartal, { zusammenarbeit, sprechzeiten: a.sprechzeiten }, { quartal: frueheres, faelle: kennzahlenVon(bestand, frueheres).faelle }) : null
 
   // ── Quartal ────────────────────────────────────────────────────────────────
   const wahl = h(
@@ -226,11 +233,8 @@ export function vorhalteansicht({
           'small',
           {},
           h('span', {}, zusammen.erklaerung),
-          region === 'kvwl'
-            ? h('span', {}, qzVermerkt ? `Erfüllt: Die ${QUALITAETSZIRKEL_KVWL} (Qualitätszirkel) steht in ${quartalAlsText(quartal)}.` : `Nachweis bei der KVWL: Symbolnummer ${QUALITAETSZIRKEL_KVWL} am letzten Tag des Quartals bei einem beliebigen GKV-Patienten (mindestens zwei Qualitätszirkel in 12 Monaten). In ${quartalAlsText(quartal)} steht sie nicht.`)
-            : null,
+          h('span', {}, qzVermerkt ? `Erfüllt: Die ${QUALITAETSZIRKEL_KVWL} (Qualitätszirkel) steht in ${quartalAlsText(quartal)}.` : `Nachweis bei der KVWL: Symbolnummer ${QUALITAETSZIRKEL_KVWL} am letzten Tag des Quartals bei einem beliebigen GKV-Patienten (mindestens zwei Qualitätszirkel in 12 Monaten). In ${quartalAlsText(quartal)} steht sie nicht.`),
           haken('vp-bag', a.bag, false, (an) => { merke({ bag: an }); zeichne() }, 'Fachgleiche (Teil-)Berufsausübungsgemeinschaft oder angestellte Hausärzte'),
-          region === 'kvwl' ? null : haken('vp-qz', a.qualitaetszirkel, false, (an) => { merke({ qualitaetszirkel: an }); zeichne() }, 'Regelmäßige Teilnahme an Qualitätszirkeln')
         )
       ),
       h('td', {}, h('span', { class: `vp-marke ${zusammenarbeit ? 'vp-erfuellt' : 'vp-offen'}` }, zusammenarbeit ? 'erfüllt' : 'nicht angegeben'))
@@ -246,7 +250,7 @@ export function vorhalteansicht({
           'small',
           {},
           h('span', {}, `${sprech.erklaerung} Am Stück mindestens 60 Minuten, persönlich am Praxissitz.`),
-          region === 'kvwl' ? h('span', {}, 'Gemeldet werden die Zeiten im Mitgliederportal der KVWL (App „Sprechstundenzeiten und Praxiszeiten“) — maßgeblich sind die personenbezogenen Sprechzeiten, nicht die Öffnungszeiten.') : null,
+          h('span', {}, 'Gemeldet werden die Zeiten im Mitgliederportal der KVWL (App „Sprechstundenzeiten und Praxiszeiten“) — maßgeblich sind die personenbezogenen Sprechzeiten, nicht die Öffnungszeiten.'),
           haken('vp-sprechzeiten', a.sprechzeiten, false, (an) => { merke({ sprechzeiten: an }); zeichne() }, 'Die Praxis bietet diese Sprechzeiten an')
         )
       ),
@@ -302,7 +306,7 @@ export function vorhalteansicht({
   const fuss = h(
     'p',
     { class: 'fuss vp-quelle' },
-    `Regel: Beschluss des Bewertungsausschusses (792. Sitzung, 19.08.2025), gültig ab 1. Januar 2026, wie KVWL und KBV ihn veröffentlichen (kvwl.de → Abrechnung/Honorar → Vorhaltepauschale). Die Behandlungsfälle sind eine Näherung: Fälle mit mindestens einem Kontakttag; Notdienst, Vertretung und belegärztliche Scheine sind nicht dabei. Die KV zählt nach Präambel 3.1 Nr. 10 EBM — knapp über einer Schwelle heißt: nachrechnen.${region === 'kvwl' ? ' Leistungen des Palliativvertrags der KVWL (Anlagen 6 und 7) zählen bei der KV zu den Kriterien 1 und 2, sind hier aber noch nicht eingerechnet.' : ''}`
+    `Regel: Beschluss des Bewertungsausschusses (792. Sitzung, 19.08.2025), gültig ab 1. Januar 2026, wie KVWL und KBV ihn veröffentlichen (kvwl.de → Abrechnung/Honorar → Vorhaltepauschale). Die Behandlungsfälle sind eine Näherung: Fälle mit mindestens einem Kontakttag; Notdienst, Vertretung und belegärztliche Scheine sind nicht dabei. Die KV zählt nach Präambel 3.1 Nr. 10 EBM — knapp über einer Schwelle heißt: nachrechnen. Eingerechnet sind die Leistungen des Palliativvertrags der KVWL (Anlagen 6 und 7, Fassung ab 01.01.2026) und die COVID-19-Impfungen.`
   )
 
   return [wahl, kopf, ...warnungen, tabelle, praxis, fuss]

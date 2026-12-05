@@ -29,9 +29,12 @@ const tagIm = (q) => `${q.slice(0, 4)}-${String((Number(q.slice(5)) - 1) * 3 + 2
 const leistungenVon = (nr, q) => {
   const g = ['03000']
   if (nr <= 6) g.push('01410') // 6 % Besuche → erfüllt
-  if (nr <= 9) g.push('03360') // 9 % Geriatrie → knapp (Ziel 12)
+  if (nr <= 9) g.push('03360') // 9 % Geriatrie …
+  if (nr >= 10 && nr <= 12) g.push(q === '2026-4' ? '91501' : '91523') // … in 4/2026 mit Palliativvertrag 12 % → erfüllt; Wegegeld zählt nicht
   if (nr <= 12) g.push('89111') // 12 Impfungen → in 4/2026 weit entfernt (Ziel 25 %), sonst erfüllt
-  if (nr === 13) g.push('89801') // Reiseimpfung: zählt nicht
+  if (nr === 13) g.push('89801') // private Reiseimpfung (Satzung): zählt nicht
+  if (nr === 14) g.push('88345A') // COVID-19: zählt
+  if (nr === 15) g.push('89105V') // Hepatitis A, berufliche Indikation: zählt
   if (nr <= 3) g.push('33012') // 3 % Ultraschall → erfüllt
   if (nr === 1 && q === '2026-4') g.push('99305') // Qualitätszirkel
   return g
@@ -99,25 +102,27 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('vp-kriterien')`, 'die Kriterientabelle erscheint')
       pruefe((await js(`document.querySelector('.vp-quartale [aria-pressed="true"]').textContent`)) === '4/2026', 'gewählt ist das jüngste Quartal der aktiven Version')
       const kopf = await js(`document.getElementById('vp-kopf').innerText`)
-      // Besuche, Ultraschall, Zusammenarbeit (99305) = 3 → 03041
-      pruefe(/Aktuell 3 von 10 Kriterien erfüllt/.test(kopf) && /03041/.test(kopf), `Kopf: 3 von 10, Zuschlag 03041 (${kopf.replace(/\n/g, ' | ')})`)
+      // Besuche, Geriatrie (mit Palliativvertrag), Ultraschall, Zusammenarbeit (99305) = 4 → 03041
+      pruefe(/Aktuell 4 von 10 Kriterien erfüllt/.test(kopf) && /03041/.test(kopf), `Kopf: 4 von 10, Zuschlag 03041 (${kopf.replace(/\n/g, ' | ')})`)
       const k1 = await zeile(1)
       pruefe(k1.klasse.includes('vp-erfuellt') && k1.text.includes('6 %') && k1.text.includes('5 %'), 'Besuche: 6 % von 5 %, erfüllt')
       const k2 = await zeile(2)
-      pruefe(k2.klasse.includes('vp-knapp') && /fehlen bis zum Ziel noch 3 Leistungen/.test(k2.text), 'Geriatrie: knapp, es fehlen 3 Leistungen')
+      pruefe(k2.klasse.includes('vp-erfuellt') && k2.text.includes('12 %') && k2.text.includes('91501'), 'Geriatrie/Palliativ in 4/2026: 12 % mit Palliativvertrag, erfüllt')
       const k4 = await zeile(4)
-      pruefe(k4.klasse.includes('vp-fern') && k4.text.includes('12 %') && k4.text.includes('25 %'), 'Impfungen in 4/2026: 12 % von 25 %, weit entfernt (Reiseimpfung zählt nicht)')
+      pruefe(k4.klasse.includes('vp-fern') && k4.text.includes('14 %') && k4.text.includes('25 %'), 'Impfungen in 4/2026: 14 % (mit COVID-19 und beruflicher Indikation, ohne private Reiseimpfung) von 25 %, weit entfernt')
       pruefe((await zeile(9)).klasse.includes('vp-erfuellt') && (await zeile(9)).text.includes('99305'), 'Zusammenarbeit: erfüllt über die 99305')
       pruefe((await zeile(10)).klasse.includes('vp-offen'), 'Sprechzeiten: nicht angegeben')
       await bild('vorhaltepauschale-4-2026')
 
       await js(`document.getElementById('vp-sprechzeiten').click()`)
-      await bis(`/Aktuell 4 von 10/.test(document.getElementById('vp-kopf').innerText)`, 'Haken bei den Sprechzeiten zählt als Kriterium')
+      await bis(`/Aktuell 5 von 10/.test(document.getElementById('vp-kopf').innerText)`, 'Haken bei den Sprechzeiten zählt als Kriterium')
       pruefe((await js(`localStorage.getItem('ziffernlotse.vorhaltepauschale')`)).includes('"sprechzeiten":true'), 'die Angabe bleibt auf dem Rechner gespeichert')
 
       await js(`[...document.querySelectorAll('.vp-quartale .knopf')].find((b) => b.textContent === '3/2026').click()`)
       await bis(`(document.querySelector('tr[data-kriterium="4"]')?.className ?? '').includes('vp-erfuellt')`, 'in 3/2026 reichen 12 % Impfungen (Ziel 7 %)')
       pruefe((await zeile(9)).klasse.includes('vp-offen'), 'in 3/2026 steht keine 99305')
+      const k2q3 = await zeile(2)
+      pruefe(k2q3.klasse.includes('vp-knapp') && /fehlen bis zum Ziel noch 3 Leistungen/.test(k2q3.text), 'in 3/2026 Geriatrie knapp: Wegegeld 91523 zählt nicht, es fehlen 3')
       await js(`document.getElementById('vp-hausaerzte').value = '0.5'; document.getElementById('vp-hausaerzte').dispatchEvent(new Event('change'))`)
       await bis(`/−13 Punkte/.test(document.getElementById('vp-praxisgroesse').innerText)`, 'Praxisgröße: unter 400 Fälle je Hausarzt → −13 Punkte')
       await bild('vorhaltepauschale-3-2026')
