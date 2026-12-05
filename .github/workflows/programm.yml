@@ -221,6 +221,14 @@ jobs:
             ZL_PROBE_PHASE=$phase npx electron probe-pakete.cjs 2>&1 | tee "probe8-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
             grep -q "PROBE PAKETE $phase: in Ordnung" "probe8-$phase.log"
           done
+          # Reiter „Vorhaltepauschale": Kriterien aus der aktiven Version, Angaben der Praxis, Quartalswahl.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/vorhalteprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-vorhalte.cjs 2>&1 | tee probe9.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE VORHALTE: in Ordnung" probe9.log
+          # Reiter „Prüfzeiten GKV": Profile je Arzt, Filter, Diagramme, Überschreitungen.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/pruefzeitprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-pruefzeiten.cjs 2>&1 | tee probe10.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE PRUEFZEITEN: in Ordnung" probe10.log
           # Fehler melden: Käfer, Bildschirmfoto mit abgedeckten Namen, Pfeil, Senden an einen Nachbau des Dienstes.
           npx electron probe-meldung.cjs 2>&1 | tee probe7.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE MELDUNG: in Ordnung" probe7.log

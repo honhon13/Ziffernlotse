@@ -478,3 +478,82 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .vergleichstabelle .g-ergebnis { width: 130px; } .vergleichstabelle .g-ziffer { width: 80px; } .vergleichstabelle .g-person { width: 24%; } .vergleichstabelle .g-status { width: 140px; }
 .vergleichstabelle td.befundtext { white-space: normal; }
 @media print { .versionszeile { position: static; box-shadow: none; } }
+
+/* ── Reiter „Vorhaltepauschale" ─────────────────────────────────────────── */
+.vp-quartale .knopf { min-height: 36px; }
+.vp-kopf .balken { height: 10px; }
+.vp-kopf .vp-stufe { margin-top: 10px; font-size: 14px; color: var(--tinte-2); }
+.vp-kopf .vp-stufe b { color: var(--tinte); }
+.vp-tabelle th.vp-name, .vp-tabelle td.vp-name { width: 46%; }
+.vp-tabelle th.vp-stand { width: 110px; }
+.vp-tabelle td { vertical-align: top; white-space: normal; padding-top: 12px; padding-bottom: 12px; }
+.vp-tabelle td.zahl, .vp-tabelle th.zahl { white-space: nowrap; padding-right: 18px; }
+.vp-tabelle td.vp-balken { padding-top: 18px; }
+.vp-tabelle td.vp-balken .balken { height: 10px; }
+.vp-zeile td:first-child { border-left: 6px solid var(--akzent, var(--linie)); padding-left: 10px; }
+.vp-name small { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; color: var(--tinte-3); }
+.vp-name .vp-fehlt { color: var(--tinte-2); font-weight: 600; }
+.vp-erfuellt { --akzent: var(--gruen); }
+.vp-knapp { --akzent: #f59e0b; }
+.vp-fern { --akzent: var(--rot); }
+.vp-offen { --akzent: #cbd5e1; }
+.vp-marke { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid; }
+.vp-marke.vp-erfuellt { background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
+.vp-marke.vp-knapp { background: var(--gelb-hell); border-color: var(--gelb-rand); color: var(--gelb-tinte); }
+.vp-marke.vp-fern { background: var(--rot-hell); border-color: var(--rot-rand); color: var(--rot-tinte); }
+.vp-marke.vp-offen { background: var(--grund); border-color: var(--linie); color: var(--tinte-3); }
+.vp-haken { display: flex; gap: 8px; align-items: center; margin-top: 6px; color: var(--tinte); font-size: 13.5px; cursor: pointer; }
+.vp-feld { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.vp-feld input { width: 90px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 10px; background: #fff; }
+.vp-quelle { margin: 4px 2px 0; }
+@media (max-width: 760px) {
+  .vp-tabelle thead { display: none; }
+  .vp-tabelle tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; border-top: 1px solid #f1f5f9; padding: 8px 0; }
+  .vp-tabelle td { border-top: none; padding: 2px 0; }
+  .vp-tabelle td.vp-name { grid-column: 1 / -1; width: auto; }
+  .vp-tabelle td.vp-balken { grid-column: 1 / -1; padding-top: 4px; }
+}
+
+/* ── Reiter „Prüfzeiten GKV" ────────────────────────────────────────────── */
+.pz-filterleiste { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 14px; }
+.pz-filter { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--tinte-3); font-weight: 600; }
+.pz-filter select { min-height: 40px; min-width: 170px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: var(--tinte); }
+.pz-kacheln { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+@media (max-width: 900px) { .pz-kacheln { grid-template-columns: 1fr 1fr; } }
+.pz-kachel { position: relative; display: flex; flex-direction: column; gap: 2px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 16px; padding: 14px 14px 14px 22px; overflow: hidden; }
+.pz-kachel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--akzent, var(--linie)); }
+.pz-kachel .titel { font-size: 13px; font-weight: 600; }
+.pz-kachel .unter { font-size: 12px; color: var(--tinte-3); }
+.pz-kachel .wert { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pz-kachel.gross .wert { font-size: 34px; color: var(--marke); }
+.pz-kachel .pz-marke { align-self: flex-start; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grund); border: 1px solid var(--linie); }
+.pz-gruen { --akzent: var(--gruen); }
+.pz-gelb { --akzent: #f59e0b; }
+.pz-rot { --akzent: var(--rot); }
+.pz-rot .pz-marke { background: var(--rot-hell); border-color: var(--rot-rand); color: var(--rot-tinte); }
+.pz-gelb .pz-marke { background: var(--gelb-hell); border-color: var(--gelb-rand); color: var(--gelb-tinte); }
+.pz-gruen .pz-marke { background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
+.pz-diagramme { display: grid; grid-template-columns: 1fr 1.6fr; gap: 16px; }
+.pz-diagramme > .karte { margin-bottom: 16px; min-width: 0; }
+@media (max-width: 1000px) { .pz-diagramme { grid-template-columns: 1fr; } }
+.pz-diagramm { display: block; width: 100%; height: auto; margin-top: 8px; }
+.pz-gitter { stroke: #eef2f7; stroke-width: 1; }
+.pz-achse { font-size: 11px; fill: var(--tinte-3); font-variant-numeric: tabular-nums; }
+.pz-linientext { font-size: 11px; fill: var(--tinte-2); }
+.pz-grenze { stroke: var(--rot); stroke-width: 2; }
+.pz-schnitt { stroke: var(--tinte-3); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pz-balken path { fill: var(--marke); }
+.pz-balken.blass path { fill: var(--marke-rand); }
+.pz-balken.ueber path { fill: var(--rot); }
+.pz-balken .pz-treffer { fill: transparent; }
+.pz-balken:hover .pz-treffer, .pz-balken:focus .pz-treffer { fill: rgba(15, 23, 42, 0.05); }
+.pz-balken[role="button"] { cursor: pointer; outline: none; }
+.pz-tabelle { margin-top: 10px; font-size: 13px; }
+.pz-tabelle summary, .pz-tag summary { cursor: pointer; color: var(--marke); font-weight: 600; }
+.pz-zeile-ueber td { color: var(--rot-tinte); font-weight: 600; }
+.pz-tag { border-top: 1px solid var(--linie); padding: 10px 0; }
+.pz-tag summary { color: var(--tinte); font-weight: 500; }
+.pz-tag summary b { color: var(--rot-tinte); }
+.pz-hinweise { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--linie); }
+.pz-hinweise h3 { font-size: 14px; margin-bottom: 6px; }
+.pz-hinweise ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--tinte-2); display: grid; gap: 4px; }

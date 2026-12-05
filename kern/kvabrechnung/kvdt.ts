@@ -116,6 +116,9 @@ export function leseKvdt(text: string): Dateiinhalt {
 
   /** Quartal aus dem Kopf des Datenpakets (Feld 9204) — Rückfall für Scheine ohne 4101. */
   let paketquartal: Quartal | null = null
+  /** Ärzte aus dem Kopf (besa): LANR → „Vorname Name". */
+  const aerzte = new Map<string, string>()
+  let kopfarzt: string | null = null
 
   let schein: Schein | null = null
   let leistungstag: string | null = null
@@ -194,6 +197,12 @@ export function leseKvdt(text: string): Dateiinhalt {
 
     if (!schein) {
       if (kennung === '9204') paketquartal = quartalAusKvdt(inhalt) ?? paketquartal
+      else if (kennung === '0212') {
+        kopfarzt = /^\d{9}$/.test(inhalt) ? inhalt : null
+        if (kopfarzt && !aerzte.has(kopfarzt)) aerzte.set(kopfarzt, '')
+      } else if ((kennung === '0220' || kennung === '0221') && kopfarzt && inhalt) {
+        aerzte.set(kopfarzt, [aerzte.get(kopfarzt), inhalt].filter(Boolean).join(' '))
+      }
       continue
     }
 
@@ -240,6 +249,9 @@ export function leseKvdt(text: string): Dateiinhalt {
       case '5010':
         if (leistung && inhalt) leistung.charge = true
         break
+      case '5099':
+        if (leistung && /^\d{9}$/.test(inhalt)) leistung.lanr = inhalt
+        break
       case '5006':
         if (leistung && /^\d{4}$/.test(inhalt)) leistung.uhrzeit = inhalt
         break
@@ -277,5 +289,6 @@ export function leseKvdt(text: string): Dateiinhalt {
     namen,
     uebersprungen,
     warnungen,
+    aerzte,
   }
 }

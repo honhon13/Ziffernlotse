@@ -22,6 +22,8 @@ import { STANDARDPROFIL, leseProfil, type Profil } from '../produkt/regionen'
 export const PROGRAMMREITER = [
   { id: 'dateiupload', titel: 'Dateiupload', hinweis: 'CON-Pakete hochladen, Versionen aktivieren und vergleichen' },
   { id: 'pruefung', titel: 'Prüfung', hinweis: 'Die aktive Version gegen das Regelwerk prüfen' },
+  { id: 'vorhaltepauschale', titel: 'Vorhaltepauschale', hinweis: 'Die zehn Kriterien der Vorhaltepauschale je Quartal der aktiven Version' },
+  { id: 'pruefzeiten', titel: 'Prüfzeiten GKV', hinweis: 'Tages- und Quartalsprofil der Plausibilitätsprüfung je Arzt und Quartal' },
   { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Frage' },
   { id: 'regelwerk', titel: 'Regelwerk', hinweis: 'Alle Regeln der Prüfung zum Nachlesen' },
 ] as const
