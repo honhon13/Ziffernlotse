@@ -1,0 +1,129 @@
+'use strict'
+
+/**
+ * Abnahme des Reiters „Prüfzeiten GKV" im echten Fenster: Ein erfundenes
+ * CON-Paket (1/2026 – 4/2026, zwei Ärzte) wird hochgeladen und aktiviert; der
+ * Reiter zeigt Quartals- und Tagesprofil, Filter und Überschreitungen.
+ *
+ *   ZL_PROBE_ORDNER=<leerer Ordner> npx electron probe-pruefzeiten.cjs
+ *   (mit ZL_PROBE_BILDER=<Ordner> zusätzlich Bilder)
+ *
+ * Alle Scheine und Namen sind erfunden (`testhilfe.ts`).
+ */
+
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const { app, BrowserWindow } = require('electron')
+
+const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-pruefzeiten-'))
+app.setPath('userData', ordner)
+
+// ── Erfundenes Paket ────────────────────────────────────────────────────────
+const werkzeug = path.join(ordner, '..', `${path.basename(ordner)}-testhilfe.cjs`)
+require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '..', 'kern', 'kvabrechnung', 'testhilfe.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: werkzeug, logLevel: 'silent' })
+const { baueTestdatei } = require(werkzeug)
+const A = '111111101'
+const B = '222222201'
+const AERZTE = [[A, 'Anna', 'Erfunden'], [B, 'Bert', 'Probe']]
+const quartale = ['2026-1', '2026-2', '2026-3', '2026-4']
+const monat = (q, i) => `${q.slice(0, 4)}-${String((Number(q.slice(5)) - 1) * 3 + 1 + i).padStart(2, '0')}`
+/**
+ * Arzt A: an jedem Werktag 20 Besuche (01410, 13 Min. → 4,3 h); in 4/2026 an
+ * drei Tagen 60 Besuche (13 h) → 3 Tage über 12 h. Arzt B: je Tag 2 Besuche.
+ */
+const scheineVon = (q) => {
+  const leistungen = []
+  for (let i = 0; i < 3; i++) for (let tag = 1; tag <= 28; tag++) {
+    const datum = `${monat(q, i)}-${String(tag).padStart(2, '0')}`
+    const wochentag = new Date(`${datum}T12:00:00Z`).getUTCDay()
+    if (wochentag === 0 || wochentag === 6) continue
+    const viel = q === '2026-4' && i === 1 && tag >= 3 && tag <= 5
+    leistungen.push({ datum, gop: '01410', lanr: A, anzahl: viel ? 60 : 20 }, { datum, gop: '01410', lanr: B, anzahl: 2 })
+  }
+  return [{ patientennummer: '1', name: 'Erfunden1', vorname: 'Probe', quartal: q, geburtsdatum: '1950-01-01', leistungen: [{ datum: `${monat(q, 0)}-05`, gop: '03000', lanr: A }, ...leistungen], diagnosen: [['J06.9', 'G']] }]
+}
+const dateien = quartale.map((q) => ({ name: `Z01${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheineVon(q), AERZTE), 'latin1')] }))
+
+const dienst = http.createServer((anfrage, antwort) => {
+  antwort.setHeader('Content-Type', 'application/json')
+  if (anfrage.url === '/api/programm/version') return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
+  antwort.statusCode = 404
+  antwort.end('{}')
+})
+
+const fehler = []
+const pruefe = (bedingung, was) => {
+  console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
+  if (!bedingung) fehler.push(was)
+}
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+dienst.listen(0, '127.0.0.1', () => {
+  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${dienst.address().port}`
+  require('./main.cjs')
+
+  app.whenReady().then(async () => {
+    await warte(1800)
+    const fenster = BrowserWindow.getAllWindows()[0]
+    fenster.setSize(1400, 1100)
+    const js = (code) => fenster.webContents.executeJavaScript(code)
+    const bis = async (code, was, hoechstens = 6000) => {
+      for (let t = 0; t < hoechstens; t += 100) {
+        if (await js(code).catch(() => false)) return pruefe(true, was)
+        await warte(100)
+      }
+      pruefe(false, was)
+    }
+    const bild = async (name) => {
+      if (!process.env.ZL_PROBE_BILDER) return
+      await warte(300)
+      fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
+      fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `${name}.png`), (await fenster.webContents.capturePage()).toPNG())
+    }
+    const reiter = (titel) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(titel)}).click()`)
+    const zeile = (nr) => js(`(() => { const z = document.querySelector('tr[data-kriterium="${nr}"]'); return z ? { klasse: z.className, text: z.innerText } : null })()`)
+    if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
+      await js(`document.getElementById('einrichtung-verstanden').click()`)
+      await js(`document.getElementById('einrichtung-fertig').click()`)
+      await warte(300)
+    }
+
+    try {
+      pruefe(await js(`[...document.querySelectorAll('.seitenleiste .reiter')].some((b) => b.textContent.trim() === 'Prüfzeiten GKV')`), 'die Seitenleiste hat den Reiter „Prüfzeiten GKV"')
+      await reiter('Prüfzeiten GKV')
+      await bis(`!!document.getElementById('pz-ohne-version')`, 'ohne aktive Version: Hinweis und Weg zum Dateiupload')
+      const a = await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
+      pruefe(a.ok, `Paket hochgeladen und aktiv (${a.meldung ?? ''})`)
+      await reiter('Prüfung')
+      await warte(500)
+      await reiter('Prüfzeiten GKV')
+      await bis(`!!document.getElementById('pz-quartalsprofil')`, 'Kacheln erscheinen')
+      pruefe((await js(`document.getElementById('pz-quartal').value`)) === '2026-4', 'gewählt ist das jüngste Quartal')
+      pruefe((await js(`document.getElementById('pz-arzt').selectedOptions[0].textContent`)).includes('Anna Erfunden'), 'gewählt ist der Arzt mit den meisten Leistungen, mit Namen aus dem Dateikopf')
+      pruefe((await js(`document.getElementById('pz-uebertage').innerText`)).includes('3') && (await js(`document.getElementById('pz-uebertage').className`)).includes('pz-rot'), 'drei Tage über 12 h → auffällig, rot')
+      pruefe((await js(`document.querySelectorAll('#pz-quartale .pz-balken').length`)) === 4, 'Quartalsdiagramm: ein Balken je Quartal')
+      pruefe((await js(`document.querySelectorAll('#pz-tage .pz-balken.ueber').length`)) === 3, 'Tagesdiagramm: drei rote Balken')
+      pruefe((await js(`document.querySelectorAll('#pz-ueberschreitungen .pz-tag').length`)) === 3, 'Liste: drei Tage mit überschrittener Tagesprüfzeit')
+      pruefe(/Tageslimit \(12 h\)/.test(await js(`document.getElementById('pz-tage').textContent`)) && /Durchschnitt/.test(await js(`document.getElementById('pz-tage').textContent`)), 'Tagesdiagramm hat Tageslimit und Durchschnitt')
+      await bild('pruefzeiten-4-2026')
+
+      await js(`(() => { const s = document.getElementById('pz-monat'); s.value = '2026-10'; s.dispatchEvent(new Event('change')) })()`)
+      await bis(`document.querySelectorAll('#pz-ueberschreitungen .pz-tag').length === 0 && !!document.getElementById('pz-keine-ueberschreitung')`, 'Filter Monat Oktober: keine Überschreitung')
+      await js(`(() => { const s = document.getElementById('pz-arzt'); s.value = '222222201'; s.dispatchEvent(new Event('change')) })()`)
+      await bis(`document.getElementById('pz-uebertage').innerText.includes('0')`, 'Filter Arzt B: keine Tage über dem Limit')
+      await js(`(() => { const s = document.getElementById('pz-arzt'); s.value = ''; s.dispatchEvent(new Event('change')) })()`)
+      await bis(`/2 × 780 h/.test(document.getElementById('pz-quartalsprofil').innerText)`, 'ganze Praxis: Grenze mal Zahl der Ärzte')
+      await js(`document.querySelector('#pz-quartale .pz-balken[data-schluessel="2026-2"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
+      await bis(`document.getElementById('pz-quartal').value === '2026-2'`, 'Klick auf einen Quartalsbalken wählt das Quartal')
+      await js(`(() => { const s = document.getElementById('pz-arzt'); s.value = '111111101'; s.dispatchEvent(new Event('change')) })()`)
+      await bis(`!!document.getElementById('pz-keine-ueberschreitung')`, 'in 2/2026 hält Arzt A die Tagesgrenze ein')
+      await bild('pruefzeiten-2-2026')
+    } catch (e) {
+      pruefe(false, `Ausnahme: ${e.message}`)
+    }
+    console.log(fehler.length ? `\nPROBE PRUEFZEITEN: ${fehler.length} FEHLT` : '\nPROBE PRUEFZEITEN: in Ordnung')
+    app.exit(fehler.length ? 1 : 0)
+  })
+})

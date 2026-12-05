@@ -17,6 +17,8 @@ export interface Gesamtbestand extends Bestand {
   anzahlFaelle: number
   uebersprungen: number
   warnungen: string[]
+  /** Ärzte aus den Köpfen der Dateien: LANR → Name (leer, wenn die Datei keinen nennt). */
+  aerzte: Map<string, string>
 }
 
 /**
@@ -32,6 +34,7 @@ export interface Gesamtbestand extends Bestand {
 export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
   const jeQuartal = new Map<Quartal, Map<string, Fall>>()
   const namen = new Map<string, Personenname>()
+  const aerzte = new Map<string, string>()
   const warnungen: string[] = []
   let uebersprungen = 0
 
@@ -39,6 +42,7 @@ export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
     uebersprungen += datei.uebersprungen
     warnungen.push(...datei.warnungen)
     for (const [nummer, name] of datei.namen) namen.set(nummer, name)
+    for (const [lanr, name] of datei.aerzte ?? []) if (name || !aerzte.has(lanr)) aerzte.set(lanr, name)
 
     // Erst leeren, dann füllen: Die spätere Datei ERSETZT das Quartal.
     for (const quartal of datei.quartale) jeQuartal.set(quartal, new Map())
@@ -51,6 +55,7 @@ export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
   return {
     quartale: [...jeQuartal.keys()].sort(),
     namen,
+    aerzte,
     anzahlFaelle,
     uebersprungen,
     warnungen,
