@@ -27,6 +27,7 @@ import { richteMeldungEin } from './meldung'
 import { dateiuploadAnsicht, paketdatum, vergissVergleich } from './dateiupload'
 import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
+import { vorhalteansicht } from './vorhaltepauschale'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
 
 /**
@@ -378,7 +379,7 @@ function wechsle(ansicht: Ansicht): void {
   zeichne()
   window.scrollTo(0, 0)
   // Was sich an den Versionen geändert hat (Upload, Aktivierung, Vergleich), gilt sofort.
-  if ((ansicht === 'pruefung' || ansicht === 'dateiupload') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
+  if ((ansicht === 'pruefung' || ansicht === 'dateiupload' || ansicht === 'vorhaltepauschale') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
 }
 
 const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h('h1', {}, reiter(id).titel), h('p', { class: 'fuss' }, reiter(id).hinweis))
@@ -412,6 +413,19 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       zustand.migration ? migrationshinweis() : null,
       paketkarte(),
       ergebnis(),
+    ],
+  }),
+  vorhaltepauschale: () => ({
+    abschnitte: [
+      versionszeile(),
+      seitentitel('vorhaltepauschale'),
+      ...vorhalteansicht({
+        bestand: zustand.bestand,
+        aktiv: zustand.aktiv !== null,
+        region: einstellungen.werte.profil.region,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+      }),
     ],
   }),
   ziffern: () => ziffernansicht(zustand.bestand),

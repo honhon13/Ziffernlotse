@@ -42,7 +42,7 @@ npm install
 npm start                # baut und startet das Programm
 ```
 
-Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`). Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
+Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`), `probe-vorhalte.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
 
 ## Was vor dem Verkauf noch offen ist
 

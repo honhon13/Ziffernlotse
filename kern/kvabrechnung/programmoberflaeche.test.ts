@@ -13,36 +13,39 @@ describe('Einstellungen des Programms', () => {
     for (const unsinn of [null, undefined, 3, 'x', [], { reihenfolge: 'nein', ausgeblendet: 7, start: {}, schrift: 'riesig' }]) expect(leseEinstellungen(unsinn)).toEqual(standardeinstellungen())
     // Eine ältere Datei kennt einen neuen Reiter noch nicht: Er kommt an seinen Platz im Standard. Ein abgeschaffter fällt weg.
     const alt = leseEinstellungen({ reihenfolge: ['ziffern', 'gibt-es-nicht', 'ziffern', 'pruefung'], ausgeblendet: ['gibt-es-nicht'], start: 'gibt-es-nicht' })
-    expect(alt.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'regelwerk'])
+    expect(alt.reihenfolge).toEqual(['vorhaltepauschale', 'ziffern', 'dateiupload', 'pruefung', 'regelwerk'])
     expect(alt.ausgeblendet).toEqual([])
     expect(alt.start).toBe('pruefung')
     // Die Reihenfolge vor diesem Release: Der Dateiupload steht vor der Prüfung.
-    expect(leseEinstellungen({ reihenfolge: ['pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'ziffern', 'regelwerk'])
-    expect(leseEinstellungen({ reihenfolge: ['regelwerk', 'ziffern'] }).reihenfolge).toEqual(['regelwerk', 'dateiupload', 'pruefung', 'ziffern'])
+    // Die Vorhaltepauschale kommt nach der Prüfung dazu, vor die Zifferneingabe.
+    expect(leseEinstellungen({ reihenfolge: ['pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'ziffern', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'ziffern', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['regelwerk', 'ziffern'] }).reihenfolge).toEqual(['regelwerk', 'dateiupload', 'pruefung', 'vorhaltepauschale', 'ziffern'])
     // Alles ausgeblendet gibt es nicht.
-    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['dateiupload', 'pruefung', 'ziffern', 'regelwerk'] }))).toHaveLength(4)
+    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['dateiupload', 'pruefung', 'vorhaltepauschale', 'ziffern', 'regelwerk'] }))).toHaveLength(5)
     // Ein ausgeblendeter Reiter kann nicht der feste Start sein.
     expect(leseEinstellungen({ ausgeblendet: ['pruefung'], start: 'pruefung' }).start).toBe('dateiupload')
   })
 
   it('verschiebt Reiter und bleibt an den Rändern stehen', () => {
     let e = verschiebe(standardeinstellungen(), 'ziffern', -1)
-    expect(e.reihenfolge).toEqual(['dateiupload', 'ziffern', 'pruefung', 'regelwerk'])
-    e = verschiebe(e, 'ziffern', -1)
-    expect(e.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'regelwerk'])
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'ziffern', 'vorhaltepauschale', 'regelwerk'])
+    e = verschiebe(verschiebe(e, 'ziffern', -1), 'ziffern', -1)
+    expect(e.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'vorhaltepauschale', 'regelwerk'])
     expect(verschiebe(e, 'ziffern', -1)).toBe(e)
-    for (let i = 0; i < 3; i++) e = verschiebe(e, 'ziffern', 1)
-    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'regelwerk', 'ziffern'])
+    for (let i = 0; i < 4; i++) e = verschiebe(e, 'ziffern', 1)
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'regelwerk', 'ziffern'])
     expect(verschiebe(e, 'ziffern', 1)).toBe(e)
   })
 
   it('blendet aus, aber nie den letzten Reiter', () => {
     let e = setzeSichtbar(standardeinstellungen(), 'pruefung', false)
-    expect(sichtbareReiter(e)).toEqual(['dateiupload', 'ziffern', 'regelwerk'])
+    expect(sichtbareReiter(e)).toEqual(['dateiupload', 'vorhaltepauschale', 'ziffern', 'regelwerk'])
     // Der feste Startreiter weicht aus.
     expect(e.start).toBe('dateiupload')
     e = setzeSichtbar(e, 'regelwerk', false)
     e = setzeSichtbar(e, 'dateiupload', false)
+    e = setzeSichtbar(e, 'vorhaltepauschale', false)
     expect(setzeSichtbar(e, 'ziffern', false)).toBe(e)
     expect(sichtbareReiter(setzeSichtbar(e, 'pruefung', true))).toEqual(['pruefung', 'ziffern'])
   })

@@ -3,7 +3,7 @@ import { rechneHoch, restwochen } from './hochrechnung'
 import { leseKvdt } from './kvdt'
 import { baueBestand, pruefe } from './pruefung'
 import { baueTestdatei, type Testschein } from './testhilfe'
-import { bewerteVorhaltepauschale, kennzahlenVon, leseKennzahlen } from './vorhaltepauschale'
+import { bewerteVorhaltepauschale, einstufung, giltKriterienregel, istSchutzimpfung, kennzahlenVon, leseKennzahlen, praxisgroesse, qualitaetszirkelVermerkt } from './vorhaltepauschale'
 import { prueftermine, quartalswoche, terminTitel } from './prueftermine'
 import { verschiebeQuartal } from './quartal'
 import { differenzAlsText, vergleiche, wertAlsText } from './vergleich'
@@ -162,6 +162,44 @@ describe('Vorhaltepauschale', () => {
   it('warnt unter zehn Impfungen vor dem Abschlag', () => {
     expect(bewerteVorhaltepauschale(k({ impfungen: 9 }), '2026-1', ohne).abschlagDroht).toBe(true)
     expect(bewerteVorhaltepauschale(k({ impfungen: 10 }), '2026-1', ohne).abschlagDroht).toBe(false)
+  })
+
+  it('zählt Satzungs- und Reiseimpfungen der KVWL und die Impfberatung nicht als Schutzimpfung', () => {
+    for (const gop of ['89111', '89137', '89301', '89600']) expect(istSchutzimpfung(gop)).toBe(true)
+    for (const gop of ['89021', '89801', '89814', '89850', '89999', '89900']) expect(istSchutzimpfung(gop)).toBe(false)
+    // In Bayern sind die Satzungsnummern andere — dort fällt nur weg, was keine Impfung ist.
+    expect(istSchutzimpfung('89801', 'kvb')).toBe(true)
+    expect(istSchutzimpfung('89999', 'kvb')).toBe(false)
+    const b = bestandAus([
+      { ...schein('2026-2', ['03000', '89111', '89802', '89999N']), leistungen: [
+        { datum: '2026-04-05', gop: '03000' }, { datum: '2026-04-05', gop: '89111' },
+        { datum: '2026-04-05', gop: '89802A' }, { datum: '2026-04-06', gop: '89999N' },
+      ] },
+    ])
+    expect(kennzahlenVon(b, '2026-2').impfungen).toBe(1)
+    expect(kennzahlenVon(b, '2026-2', 'kvb').impfungen).toBe(2)
+  })
+
+  it('erkennt den Qualitätszirkel an der KVWL-Symbolnummer 99305', () => {
+    const b = bestandAus([schein('2026-3', ['03000']), schein('2026-3', ['03000', '99305'], { patientennummer: '2' })])
+    expect(qualitaetszirkelVermerkt(b, '2026-3')).toBe(true)
+    expect(qualitaetszirkelVermerkt(b, '2026-3', 'kvb')).toBe(false)
+    expect(qualitaetszirkelVermerkt(bestandAus([schein('2026-3', ['03000'])]), '2026-3')).toBe(false)
+  })
+
+  it('stuft ein: erfüllt, knapp ab zwei Dritteln des Ziels, sonst weit entfernt', () => {
+    expect(einstufung({ erfuellt: true, anzahl: 5, noetig: 5 })).toBe('erfuellt')
+    expect(einstufung({ erfuellt: false, anzahl: 4, noetig: 6 })).toBe('knapp')
+    expect(einstufung({ erfuellt: false, anzahl: 3, noetig: 6 })).toBe('fern')
+    expect(einstufung({ erfuellt: false, anzahl: 0, noetig: 0 })).toBe('fern')
+  })
+
+  it('rechnet den Praxisgrößenfaktor je Hausarzt und kennt den Beginn der Regel', () => {
+    expect(praxisgroesse(1300, 1)).toEqual({ jeArzt: 1300, punkte: 9 })
+    expect(praxisgroesse(1300, 2)).toEqual({ jeArzt: 650, punkte: 0 })
+    expect(praxisgroesse(399, 1).punkte).toBe(-13)
+    expect(giltKriterienregel('2025-4')).toBe(false)
+    expect(giltKriterienregel('2026-1')).toBe(true)
   })
 
   it('erfüllt ohne Behandlungsfälle nichts', () => {

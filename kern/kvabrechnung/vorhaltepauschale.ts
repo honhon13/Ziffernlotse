@@ -19,7 +19,29 @@ import type { Fall, Kennzahlen, Quartal } from './typen'
  * zwei bis sieben erfüllten gibt es die 03041 (10 Punkte), ab acht die 03042
  * (30 Punkte) — je Behandlungsfall. Wer im Quartal weniger als zehn
  * Schutzimpfungen abrechnet, bekommt 40 % Abschlag auf die Pauschale selbst.
- * Quelle: KBV, „Vorhaltepauschale für Hausärzte".
+ * Quellen: KVWL, „Vorhaltepauschale"
+ * (https://www.kvwl.de/mitglieder/abrechnung-honorar/vorhaltepauschale) und
+ * KBV, „Vorhaltepauschale für Hausärzte"
+ * (https://www.kbv.de/praxis/abrechnung/vorhaltepauschale), beide auf dem
+ * Beschluss des Bewertungsausschusses in seiner 792. Sitzung vom 19.08.2025,
+ * gültig ab 1. Januar 2026. Gelesen am 05.12.2026.
+ *
+ * ── Was die KVWL dazu sagt ──────────────────────────────────────────────────
+ * - Kriterium 4 zählt die Impfungen nach Anlage 1 der Schutzimpfungs-
+ *   Richtlinie, RSV eingeschlossen; Satzungs- und Reiseimpfungen zählen nicht,
+ *   ein Kombinationsimpfstoff zählt einmal (eine Symbolnummer = eine Impfung).
+ * - Kriterium 9 (Qualitätszirkel) weist die Praxis quartalsweise mit der
+ *   Symbolnummer 99305 nach — am letzten Tag des Quartals bei einem beliebigen
+ *   GKV-Patienten. Steht sie in der Probeabrechnung, gilt es hier als erfüllt.
+ *   Eine fachgleiche (Teil-)BAG braucht sie nicht; das gibt die Praxis an.
+ * - Kriterium 10 (Sprechzeiten) meldet die Praxis im Mitgliederportal der KVWL;
+ *   es steht nicht in der Abrechnung.
+ * - Die Fallzahl wirkt außerdem auf die 03040 selbst: über 1.200 Fälle je
+ *   Hausarzt +9 Punkte, unter 400 −13 Punkte.
+ * - Fälle aus Selektivverträgen (HzV) zählen nicht — sie stehen ohnehin nicht
+ *   in der Probeabrechnung. Leistungen des Palliativvertrags (Anlagen 6 und 7)
+ *   zählen laut KVWL zu den Kriterien 1 und 2; ihre Symbolnummern sind hier
+ *   noch nicht hinterlegt.
  *
  * Acht Kriterien sind Anteile: gezählte Leistungen geteilt durch die
  * hausärztlichen Behandlungsfälle des laufenden Quartals. Gezählt wird jede
@@ -42,10 +64,30 @@ export interface Kriterium {
   ziffern: string
   /** Mindestanteil an den Behandlungsfällen; im 4. Quartal bei Impfungen höher. */
   schwelle: (quartal: Quartal) => number
-  zaehlt: (gop: string) => boolean
+  /** `gop` ist die fünfstellige Grundziffer; `region` der KV-Bezirk des Profils. */
+  zaehlt: (gop: string, region?: string) => boolean
 }
 
 const eine = (...gops: string[]) => (gop: string) => gops.includes(gop)
+
+/**
+ * Keine Impfung im Sinn von Kriterium 4: Impfberatung (89999N) und
+ * Vergütungsaufschlag (89900E) — beide ohne Impfdosis.
+ */
+const KEINE_IMPFUNG = ['89999', '89900']
+/**
+ * KVWL: Satzungsleistungen einzelner Kassen (HPV 18–26, Reiseimpfungen
+ * 89801–89814, Meningokokken B der BARMER) — „Satzungs- und Reiseimpfungen
+ * zählen nicht". Symbolnummernverzeichnis der KVWL, siehe `regional.ts`.
+ * Die Nummern der KVB sind andere; dort fällt nur `KEINE_IMPFUNG` weg.
+ */
+const SATZUNG_KVWL = ['89021', '89850']
+const istSatzungKvwl = (gop: string) => SATZUNG_KVWL.includes(gop) || /^898(0\d|1[0-4])$/.test(gop)
+
+export function istSchutzimpfung(gop: string, region = 'kvwl'): boolean {
+  if (!gop.startsWith('89') || KEINE_IMPFUNG.includes(gop)) return false
+  return region !== 'kvwl' || !istSatzungKvwl(gop)
+}
 
 export const KRITERIEN: readonly Kriterium[] = [
   {
@@ -77,9 +119,9 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 4,
     schluessel: 'impfungen',
     titel: 'Schutzimpfungen',
-    ziffern: 'Kapitel 89 (je Impfdosis)',
+    ziffern: 'Impfziffern 89… nach Schutzimpfungs-Richtlinie (je Impfdosis, ohne Satzungs- und Reiseimpfungen)',
     schwelle: (quartal) => (quartal.endsWith('-4') ? 0.25 : 0.07),
-    zaehlt: (gop) => gop.startsWith('89'),
+    zaehlt: istSchutzimpfung,
   },
   {
     nummer: 5,
@@ -145,7 +187,7 @@ function leer(): Kennzahlen {
   }
 }
 
-function zaehle(k: Kennzahlen, fall: Fall): void {
+function zaehle(k: Kennzahlen, fall: Fall, region: string): void {
   k.scheine += fall.scheine
   if (kontakttage(fall) > 0) k.faelle++
   if (anzahlVon(fall, CHRONIKER) > 0) k.chroniker++
@@ -156,15 +198,44 @@ function zaehle(k: Kennzahlen, fall: Fall): void {
     const gop = grundziffer(l.gop)
     if (gop === GESPRAECH) k.gespraeche += l.anzahl
     if (BEWERTET.includes(gop)) k.pauschalenPunkte += l.anzahl * punkteVon(gop, alter)
-    for (const kriterium of KRITERIEN) if (kriterium.zaehlt(gop)) k[kriterium.schluessel] += l.anzahl
+    for (const kriterium of KRITERIEN) if (kriterium.zaehlt(gop, region)) k[kriterium.schluessel] += l.anzahl
   }
 }
 
 /** Die Kennzahlen eines geladenen Quartals. */
-export function kennzahlenVon(bestand: Bestand, quartal: Quartal): Kennzahlen {
+export function kennzahlenVon(bestand: Bestand, quartal: Quartal, region = 'kvwl'): Kennzahlen {
   const k = leer()
-  for (const fall of bestand.faelleIm(quartal)) zaehle(k, fall)
+  for (const fall of bestand.faelleIm(quartal)) zaehle(k, fall, region)
   return k
+}
+
+/** KVWL-Symbolnummer „Teilnahme an Qualitätszirkeln" — Nachweis für Kriterium 9. */
+export const QUALITAETSZIRKEL_KVWL = '99305'
+
+/** Steht die 99305 im Quartal (nur KVWL)? */
+export function qualitaetszirkelVermerkt(bestand: Bestand, quartal: Quartal, region = 'kvwl'): boolean {
+  if (region !== 'kvwl') return false
+  return bestand.faelleIm(quartal).some((f) => f.leistungen.some((l) => grundziffer(l.gop) === QUALITAETSZIRKEL_KVWL))
+}
+
+/** Ab wann die zehn Kriterien gelten. */
+export const KRITERIEN_AB: Quartal = '2026-1'
+export const giltKriterienregel = (quartal: Quartal) => quartal >= KRITERIEN_AB
+
+/**
+ * Wie weit ein Kriterium ist: erfüllt; knapp (mindestens zwei Drittel des
+ * Ziels); weit entfernt (darunter).
+ */
+export type Einstufung = 'erfuellt' | 'knapp' | 'fern'
+export function einstufung(s: { erfuellt: boolean; anzahl: number; noetig: number }): Einstufung {
+  if (s.erfuellt) return 'erfuellt'
+  return s.noetig > 0 && s.anzahl * 3 >= s.noetig * 2 ? 'knapp' : 'fern'
+}
+
+/** Praxisgrößenfaktor zur 03040: Fälle je Hausarzt über 1.200 → +9, unter 400 → −13 Punkte. */
+export function praxisgroesse(faelle: number, hausaerzte: number): { jeArzt: number; punkte: number } {
+  const jeArzt = hausaerzte > 0 ? Math.round(faelle / hausaerzte) : faelle
+  return { jeArzt, punkte: jeArzt > 1200 ? 9 : jeArzt < 400 ? -13 : 0 }
 }
 
 export interface Kriteriumsstand {
