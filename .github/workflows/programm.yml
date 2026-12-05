@@ -209,11 +209,17 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/lizenzprobe"; rm -rf "$ZL_PROBE_ORDNER"
           ZL_PROBE_ABGELAUFEN=1 npx electron probe-ziffern.cjs 2>&1 | tee probe6.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE ZIFFERN: in Ordnung" probe6.log
-          # Gespeicherte Probeabrechnungen, zulässige Auswahlen, neuer EBM — drei Starts mit demselben Datenordner.
+          # Gespeicherte CON-Pakete, zulässige Auswahlen, neuer EBM — drei Starts mit demselben Datenordner.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/speicherprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           for phase in 1 2 3; do
             ZL_PROBE_PHASE=$phase npx electron probe-speicher.cjs 2>&1 | tee "probe5-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
             grep -q "PROBE SPEICHER: in Ordnung" "probe5-$phase.log"
+          done
+          # CON-Pakete: Migration, Validierung, Upload → Aktivieren → Prüfung → Vergleich — drei Starts mit demselben Datenordner.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/paketprobe"; rm -rf "$ZL_PROBE_ORDNER" "$ZL_PROBE_ORDNER-vorlagen"; mkdir -p "$ZL_PROBE_ORDNER"
+          for phase in 1 2 3; do
+            ZL_PROBE_PHASE=$phase npx electron probe-pakete.cjs 2>&1 | tee "probe8-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
+            grep -q "PROBE PAKETE $phase: in Ordnung" "probe8-$phase.log"
           done
           # Fehler melden: Käfer, Bildschirmfoto mit abgedeckten Namen, Pfeil, Senden an einen Nachbau des Dienstes.
           npx electron probe-meldung.cjs 2>&1 | tee probe7.log | grep -E "^gut|^FEHLT|PROBE" || true

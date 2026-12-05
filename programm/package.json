@@ -25,6 +25,7 @@
       "aktualisierung.cjs",
       "dienste.cjs",
       "lizenz.cjs",
+      "pakete.cjs",
       "preload.cjs",
       "erzeugt/**/*",
       "app/**/*"

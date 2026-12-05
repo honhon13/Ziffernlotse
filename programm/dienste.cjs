@@ -12,10 +12,9 @@
  * `zifferneingabe.vorher.json` liegen und springt ein, falls die Datei einmal
  * unlesbar ist.
  *
- * ── Probeabrechnungen ───────────────────────────────────────────────────────
- * Auf Wunsch bleiben die geladenen .CON-Dateien im Ordner `abrechnungen`
- * liegen — die einzigen Patientendaten, die das Programm speichert. Näheres
- * steht bei den Funktionen unten.
+ * ── CON-Pakete ──────────────────────────────────────────────────────────────
+ * Die hochgeladenen .con-Dateien, als Versionen (`pakete.cjs`) — die einzigen
+ * Patientendaten, die das Programm speichert.
  *
  * ── KI-Frage ────────────────────────────────────────────────────────────────
  * Die zweite Ausnahme vom „kein Netzwerk" (die erste ist die Aktualisierung):
@@ -32,16 +31,13 @@
  * seine Sperrliste.
  */
 
-const { app, ipcMain, safeStorage, session, shell } = require('electron')
-const crypto = require('node:crypto')
+const { app, ipcMain, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
 const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, setzeLizenz } = require('./lizenz.cjs')
-
-/** Windows: mit dem Schutz des Benutzerkontos verschlüsseln. */
-const verschluesselt = () => process.platform === 'win32' && safeStorage.isEncryptionAvailable()
+const { richtePaketeEin } = require('./pakete.cjs')
 
 const MAX_SPEICHER_BYTES = 8 * 1024 * 1024
 const MAX_BEITRAEGE = 12
@@ -91,88 +87,6 @@ function schreibeZiffern(daten) {
     return { ok: true }
   } catch {
     return { ok: false, meldung: 'Der Stand ließ sich nicht speichern (Datenordner nicht beschreibbar?).' }
-  }
-}
-
-// ── Probeabrechnungen ────────────────────────────────────────────────────────
-// Die geladenen .CON-Dateien bleiben auf Wunsch (Einstellungen) auf diesem
-// Rechner liegen, damit sie beim nächsten Start wieder da sind. Das SIND
-// Patientendaten — die einzigen, die das Programm speichert:
-//   - eigener Ordner `abrechnungen` im Datenordner, nur für das eigene Konto lesbar
-//   - unter Windows zusätzlich mit dem Schutz des Benutzerkontos verschlüsselt
-//     (unter macOS nicht: Das Programm ist nicht mit einem gekauften Zertifikat signiert, und der Schlüsselbund fragte nach jedem Update nach dem Anmeldepasswort — dort schützt FileVault die Platte)
-//   - nie mehr als die Dateien, die die Oberfläche behält (je Quartal die jüngste)
-// Welche Datei bleibt und welche weicht, entscheidet die Oberfläche (dateiwahl.ts).
-
-const MAX_ABRECHNUNG_BYTES = 80 * 1024 * 1024
-const MAX_ABRECHNUNGEN = 24
-const abrechnungsordner = () => path.join(app.getPath('userData'), 'abrechnungen')
-const abrechnungsliste = () => path.join(abrechnungsordner(), 'liste.json')
-/** Der Dateiname auf der Platte verrät nichts über den Namen der Abrechnung. */
-const abrechnungsdatei = (name) => path.join(abrechnungsordner(), `${crypto.createHash('sha256').update(name).digest('hex').slice(0, 24)}.dat`)
-
-function leseAbrechnungsliste() {
-  const roh = leseDatei(abrechnungsliste())
-  const eintraege = Array.isArray(roh?.dateien) ? roh.dateien : []
-  return eintraege.filter((e) => e && typeof e.name === 'string' && e.name.length > 0 && e.name.length <= 200 && Number.isFinite(e.geaendert))
-}
-
-function schreibeAbrechnungsliste(dateien) {
-  fs.mkdirSync(abrechnungsordner(), { recursive: true, mode: 0o700 })
-  const neben = `${abrechnungsliste()}.neu`
-  fs.writeFileSync(neben, JSON.stringify({ dateien }), { mode: 0o600 })
-  fs.renameSync(neben, abrechnungsliste())
-}
-
-function ladeAbrechnungen() {
-  const geladen = []
-  for (const eintrag of leseAbrechnungsliste()) {
-    try {
-      const roh = fs.readFileSync(abrechnungsdatei(eintrag.name))
-      const marke = roh.subarray(0, 2).toString()
-      let daten = null
-      if (marke === 'A1' && verschluesselt()) daten = Buffer.from(safeStorage.decryptString(roh.subarray(2)), 'base64')
-      if (marke === 'A0') daten = roh.subarray(2)
-      if (daten) geladen.push({ name: eintrag.name, geaendert: eintrag.geaendert, daten: new Uint8Array(daten) })
-    } catch {
-      // Eine Datei, die fehlt oder sich nicht lesen lässt, wird übergangen — die übrigen bleiben.
-    }
-  }
-  return geladen
-}
-
-function speichereAbrechnung(eingabe) {
-  const { name, geaendert, daten } = eingabe ?? {}
-  if (typeof name !== 'string' || name.length === 0 || name.length > 200 || !Number.isFinite(geaendert)) return { ok: false, meldung: 'Die Datei ist nicht lesbar.' }
-  if (!(daten instanceof Uint8Array) || daten.byteLength === 0 || daten.byteLength > MAX_ABRECHNUNG_BYTES) return { ok: false, meldung: 'Die Datei ist leer oder zu groß.' }
-  try {
-    const liste = leseAbrechnungsliste().filter((e) => e.name !== name)
-    if (liste.length >= MAX_ABRECHNUNGEN) return { ok: false, meldung: 'Es sind schon sehr viele Probeabrechnungen gespeichert. Bitte ältere entfernen.' }
-    fs.mkdirSync(abrechnungsordner(), { recursive: true, mode: 0o700 })
-    const puffer = Buffer.from(daten.buffer, daten.byteOffset, daten.byteLength)
-    const inhalt = verschluesselt() ? Buffer.concat([Buffer.from('A1'), safeStorage.encryptString(puffer.toString('base64'))]) : Buffer.concat([Buffer.from('A0'), puffer])
-    const ziel = abrechnungsdatei(name)
-    fs.writeFileSync(`${ziel}.neu`, inhalt, { mode: 0o600 })
-    fs.renameSync(`${ziel}.neu`, ziel)
-    schreibeAbrechnungsliste([...liste, { name, geaendert }])
-    return { ok: true }
-  } catch {
-    return { ok: false, meldung: 'Die Probeabrechnung ließ sich nicht speichern (Datenordner nicht beschreibbar?).' }
-  }
-}
-
-/** Entfernt die genannten Abrechnungen — oder, ohne Namen, alle. */
-function loescheAbrechnungen(namen) {
-  try {
-    const liste = leseAbrechnungsliste()
-    const weg = Array.isArray(namen) ? liste.filter((e) => namen.includes(e.name)) : liste
-    for (const e of weg) fs.rmSync(abrechnungsdatei(e.name), { force: true })
-    if (Array.isArray(namen)) schreibeAbrechnungsliste(liste.filter((e) => !namen.includes(e.name)))
-    // Alle: den Ordner samt allem, was darin liegen mag.
-    else fs.rmSync(abrechnungsordner(), { recursive: true, force: true })
-    return { ok: true, entfernt: weg.length }
-  } catch {
-    return { ok: false, entfernt: 0 }
   }
 }
 
@@ -278,11 +192,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('ziffern:lade', nur(() => leseZiffern()))
   ipcMain.handle('ziffern:speichere', nur((_e, daten) => schreibeZiffern(daten)))
 
-  ipcMain.handle('abrechnungen:lade', nur(() => ladeAbrechnungen()))
-  ipcMain.handle('abrechnungen:anzahl', nur(() => leseAbrechnungsliste().length))
-  ipcMain.handle('abrechnungen:speichere', nur((_e, eingabe) => speichereAbrechnung(eingabe)))
-  ipcMain.handle('abrechnungen:loesche', nur((_e, namen) => loescheAbrechnungen(Array.isArray(namen) ? namen.filter((n) => typeof n === 'string').slice(0, 100) : [])))
-  ipcMain.handle('abrechnungen:loescheAlle', nur(() => loescheAbrechnungen(null)))
+  richtePaketeEin({ ipcMain, nur, einstellungen: () => leseDatei(einstellungsdatei()) })
 
   ipcMain.handle('einstellungen:lade', nur(() => leseDatei(einstellungsdatei())))
   ipcMain.handle('einstellungen:speichere', nur((_e, daten) => schreibeEinstellungen(daten)))

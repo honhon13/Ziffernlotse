@@ -1,5 +1,6 @@
 import type { Lizenzstand } from '../../kern/produkt/lizenzstand'
 import type { LokalerStand } from '../../kern/ziffernvorschlag/lokal'
+import type { ConPaket, Vergleichsart, Vergleichszeile } from '../../kern/kvabrechnung/conpaket'
 
 /** Was das Fenster über die Lizenz erfährt — den Schlüssel selbst nie. */
 export interface Lizenzauskunft extends Lizenzstand {
@@ -23,18 +24,47 @@ export interface Antwortstueck {
   meldung?: string
 }
 
+/** Versionen und welche aktiv ist. `speichert`: liegen sie auf der Platte oder nur im Arbeitsspeicher? */
+export interface Paketstand {
+  pakete: ConPaket[]
+  aktiv: string | null
+  speichert: boolean
+}
+
+export type Paketantwort = { ok: true; stand: Paketstand } | { ok: false; meldung: string }
+
+export interface Versionsvergleich {
+  ok: true
+  basis: ConPaket
+  neu: ConPaket
+  zusammenfassung: Record<Vergleichsart, number>
+  /** Wie viele Haken aus der Basis in die neue Version übernommen wurden. */
+  uebernommen: number
+  zeilen: Vergleichszeile[]
+  hinweis: string | null
+}
+
 /** Was das Fenster über `preload.cjs` vom Hauptprozess erreicht — und sonst nichts. */
 export interface Bruecke {
   ziffern: {
     lade(): Promise<{ daten: unknown; quelle: 'datei' | 'sicherung' | 'unlesbar' | 'leer' }>
     speichere(daten: LokalerStand): Promise<{ ok: boolean; meldung?: string }>
   }
-  abrechnungen: {
-    lade(): Promise<{ name: string; geaendert: number; daten: Uint8Array }[]>
-    anzahl(): Promise<number>
-    speichere(datei: { name: string; geaendert: number; daten: Uint8Array }): Promise<{ ok: boolean; meldung?: string }>
-    loesche(namen: string[]): Promise<{ ok: boolean; entfernt: number }>
-    loescheAlle(): Promise<{ ok: boolean; entfernt: number }>
+  pakete: {
+    stand(): Promise<Paketstand>
+    hochladen(eingabe: { dateien: { name: string; geaendert: number; daten: Uint8Array }[]; kommentar: string; aktivieren: boolean }): Promise<{ ok: true; paket: ConPaket; stand: Paketstand } | { ok: false; meldung: string; fehler: string[] }>
+    aktiviere(id: string): Promise<Paketantwort>
+    kommentiere(id: string, text: string): Promise<Paketantwort>
+    /** Eine Version samt Dateien und Erledigt-Haken; ohne ID die aktive. */
+    lade(id?: string): Promise<{ ok: true; paket: ConPaket; dateien: { name: string; geaendert: number; daten: Uint8Array }[]; erledigt: string[] } | { ok: false; meldung: string }>
+    setzeErledigt(id: string, schluessel: string[], erledigt: boolean): Promise<{ ok: boolean }>
+    loescheErledigt(id: string): Promise<{ ok: boolean }>
+    vergleiche(basis: string, neu: string): Promise<Versionsvergleich | { ok: false; meldung: string }>
+    /** Einmal beim Start: bisherige Probeabrechnungen und Haken als Version v01 übernehmen. */
+    migriere(erledigt: string[]): Promise<{ ok: boolean; migriert: boolean; gespeichert: boolean; meldung?: string }>
+    sichere(): Promise<{ ok: boolean }>
+    nurImArbeitsspeicher(): Promise<{ ok: boolean }>
+    loescheAlle(): Promise<{ ok: boolean }>
   }
   einstellungen: {
     lade(): Promise<unknown>
