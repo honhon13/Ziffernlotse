@@ -11,6 +11,7 @@ import { lizenzzeile } from './lizenz'
 
 /** Linienzeichnungen auf 24 × 24 — ein Pfad je Symbol. */
 const SYMBOLE: Record<Reiterkennung | 'einstellungen' | 'schmaler' | 'breiter', string> = {
+  dateiupload: 'M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
   pruefung: 'M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M9 3h6v4H9zM9 14l2 2 4-4',
   ziffern: 'M5 9h14M5 15h14M10 4 8 20M16 4l-2 16',
   regelwerk: 'M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 2h12v-4M9 8h6M9 12h4',

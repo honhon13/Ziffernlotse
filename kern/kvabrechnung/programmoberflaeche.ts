@@ -7,7 +7,7 @@
  *    und in `programm/src/seitenleiste.ts` sein Symbol hinterlegen.
  * Mehr nicht: Seitenleiste, Einstellungen (Reihenfolge, Ausblenden,
  * Startansicht) und gespeicherte Einstellungen älterer Fassungen nehmen ihn von
- * selbst auf — er erscheint am Ende der Reihenfolge.
+ * selbst auf — er erscheint an seinem Platz in `PROGRAMMREITER`.
  *
  * ── Tolerant lesen ──────────────────────────────────────────────────────────
  * `leseEinstellungen` wirft nie und liefert immer etwas Brauchbares: Was eine
@@ -20,13 +20,17 @@
 import { STANDARDPROFIL, leseProfil, type Profil } from '../produkt/regionen'
 
 export const PROGRAMMREITER = [
-  { id: 'pruefung', titel: 'Prüfung', hinweis: 'Probeabrechnung laden und gegen das Regelwerk prüfen' },
+  { id: 'dateiupload', titel: 'Dateiupload', hinweis: 'CON-Pakete hochladen, Versionen aktivieren und vergleichen' },
+  { id: 'pruefung', titel: 'Prüfung', hinweis: 'Die aktive Version gegen das Regelwerk prüfen' },
   { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Frage' },
   { id: 'regelwerk', titel: 'Regelwerk', hinweis: 'Alle Regeln der Prüfung zum Nachlesen' },
 ] as const
 
 export type Reiterkennung = (typeof PROGRAMMREITER)[number]['id']
 export const REITERKENNUNGEN: readonly Reiterkennung[] = PROGRAMMREITER.map((r) => r.id)
+/** Womit das Programm ohne eigene Wahl öffnet — ohne aktive Version zeigt die Prüfung den Weg zum Dateiupload. */
+const STANDARDSTART: Reiterkennung = 'pruefung'
+const ersatzstart = (sichtbar: readonly Reiterkennung[]) => (sichtbar.includes(STANDARDSTART) ? STANDARDSTART : sichtbar[0])
 const istReiter = (wert: unknown): wert is Reiterkennung => REITERKENNUNGEN.includes(wert as Reiterkennung)
 export const reiter = (id: Reiterkennung) => PROGRAMMREITER.find((r) => r.id === id)!
 
@@ -61,7 +65,7 @@ export const standardeinstellungen = (): Programmeinstellungen => ({
   fassung: 1,
   reihenfolge: [...REITERKENNUNGEN],
   ausgeblendet: [],
-  start: REITERKENNUNGEN[0],
+  start: STANDARDSTART,
   zuletzt: null,
   schmal: false,
   schrift: 'normal',
@@ -76,8 +80,14 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
   const r = (roh ?? {}) as Record<string, unknown>
   const liste = (wert: unknown) => [...new Set((Array.isArray(wert) ? wert : []).filter(istReiter))]
   const gespeichert = liste(r.reihenfolge)
-  // Reiter, die eine ältere Datei noch nicht kennt, kommen ans Ende.
-  const reihenfolge = [...gespeichert, ...REITERKENNUNGEN.filter((id) => !gespeichert.includes(id))]
+  // Reiter, die eine ältere Datei noch nicht kennt, kommen an ihren Platz im
+  // Standard: vor den nächsten Reiter, der dort nach ihnen steht — sonst ans Ende.
+  const reihenfolge = [...gespeichert]
+  REITERKENNUNGEN.forEach((id, stelle) => {
+    if (reihenfolge.includes(id)) return
+    const danach = REITERKENNUNGEN.slice(stelle + 1).find((x) => reihenfolge.includes(x))
+    reihenfolge.splice(danach ? reihenfolge.indexOf(danach) : reihenfolge.length, 0, id)
+  })
   let ausgeblendet = liste(r.ausgeblendet)
   // Mindestens ein Reiter bleibt sichtbar.
   if (ausgeblendet.length >= reihenfolge.length) ausgeblendet = []
@@ -86,7 +96,7 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     fassung: 1,
     reihenfolge,
     ausgeblendet,
-    start: r.start === 'zuletzt' ? 'zuletzt' : istReiter(r.start) && sichtbar.includes(r.start) ? r.start : sichtbar[0],
+    start: r.start === 'zuletzt' ? 'zuletzt' : istReiter(r.start) && sichtbar.includes(r.start) ? r.start : ersatzstart(sichtbar),
     zuletzt: istReiter(r.zuletzt) ? r.zuletzt : null,
     schmal: r.schmal === true,
     schrift: SCHRIFTGROESSEN.includes(r.schrift as Schriftgroesse) ? (r.schrift as Schriftgroesse) : 'normal',
@@ -107,7 +117,7 @@ export function sichtbareReiter(e: Programmeinstellungen): Reiterkennung[] {
 export function startreiter(e: Programmeinstellungen): Reiterkennung {
   const sichtbar = sichtbareReiter(e)
   const wunsch = e.start === 'zuletzt' ? e.zuletzt : e.start
-  return wunsch && sichtbar.includes(wunsch) ? wunsch : sichtbar[0]
+  return wunsch && sichtbar.includes(wunsch) ? wunsch : ersatzstart(sichtbar)
 }
 
 /** Schiebt einen Reiter um einen Platz nach oben (-1) oder unten (+1). */
@@ -125,7 +135,7 @@ export function setzeSichtbar(e: Programmeinstellungen, id: Reiterkennung, sicht
   const ausgeblendet = sichtbar ? e.ausgeblendet.filter((x) => x !== id) : [...new Set([...e.ausgeblendet, id])]
   if (ausgeblendet.length >= e.reihenfolge.length) return e
   const neu = { ...e, ausgeblendet }
-  return neu.start !== 'zuletzt' && ausgeblendet.includes(neu.start) ? { ...neu, start: sichtbareReiter(neu)[0] } : neu
+  return neu.start !== 'zuletzt' && ausgeblendet.includes(neu.start) ? { ...neu, start: ersatzstart(sichtbareReiter(neu)) } : neu
 }
 
 /**

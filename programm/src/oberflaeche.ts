@@ -8,13 +8,14 @@ import {
   hinweistext,
 } from '../../kern/kvabrechnung/konfiguration'
 import { dekodiereKvdt, leseKvdt } from '../../kern/kvabrechnung/kvdt'
-import { baueBestand, fehlendeVorquartale, juengstesQuartal, pruefe, type Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
+import { baueBestand, fehlendeVorquartale, pruefe, type Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import { quartalAlsText, quartalsbeginn, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import { REGELN, regel } from '../../kern/kvabrechnung/regeln'
 import type { Dateiinhalt, Hinweis, Hinweiskategorie, Quartal } from '../../kern/kvabrechnung/typen'
 import { imZeitraum, tageAusgeschrieben, tagetext, tagvorsatz } from '../../kern/kvabrechnung/leistungstage'
 import { SUCHGRUND_TEXT, suchePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
-import { dateistandText, waehleDateien } from '../../kern/kvabrechnung/dateiwahl'
+import { dateistandText } from '../../kern/kvabrechnung/dateiwahl'
+import { zeitraumText, type ConPaket } from '../../kern/kvabrechnung/conpaket'
 import { ebmWechsel } from '../../kern/kvabrechnung/programmoberflaeche'
 import { EBM_ERSTELLT, EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { h } from './dom'
@@ -23,6 +24,8 @@ import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEins
 import { seitenleiste, type Ansicht } from './seitenleiste'
 import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
 import { richteMeldungEin } from './meldung'
+import { dateiuploadAnsicht, paketdatum, vergissVergleich } from './dateiupload'
+import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
 
@@ -35,16 +38,17 @@ import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
  * soll klein bleiben und ohne Netz gebaut und geprüft werden können.
  *
  * ── Was auf dem Rechner bleibt ──────────────────────────────────────────────
- * Alles. Die Datei wird gelesen und wieder vergessen, sobald das Fenster
- * schließt. Dauerhaft merkt sich das Programm die Haken „erledigt" — im
- * eigenen Datenordner auf diesem Rechner, als Kennung aus Regel,
- * Patientennummer, Quartal und Ziffer — und die Einträge der Zifferneingabe
- * (`ziffern.ts`): Ziffer, Tag und Anzahl, ohne Patientenbezug.
+ * Alles. Die Probeabrechnungen kommen als CON-Pakete über den Reiter
+ * „Dateiupload" (`dateiupload.ts`); jeder Upload ist eine Version, genau eine
+ * ist aktiv, und nur gegen sie läuft die Prüfung hier. Dauerhaft merkt sich
+ * das Programm die Haken „erledigt" — je Version, im Datenordner auf diesem
+ * Rechner (`pakete.cjs`), als Kennung aus Regel, Patientennummer, Quartal und
+ * Ziffer — und die Einträge der Zifferneingabe (`ziffern.ts`): Ziffer, Tag und
+ * Anzahl, ohne Patientenbezug.
  *
- * Auf Wunsch (Einstellungen, Standard: ja) bewahrt das Programm außerdem die
- * geladenen Probeabrechnungen selbst auf — je Quartal die jüngste Fassung,
- * im Datenordner dieses Rechners (`dienste.cjs`). Das sind die einzigen
- * Patientendaten, die es speichert.
+ * Auf Wunsch (Einstellungen, Standard: ja) liegen die Versionen auf der
+ * Platte; sonst nur im Arbeitsspeicher, bis das Programm schließt. Ihre
+ * Dateien sind die einzigen Patientendaten, die es speichert.
  */
 
 declare const PROGRAMM_VERSION: string
@@ -67,9 +71,6 @@ interface GeleseneDatei {
   name: string
   geaendert: number
   inhalt: Dateiinhalt
-  /** Die Datei selbst — zum Speichern auf diesem Rechner. */
-  daten: Uint8Array
-  /** Für `waehleDateien`. */
   quartale: readonly Quartal[]
 }
 
@@ -98,8 +99,12 @@ const zustand = {
   kopiert: false,
   kopierfehler: false,
   suche: '',
-  /** Was beim Laden auffiel: ersetzte und nicht übernommene Fassungen. */
-  dateimeldungen: [] as string[],
+  /** Die Versionen (CON-Pakete) und welche aktiv ist — vom Hauptprozess. */
+  stand: null as Paketstand | null,
+  /** Die aktive Version, deren Dateien geladen sind. */
+  aktiv: null as ConPaket | null,
+  /** Einmal nach dem Update: Die bisherigen Probeabrechnungen sind jetzt Version v01. */
+  migration: null as string | null,
   /** Filter nach Leistungstag (`JJJJ-MM-TT`); leer heißt offen. */
   von: '',
   bis: '',
@@ -112,10 +117,12 @@ const zustand = {
   /** Das Programm ist eben in den Ordner „Programme" gezogen — woher? */
   umzug: null as 'abbild' | 'kopie' | null,
   liest: false,
-  erledigt: ladeErledigt(),
+  /** Haken „erledigt" der aktiven Version. */
+  erledigt: new Set<string>(),
 }
 
-function ladeErledigt(): Set<string> {
+/** Die Haken aus der Zeit vor den CON-Paketen — sie gehen bei der Migration an Version v01. */
+function ladeAlteHaken(): Set<string> {
   try {
     const roh: unknown = JSON.parse(localStorage.getItem(MERKER) ?? '[]')
     return new Set(Array.isArray(roh) ? roh.filter((x): x is string => typeof x === 'string') : [])
@@ -123,11 +130,20 @@ function ladeErledigt(): Set<string> {
     return new Set()
   }
 }
-function merkeErledigt(): void {
-  try {
-    localStorage.setItem(MERKER, JSON.stringify([...zustand.erledigt]))
-  } catch {
-    /* Ohne Speicher gelten die Haken bis zum Schließen. */
+/** Setzt oder nimmt Haken — gespeichert bei der aktiven Version. */
+function hake(schluessel: string[], an: boolean): void {
+  for (const s of schluessel) {
+    if (an) zustand.erledigt.add(s)
+    else zustand.erledigt.delete(s)
+  }
+  const id = zustand.aktiv?.id
+  if (id) {
+    void window.ziffernlotse?.pakete.setzeErledigt(id, schluessel, an).then((antwort) => {
+      if (!antwort.ok) {
+        zustand.fehler = 'Der Haken ließ sich nicht speichern. Er gilt, bis das Programm schließt.'
+        zeichne()
+      }
+    })
   }
 }
 
@@ -136,58 +152,7 @@ function rechne(): void {
   zustand.hinweise = zustand.bestand ? pruefe(zustand.bestand, zustand.gewaehlt, einstellungen.werte.profil) : []
 }
 
-/** Liest eine Datei; `null`, wenn sie keine Probeabrechnung ist. */
-function leseDatei(name: string, geaendert: number, daten: Uint8Array): GeleseneDatei | null {
-  try {
-    const inhalt = leseKvdt(dekodiereKvdt(daten))
-    return { name, geaendert, inhalt, daten, quartale: inhalt.quartale }
-  } catch {
-    return null
-  }
-}
-
-/**
- * Nimmt neue Dateien zu den geladenen dazu und behält je Quartal die jüngste
- * Fassung (`dateiwahl.ts`). Was weicht, wird auch auf der Platte entfernt; was
- * neu bleibt, wird gespeichert — sofern die Einstellung das will.
- */
-function uebernimm(neue: GeleseneDatei[], vomSpeicher = false): void {
-  const { behalten, verdraengt } = waehleDateien([...zustand.dateien, ...neue])
-  // Zwei Fassungen desselben Namens können nicht nebeneinander gespeichert werden: Die jüngere bleibt.
-  const jeName = new Map<string, GeleseneDatei>()
-  for (const d of behalten) jeName.set(d.name, d)
-  const bleibt = behalten.filter((d) => jeName.get(d.name) === d)
-
-  zustand.dateimeldungen = verdraengt.map(({ datei, durch }) => {
-    const quartale = datei.quartale.map(quartalAlsText).join(', ')
-    return neue.includes(datei)
-      ? `„${datei.name}“ (Stand ${dateistandText(datei.name, datei.geaendert)}) ist älter als die vorhandene Fassung von ${quartale} (Stand ${dateistandText(durch.name, durch.geaendert)}) und wurde nicht übernommen.`
-      : `${quartale}: Die neuere Fassung vom ${dateistandText(durch.name, durch.geaendert)} ersetzt die vom ${dateistandText(datei.name, datei.geaendert)}.`
-  })
-
-  const bruecke = window.ziffernlotse
-  if (bruecke && einstellungen.werte.abrechnungenSpeichern && !vomSpeicher) {
-    const weg = zustand.dateien.filter((d) => !bleibt.includes(d) && !bleibt.some((x) => x.name === d.name)).map((d) => d.name)
-    void (async () => {
-      if (weg.length > 0) await bruecke.abrechnungen.loesche(weg)
-      for (const d of bleibt.filter((x) => neue.includes(x))) {
-        const antwort = await bruecke.abrechnungen.speichere({ name: d.name, geaendert: d.geaendert, daten: d.daten })
-        if (!antwort.ok) {
-          zustand.fehler = antwort.meldung ?? 'Die Probeabrechnung ließ sich nicht speichern.'
-          zeichne()
-        }
-      }
-    })().catch(() => {
-      zustand.fehler = 'Die Probeabrechnungen ließen sich nicht speichern. Sie gelten, bis das Programm schließt.'
-      zeichne()
-    })
-  }
-
-  zustand.dateien = bleibt
-  const quartale = [...new Set(zustand.dateien.flatMap((d) => d.inhalt.quartale))].sort()
-  // Geprüft wird immer das jüngste geladene Quartal; alle älteren sind Vorgeschichte.
-  const juengstes = juengstesQuartal(quartale)
-  zustand.gewaehlt = juengstes ? [juengstes] : []
+function setzeAnsichtZurueck(): void {
   zustand.filter.clear()
   zustand.patient = null
   zustand.suche = ''
@@ -195,55 +160,88 @@ function uebernimm(neue: GeleseneDatei[], vomSpeicher = false): void {
   zustand.bis = ''
   zustand.ganz.clear()
   zustand.offen.clear()
+}
+
+/** Liest eine Datei; `null`, wenn sie keine Probeabrechnung ist. */
+function leseDatei(name: string, geaendert: number, daten: Uint8Array): GeleseneDatei | null {
+  try {
+    const inhalt = leseKvdt(dekodiereKvdt(daten))
+    return { name, geaendert, inhalt, quartale: inhalt.quartale }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Lädt Stand und aktive Version aus dem Hauptprozess. Geprüft wird das
+ * jüngste Quartal der aktiven Version; die älteren sind Vorgeschichte.
+ */
+async function ladeAktive(): Promise<void> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return
+  try {
+    zustand.stand = await bruecke.pakete.stand()
+    const id = zustand.stand.aktiv
+    if (!id) {
+      zustand.aktiv = null
+      zustand.dateien = []
+      zustand.gewaehlt = []
+      zustand.erledigt = new Set()
+    } else {
+      const antwort = await bruecke.pakete.lade(id)
+      if (!antwort.ok) {
+        zustand.fehler = antwort.meldung
+        zustand.aktiv = null
+        zustand.dateien = []
+        zustand.gewaehlt = []
+      } else {
+        const wechsel = zustand.aktiv?.id !== antwort.paket.id
+        zustand.aktiv = antwort.paket
+        zustand.erledigt = new Set(antwort.erledigt)
+        if (wechsel) {
+          zustand.dateien = antwort.dateien.flatMap((d) => leseDatei(d.name, d.geaendert, d.daten) ?? [])
+          zustand.gewaehlt = [antwort.paket.bis]
+          zustand.fehler = null
+          setzeAnsichtZurueck()
+        }
+      }
+    }
+  } catch {
+    zustand.fehler = 'Die CON-Pakete ließen sich nicht laden.'
+  }
   rechne()
 }
 
-async function lies(auswahl: FileList | File[]): Promise<void> {
-  const liste = [...auswahl].filter((d) => d.size > 0)
-  if (liste.length === 0) return
-  zustand.fehler = null
+/** Beim Start: bisherige Probeabrechnungen einmal als Version v01 übernehmen, dann die aktive Version laden. */
+async function ladePakete(): Promise<void> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return
   zustand.liest = true
   zeichne()
-
-  const gelesen: GeleseneDatei[] = []
-  for (const datei of liste) {
-    const eine = leseDatei(datei.name, datei.lastModified, new Uint8Array(await datei.arrayBuffer()))
-    if (eine) gelesen.push(eine)
-    else zustand.fehler = `„${datei.name}“ ließ sich nicht lesen.`
+  try {
+    const alteHaken = ladeAlteHaken()
+    const m = await bruecke.pakete.migriere([...alteHaken])
+    if (m.ok && m.gespeichert && alteHaken.size > 0) localStorage.removeItem(MERKER)
+    if (!m.ok && m.meldung) zustand.fehler = m.meldung
+    await ladeAktive()
+    if (m.migriert && zustand.aktiv) zustand.migration = `Ihre bisher gespeicherten Probeabrechnungen sind jetzt die Version ${zustand.aktiv.bezeichnung} — samt Ihren Haken „erledigt“. Neue Dateien laden Sie ab jetzt im Reiter „Dateiupload“ hoch.`
+  } catch {
+    zustand.fehler = 'Die CON-Pakete ließen sich nicht laden.'
   }
-  if (gelesen.length > 0 && gelesen.every((d) => d.quartale.length === 0)) zustand.fehler = 'In den Dateien wurden keine Scheine gefunden. Sind es Probeabrechnungen (.CON)?'
-  uebernimm(gelesen.filter((d) => d.quartale.length > 0))
   zustand.liest = false
   zeichne()
 }
 
-/** Beim Start: die auf diesem Rechner gespeicherten Probeabrechnungen wieder laden. */
-async function ladeGespeicherteAbrechnungen(): Promise<void> {
-  const bruecke = window.ziffernlotse
-  if (!bruecke || !einstellungen.werte.abrechnungenSpeichern) return
-  try {
-    const gespeichert = await bruecke.abrechnungen.lade()
-    if (gespeichert.length === 0) return
-    const gelesen = gespeichert.flatMap((d) => leseDatei(d.name, d.geaendert, d.daten) ?? [])
-    uebernimm(gelesen.filter((d) => d.quartale.length > 0), true)
-    zustand.dateimeldungen = []
+/** Einstellungen → Daten: alle Versionen entfernen — auch die gespeicherten. */
+function entfernePakete(): void {
+  void (async () => {
+    await window.ziffernlotse?.pakete.loescheAlle().catch(() => {})
+    vergissVergleich()
+    zustand.aktiv = null
+    zustand.patient = null
+    await ladeAktive()
     zeichne()
-  } catch {
-    zustand.fehler = 'Die gespeicherten Probeabrechnungen ließen sich nicht laden.'
-    zeichne()
-  }
-}
-
-/** Entfernt alle geladenen Probeabrechnungen — auch die gespeicherten. */
-function entferneAbrechnungen(): void {
-  zustand.dateien = []
-  zustand.gewaehlt = []
-  zustand.fehler = null
-  zustand.patient = null
-  zustand.dateimeldungen = []
-  void window.ziffernlotse?.abrechnungen.loescheAlle().catch(() => {})
-  rechne()
-  zeichne()
+  })()
 }
 
 interface Zeile {
@@ -379,6 +377,8 @@ function wechsle(ansicht: Ansicht): void {
   if (ansicht !== 'einstellungen') aendereEinstellungen({ ...einstellungen.werte, zuletzt: ansicht })
   zeichne()
   window.scrollTo(0, 0)
+  // Was sich an den Versionen geändert hat (Upload, Aktivierung, Vergleich), gilt sofort.
+  if ((ansicht === 'pruefung' || ansicht === 'dateiupload') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
 }
 
 const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h('h1', {}, reiter(id).titel), h('p', { class: 'fuss' }, reiter(id).hinweis))
@@ -388,16 +388,29 @@ const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h(
  * seinen in `programmoberflaeche.ts`) — TypeScript meldet, wenn einer fehlt.
  */
 const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[]; fenster?: HTMLDialogElement | null }> = {
+  dateiupload: () => ({
+    abschnitte: [
+      seitentitel('dateiupload'),
+      ...dateiuploadAnsicht({
+        stand: zustand.stand,
+        zeichne,
+        neuLaden: ladeAktive,
+        zurPruefung: () => wechsle('pruefung'),
+      }),
+    ],
+  }),
   pruefung: () => ({
     abschnitte: [
+      versionszeile(),
       seitentitel('pruefung'),
       h(
         'div',
         { class: 'sicher' },
         h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Alles bleibt auf diesem Rechner'), 'Die Probeabrechnung wird hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert werden — nur auf diesem Rechner — die Haken „erledigt“, die Zifferneingabe und, wenn eingeschaltet, die geladenen Probeabrechnungen. Nach außen geht die Frage, ob es eine neuere Fassung gibt — ohne Daten. Und, nur auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.')
+        h('div', {}, h('strong', {}, 'Alles bleibt auf diesem Rechner'), 'Die Probeabrechnung wird hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert werden — nur auf diesem Rechner — die CON-Pakete (wenn eingeschaltet), die Haken „erledigt“ je Version und die Zifferneingabe. Nach außen geht die Frage, ob es eine neuere Fassung gibt — ohne Daten. Und, nur auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.')
       ),
-      dateikarte(),
+      zustand.migration ? migrationshinweis() : null,
+      paketkarte(),
       ergebnis(),
     ],
   }),
@@ -405,60 +418,60 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 
-function dateikarte(): HTMLElement {
-  const feld = h('input', {
-    type: 'file',
-    multiple: true,
-    accept: '.con,.CON',
-    hidden: true,
-    'aria-label': 'Probeabrechnungen auswählen',
-    change: (e) => {
-      const ziel = e.target as HTMLInputElement
-      if (ziel.files) void lies(ziel.files)
-      ziel.value = ''
-    },
-  })
-  const ablage = h(
+/** Oben in der Prüfung, fest stehend: gegen welche Version sie läuft. */
+function versionszeile(): HTMLElement | null {
+  const p = zustand.aktiv
+  if (!p) return null
+  return h(
     'div',
-    {
-      class: 'ablage',
-      dragover: (e) => {
-        e.preventDefault()
-        ablage.classList.add('zieht')
-      },
-      dragleave: () => ablage.classList.remove('zieht'),
-      drop: (e) => {
-        e.preventDefault()
-        ablage.classList.remove('zieht')
-        const dateien = (e as DragEvent).dataTransfer?.files
-        if (dateien && !zustand.liest) void lies(dateien)
-      },
-    },
-    h('p', {}, zustand.liest ? 'Lese …' : '.CON-Dateien aus InterARZT hierher ziehen oder auswählen.'),
-    feld,
-    h('button', { class: 'knopf haupt', disabled: zustand.liest, click: () => feld.click() }, zustand.dateien.length > 0 ? 'Weitere Dateien hinzufügen' : 'Dateien auswählen'),
-    zustand.dateien.length > 0 &&
-      h(
-        'button',
-        {
-          class: 'knopf',
-          disabled: zustand.liest,
-          click: entferneAbrechnungen,
+    { class: 'versionszeile', role: 'status', id: 'aktive-version' },
+    h('span', { class: 'beschriftung' }, 'Aktive Version'),
+    h('b', { class: 'bezeichnung' }, p.bezeichnung),
+    h('span', {}, `Quartalszeitraum ${zeitraumText(p.von, p.bis)}`),
+    h('span', {}, `hochgeladen am ${paketdatum(p)}`),
+    h('button', { class: 'textknopf', id: 'version-wechseln', click: () => wechsle('dateiupload') }, 'Version wechseln')
+  )
+}
+
+function migrationshinweis(): HTMLElement {
+  return h(
+    'div',
+    { class: 'aktualisierung', role: 'status' },
+    h('div', {}, h('strong', {}, 'Neu: Reiter „Dateiupload“'), zustand.migration ?? ''),
+    h(
+      'button',
+      {
+        class: 'knopf',
+        click: () => {
+          zustand.migration = null
+          zeichne()
         },
-        'Alle entfernen'
-      )
+      },
+      'Verstanden'
+    )
   )
+}
 
-  const karte = h(
-    'section',
-    { class: 'karte dateien' },
-    h('h2', {}, '1 · Probeabrechnung laden'),
-    h('p', { class: 'hinweis' }, 'Das laufende Quartal und mindestens die drei Quartale davor — vier Dateien oder mehr. Geprüft wird immer nur das jüngste Quartal; die älteren sind die Vorgeschichte, mit der die Regeln zu Chronikerpauschale, Vorsorge-Fristen und Krankheitsfall urteilen.'),
-    ablage
-  )
+/** Die Quartale der aktiven Version und ihre Rolle — oder, ohne aktive Version, der Weg zum Upload. */
+function paketkarte(): HTMLElement {
+  const karte = h('section', { class: 'karte dateien' })
   if (zustand.fehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, zustand.fehler))
-  for (const meldung of zustand.dateimeldungen) karte.append(h('p', { class: 'vorschau', role: 'status' }, meldung))
+  if (!zustand.aktiv) {
+    karte.append(
+      h('h2', {}, zustand.liest ? 'Lade …' : 'Keine Version aktiv'),
+      zustand.liest
+        ? ''
+        : h(
+            'div',
+            { class: 'ohne-version', id: 'keine-version' },
+            h('p', {}, 'Geprüft wird immer die aktive Version eines CON-Pakets — die .con-Dateien der letzten 4 Quartale. Noch ist keine aktiv.'),
+            h('button', { class: 'knopf haupt', id: 'zum-upload', click: () => wechsle('dateiupload') }, 'Zum Dateiupload')
+          )
+    )
+    return karte
+  }
 
+  karte.append(h('h2', {}, '1 · Quartale der aktiven Version'))
   const b = zustand.bestand
   if (b) {
     const herkunft = new Map<Quartal, GeleseneDatei>()
@@ -488,22 +501,12 @@ function dateikarte(): HTMLElement {
     const fehlend = zustand.gewaehlt[0] ? fehlendeVorquartale(b, zustand.gewaehlt[0]) : []
     if (fehlend.length > 0) {
       karte.append(
-        h('p', { class: 'warnung', role: 'status' }, `Für die Prüfung von ${quartalAlsText(zustand.gewaehlt[0])} fehlt die Vorgeschichte: ${fehlend.map(quartalAlsText).join(', ')}. Bitte diese ${fehlend.length === 1 ? 'Datei' : 'Dateien'} hinzufügen — bis dahin melden die Regeln, die zurückblicken (Chronikerpauschale, Vorsorge-Fristen, Krankheitsfall), weniger. Sie raten nicht.`)
+        h('p', { class: 'warnung', role: 'status' }, `Für die Prüfung von ${quartalAlsText(zustand.gewaehlt[0])} fehlt die Vorgeschichte: ${fehlend.map(quartalAlsText).join(', ')}. Bitte im Reiter „Dateiupload“ ein vollständiges CON-Paket hochladen — bis dahin melden die Regeln, die zurückblicken (Chronikerpauschale, Vorsorge-Fristen, Krankheitsfall), weniger. Sie raten nicht.`)
       )
     } else if (zustand.gewaehlt[0]) {
-      karte.append(h('p', { class: 'erfolg' }, `Geprüft wird ${quartalAlsText(zustand.gewaehlt[0])} mit vollständiger Vorgeschichte (${b.quartale.length} Quartale geladen). Zu den älteren Quartalen gibt es keine Vorschläge.`))
+      karte.append(h('p', { class: 'erfolg' }, `Geprüft wird ${quartalAlsText(zustand.gewaehlt[0])} mit vollständiger Vorgeschichte (${b.quartale.length} Quartale). Zu den älteren Quartalen gibt es keine Vorschläge.`))
     }
-    karte.append(
-      h(
-        'p',
-        { class: 'fuss oben' },
-        !window.ziffernlotse
-          ? ''
-          : einstellungen.werte.abrechnungenSpeichern
-            ? 'Die Dateien sind auf diesem Rechner gespeichert und beim nächsten Start wieder da. Eine neuere Fassung desselben Quartals ersetzt die gespeicherte. Abschalten und löschen: Einstellungen → Daten.'
-            : 'Die Dateien werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'
-      )
-    )
+    if (zustand.stand && !zustand.stand.speichert) karte.append(h('p', { class: 'fuss oben' }, 'Die Versionen werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'))
     if (b.uebersprungen > 0) karte.append(h('p', { class: 'fuss oben' }, `${b.uebersprungen} Schein(e) aus Notfalldienst, Vertretung oder belegärztlicher Behandlung wurden nicht geprüft.`))
     for (const w of new Set(b.warnungen)) karte.append(h('p', { class: 'fuss' }, w))
   }
@@ -681,9 +684,7 @@ function ergebnis(): HTMLElement | null {
                 'aria-label': `${z.hinweis.gop} bei ${z.person} erledigt`,
                 title: 'Erledigt',
                 change: (e) => {
-                  if ((e.target as HTMLInputElement).checked) zustand.erledigt.add(z.hinweis.schluessel)
-                  else zustand.erledigt.delete(z.hinweis.schluessel)
-                  merkeErledigt()
+                  hake([z.hinweis.schluessel], (e.target as HTMLInputElement).checked)
                   zeichne()
                 },
               }),
@@ -1135,9 +1136,7 @@ function hinweiszeile(z: Zeile, mitRegel: boolean): HTMLElement {
       'aria-label': `${z.hinweis.gop} erledigt`,
       title: 'Erledigt',
       change: (e) => {
-        if ((e.target as HTMLInputElement).checked) zustand.erledigt.add(z.hinweis.schluessel)
-        else zustand.erledigt.delete(z.hinweis.schluessel)
-        merkeErledigt()
+        hake([z.hinweis.schluessel], (e.target as HTMLInputElement).checked)
         zeichne()
       },
     }),
@@ -1250,8 +1249,7 @@ function patientenfenster(): HTMLDialogElement | null {
           class: 'knopf',
           disabled: offen.length === 0,
           click: () => {
-            for (const z of alle) zustand.erledigt.add(z.hinweis.schluessel)
-            merkeErledigt()
+            hake(alle.map((z) => z.hinweis.schluessel), true)
             zeichne()
           },
         },
@@ -1385,15 +1383,19 @@ function zeichne(fokus?: string): void {
         erledigt: zustand.erledigt.size,
         loescheErledigt: () => {
           zustand.erledigt.clear()
-          merkeErledigt()
+          if (zustand.aktiv) void window.ziffernlotse?.pakete.loescheErledigt(zustand.aktiv.id).catch(() => {})
         },
         ebm: { stand: EBM_STAND, erstellt: EBM_ERSTELLT },
-        abrechnungen: zustand.dateien.length,
-        // Eingeschaltet, während schon Dateien geladen sind: Die kommen jetzt auf die Platte.
+        abrechnungen: zustand.stand?.pakete.length ?? 0,
+        // Eingeschaltet: Was nur im Arbeitsspeicher lag, kommt jetzt auf die Platte.
         speichereAbrechnungen: () => {
-          for (const d of zustand.dateien) void window.ziffernlotse?.abrechnungen.speichere({ name: d.name, geaendert: d.geaendert, daten: d.daten }).catch(() => {})
+          void window.ziffernlotse?.pakete.sichere().then(() => ladeAktive()).then(() => zeichne()).catch(() => {})
         },
-        loescheAbrechnungen: entferneAbrechnungen,
+        // Ausgeschaltet: Die Dateien verschwinden von der Platte, die Versionen bleiben bis zum Schließen.
+        vergissAbrechnungen: () => {
+          void window.ziffernlotse?.pakete.nurImArbeitsspeicher().then(() => ladeAktive()).then(() => zeichne()).catch(() => {})
+        },
+        loescheAbrechnungen: entfernePakete,
         profilGeaendert: () => {
           rechne()
         },
@@ -1515,7 +1517,7 @@ void ladeEinstellungen().then(async () => {
   if (!einstellungen.werte.ebmGesehen) aendereEinstellungen({ ...einstellungen.werte, ebmGesehen: `${EBM_STAND}|${EBM_ERSTELLT}` })
   zeichne()
   void ladeZiffern(zeichne)
-  void ladeGespeicherteAbrechnungen()
+  void ladePakete()
   // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).
   richteMeldungEin(() => ({
     ansicht: zustand.ansicht === 'einstellungen' ? 'Einstellungen' : reiter(zustand.ansicht).titel,

@@ -110,7 +110,7 @@ details[open] summary .pfeil { transform: rotate(180deg); }
 
 .karte.eng { margin-bottom: 14px; }
 .hinweis.ohne { margin-bottom: 0 !important; }
-.b-quartal { width: 90px; } .b-faelle { width: 80px; } .b-pruefen { width: 70px; }
+.b-quartal { width: 90px; } .b-faelle { width: 80px; } .b-pruefen { width: 120px; }
 .fuss.oben { margin-top: 10px; }
 details.klappe { background: #fff; color: var(--tinte); border: 0; border-top: 1px solid var(--linie); }
 .zeile-h .person, .zeile-h .text { display: block; }
@@ -439,3 +439,42 @@ dialog.meldung .danke svg { width: 44px; height: 44px; color: var(--gruen); }
 dialog.meldung .danke p { color: var(--tinte-2); max-width: 460px; }
 @media (max-width: 640px) { .artwahlen { grid-template-columns: 1fr; } }
 @media print { .kaefer, dialog.meldung { display: none !important; } }
+
+/* ── CON-Pakete: Dateiupload und aktive Version ── */
+.versionszeile { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: 12px; padding: 8px 14px; margin-bottom: 14px; font-size: 14px; box-shadow: 0 2px 6px rgba(15, 23, 42, .06); }
+.versionszeile .beschriftung { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--marke); }
+.versionszeile .bezeichnung { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.versionszeile .textknopf { color: var(--marke); font-weight: 600; }
+.ohne-version p { color: var(--tinte-2); margin: 4px 0 12px; }
+.auswahlliste { list-style: none; padding: 0; margin: 12px 0; border: 1px solid var(--linie); border-radius: 12px; }
+.auswahlliste li { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
+.auswahlliste li + li { border-top: 1px solid #f1f5f9; }
+.auswahlliste .dateiname { flex: 1; overflow-wrap: anywhere; }
+.auswahlliste .fuss { margin: 0; }
+.kommentarfeld, .kommentarbearbeitung input { flex: 1 1 320px; min-height: 42px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 12px; background: #fff; }
+.kommentarbearbeitung { display: flex; gap: 6px; align-items: center; }
+.kommentarbearbeitung input { min-height: 34px; flex: 1 1 auto; min-width: 0; }
+.leiste.filter input[type="search"] { flex: 1 1 200px; }
+.versionstabelle .v-name { width: 23%; } .versionstabelle .v-zeitraum { width: 136px; } .versionstabelle .v-datum { width: 128px; } .versionstabelle .v-status { width: 92px; } .versionstabelle .v-aktion { width: 190px; }
+.versionstabelle td.kommentar .knopf.klein { min-height: 28px; padding: 0 8px; margin-left: 6px; vertical-align: middle; }
+.versionstabelle tr.aktiv > td { background: var(--marke-hell); }
+.versionstabelle td.aktionen { text-align: right; overflow: visible; }
+.versionstabelle td.aktionen .knopf + .knopf { margin-left: 6px; }
+.versionstabelle td.kommentar { white-space: normal; overflow-wrap: anywhere; }
+.sortierknopf { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.sortierknopf:hover { color: var(--tinte); }
+.sortierknopf:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.textknopf.bezeichnung { margin: 0; padding: 0; text-decoration: none; color: var(--tinte); font-weight: 600; font-size: 14px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.paketdateien > td { white-space: normal; background: var(--grund); padding: 8px 12px 12px; }
+.paketdateien table { margin-top: 6px; }
+td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.karte .leer { color: var(--tinte-3); font-size: 14px; padding: 10px 0; }
+.karte.vergleich .wahl { display: inline-flex; flex-direction: column; gap: 2px; }
+.karte.vergleich .wahl select { max-width: 360px; }
+.kacheln.drei { grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
+.vergleich-behoben { --akzent: var(--gruen); background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
+.vergleich-weiterhin { --akzent: var(--gelb); background: var(--gelb-hell); border-color: var(--gelb-rand); color: var(--gelb-tinte); }
+.vergleich-neu { --akzent: var(--rot); background: var(--rot-hell); border-color: var(--rot-rand); color: var(--rot-tinte); }
+.vergleichstabelle .g-ergebnis { width: 130px; } .vergleichstabelle .g-ziffer { width: 80px; } .vergleichstabelle .g-person { width: 24%; } .vergleichstabelle .g-status { width: 140px; }
+.vergleichstabelle td.befundtext { white-space: normal; }
+@media print { .versionszeile { position: static; box-shadow: none; } }

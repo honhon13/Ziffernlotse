@@ -8,7 +8,8 @@
  *
  *   ziffern    die Einträge der Zifferneingabe lesen und speichern (eine Datei
  *              im Datenordner des Programms)
- *   abrechnungen   geladene Probeabrechnungen auf diesem Rechner aufbewahren, laden, entfernen
+ *   pakete     CON-Pakete (Versionen) hochladen, aktivieren, vergleichen, laden;
+ *              Erledigt-Haken je Version
  *   einstellungen  Reihenfolge der Reiter, Startansicht, Darstellung lesen und speichern
  *   programm   nach Updates suchen, den Datenordner im Dateimanager öffnen
  *   lizenz     den Lizenzschlüssel eintragen und entfernen, den Stand erfahren
@@ -26,12 +27,19 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     lade: () => ipcRenderer.invoke('ziffern:lade'),
     speichere: (daten) => ipcRenderer.invoke('ziffern:speichere', daten),
   },
-  abrechnungen: {
-    lade: () => ipcRenderer.invoke('abrechnungen:lade'),
-    anzahl: () => ipcRenderer.invoke('abrechnungen:anzahl'),
-    speichere: (datei) => ipcRenderer.invoke('abrechnungen:speichere', datei),
-    loesche: (namen) => ipcRenderer.invoke('abrechnungen:loesche', namen),
-    loescheAlle: () => ipcRenderer.invoke('abrechnungen:loescheAlle'),
+  pakete: {
+    stand: () => ipcRenderer.invoke('pakete:stand'),
+    hochladen: (eingabe) => ipcRenderer.invoke('pakete:hochladen', eingabe),
+    aktiviere: (id) => ipcRenderer.invoke('pakete:aktiviere', id),
+    kommentiere: (id, text) => ipcRenderer.invoke('pakete:kommentiere', id, text),
+    lade: (id) => ipcRenderer.invoke('pakete:lade', id),
+    setzeErledigt: (id, schluessel, erledigt) => ipcRenderer.invoke('pakete:setzeErledigt', id, schluessel, erledigt),
+    loescheErledigt: (id) => ipcRenderer.invoke('pakete:loescheErledigt', id),
+    vergleiche: (basis, neu) => ipcRenderer.invoke('pakete:vergleiche', basis, neu),
+    migriere: (erledigt) => ipcRenderer.invoke('pakete:migriere', erledigt),
+    sichere: () => ipcRenderer.invoke('pakete:sichere'),
+    nurImArbeitsspeicher: () => ipcRenderer.invoke('pakete:nurImArbeitsspeicher'),
+    loescheAlle: () => ipcRenderer.invoke('pakete:loescheAlle'),
   },
   einstellungen: {
     lade: () => ipcRenderer.invoke('einstellungen:lade'),

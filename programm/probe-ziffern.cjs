@@ -174,18 +174,18 @@ dienst.listen(0, '127.0.0.1', () => {
         await trageLizenzEin(OHNE_KI)
         await bis(`document.getElementById('wurzel').innerText.includes('Lizenz gültig bis')`, 'eine gültige Lizenz wird angenommen')
         await knopf('Prüfung')
-        await bis(`!!document.querySelector('input[type=file]')`, 'mit Lizenz ist die Prüfung wieder offen')
+        await bis(`!!document.getElementById('keine-version')`, 'mit Lizenz ist die Prüfung wieder offen')
         await bild('entsperrt')
       } else if (zweiter) {
         // Die Einstellungen des ersten Durchgangs gelten nach dem Neustart: Reihenfolge, schmale Leiste, Startreiter.
         await bis(`!!document.getElementById('ziffernsuche')`, 'das Programm öffnet mit dem eingestellten Reiter')
         pruefe(!(await js(`!!document.querySelector('dialog.einrichtung')`)), 'die Einrichtung erscheint kein zweites Mal')
-        pruefe((await js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)) === 'Zifferneingabe,Prüfung', 'Reihenfolge und Ausblenden überstehen den Neustart')
+        pruefe((await js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)) === 'Zifferneingabe,Dateiupload,Prüfung', 'Reihenfolge und Ausblenden überstehen den Neustart')
         pruefe(await js(`document.querySelector('.rahmen').classList.contains('schmal')`), 'die schmale Leiste übersteht den Neustart')
         pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz übersteht den Neustart')
         await knopf('Einstellungen')
         await klick('#standard')
-        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 3 && !document.querySelector('.rahmen').classList.contains('schmal')`, '„Einstellungen zurücksetzen" stellt den Standard wieder her')
+        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 4 && !document.querySelector('.rahmen').classList.contains('schmal')`, '„Einstellungen zurücksetzen" stellt den Standard wieder her')
         pruefe(!(await js(`!!document.querySelector('dialog.einrichtung')`)) && (await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'Zurücksetzen lässt Praxis und Einrichtung stehen')
         await knopf('Zifferneingabe')
         await bis(`!!document.getElementById('ziffernsuche')`, 'Zifferneingabe öffnet sich')
@@ -300,11 +300,11 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.querySelectorAll('.auswahl li').length === 1`, 'der Vorschlag kommt in die Auswahl')
         await js(`document.querySelector('.auswahl button[aria-label$="aus der Auswahl nehmen"]').click()`)
 
-        // Mit einer (erfundenen) Probeabrechnung: Zählwerte übernehmen — nur wenn eine Datei angegeben ist.
+        // Mit einem (erfundenen) CON-Paket: Zählwerte übernehmen — nur wenn ein Ordner mit den 4 .con-Dateien angegeben ist.
         if (process.env.ZL_PROBE_CON) {
-          const bytes = [...fs.readFileSync(process.env.ZL_PROBE_CON)]
+          const dateien = fs.readdirSync(process.env.ZL_PROBE_CON).filter((n) => /\.con$/i.test(n)).map((n) => ({ name: n, bytes: [...fs.readFileSync(path.join(process.env.ZL_PROBE_CON, n))] }))
+          await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
           await knopf('Prüfung')
-          await js(`(() => { const feld = document.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JSON.stringify(bytes)})], 'probe.CON')); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
           await bis(`document.querySelectorAll('.kachel').length > 0`, 'die Probeabrechnung ist gelesen', 15000)
           await bild('ergebnis')
           await knopf('Zifferneingabe')
@@ -319,13 +319,15 @@ dienst.listen(0, '127.0.0.1', () => {
 
         // Einstellungen: Reihenfolge der Reiter ändern, Leiste schmal — beides landet in der Datei.
         const reiterfolge = () => js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)
-        pruefe((await reiterfolge()) === 'Prüfung,Zifferneingabe,Regelwerk', 'die Seitenleiste zeigt die Reiter in der Standardfolge')
+        pruefe((await reiterfolge()) === 'Dateiupload,Prüfung,Zifferneingabe,Regelwerk', 'die Seitenleiste zeigt die Reiter in der Standardfolge')
         await knopf('Einstellungen')
         await bis(`!!document.getElementById('hoch-ziffern')`, 'die Einstellungen öffnen sich')
         await klick('#hoch-ziffern')
+        await warte(150)
+        await klick('#hoch-ziffern')
         await bis(`document.querySelector('.seitenleiste nav .reiter').textContent.trim() === 'Zifferneingabe'`, 'Zifferneingabe rückt in der Seitenleiste nach oben')
         await klick('#zeigen-regelwerk')
-        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 2`, 'ein ausgeblendeter Reiter verschwindet aus der Leiste')
+        await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 3`, 'ein ausgeblendeter Reiter verschwindet aus der Leiste')
         await js(`(() => { const s = document.getElementById('startreiter'); s.value = 'ziffern'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
         await klick('#schmal')
         await bis(`document.querySelector('.rahmen').classList.contains('schmal')`, 'die Seitenleiste wird schmal')
@@ -334,7 +336,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await bild('einstellungen-geaendert')
         await warte(300)
         const gespeichert = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
-        pruefe(gespeichert.reihenfolge.join() === 'ziffern,pruefung,regelwerk' && gespeichert.ausgeblendet.join() === 'regelwerk' && gespeichert.schmal === true && gespeichert.start === 'ziffern', 'die Einstellungen stehen in der Datei')
+        pruefe(gespeichert.reihenfolge.join() === 'ziffern,dateiupload,pruefung,regelwerk' && gespeichert.ausgeblendet.join() === 'regelwerk' && gespeichert.schmal === true && gespeichert.start === 'ziffern', 'die Einstellungen stehen in der Datei')
 
         // Das Fenster selbst hat weiter kein Netz.
         const netz = await js(`fetch(${JSON.stringify(process.env.ZL_DIENST_PROBE + '/api/programm/ki')}).then(() => 'offen', () => 'zu')`)

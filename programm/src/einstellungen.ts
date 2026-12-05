@@ -30,6 +30,7 @@ export const e = {
   update: null as null | 'sucht' | 'neuer' | 'aktuell' | 'unerreichbar',
   ordner: null as string | null,
   hakenFrage: false,
+  paketFrage: false,
   standardFrage: false,
 }
 
@@ -71,6 +72,7 @@ export interface Einstellungsumfeld {
   /** Wie viele Probeabrechnungen gerade geladen sind — und was die Einstellung dazu auslöst. */
   abrechnungen: number
   speichereAbrechnungen: () => void
+  vergissAbrechnungen: () => void
   loescheAbrechnungen: () => void
   /** Nach einem anderen KV-Bezirk oder einer anderen Fachgruppe gelten andere Regeln: neu prüfen. */
   profilGeaendert: () => void
@@ -190,16 +192,16 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Daten auf diesem Rechner',
-      'Gespeichert sind die Erledigt-Haken der Prüfung, die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die geladenen Probeabrechnungen. Nur die Probeabrechnungen enthalten Patientendaten.',
+      'Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten.',
       schalter(
         'abrechnungen-speichern',
         e.werte.abrechnungenSpeichern,
         'Probeabrechnungen auf diesem Rechner speichern',
-        `Die geladenen .CON-Dateien bleiben im Datenordner und sind beim nächsten Start wieder da; je Quartal nur die jüngste Fassung. Sie enthalten Namen, Geburtsdaten und Diagnosen: Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist. Ausschalten löscht die gespeicherten Dateien sofort.`,
+        `Die hochgeladenen CON-Pakete (alle Versionen) bleiben im Datenordner und sind beim nächsten Start wieder da. Sie enthalten Namen, Geburtsdaten und Diagnosen: Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist. Ausschalten löscht die gespeicherten Dateien sofort; die Versionen gelten dann, bis das Programm schließt.`,
         (an) => {
           aendereEinstellungen({ ...e.werte, abrechnungenSpeichern: an })
           if (an) u.speichereAbrechnungen()
-          else void window.ziffernlotse?.abrechnungen.loescheAlle().catch(() => {})
+          else u.vergissAbrechnungen()
           u.zeichne('abrechnungen-speichern')
         },
         !window.ziffernlotse
@@ -222,7 +224,19 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           'Datenordner öffnen'
         ),
         h('button', { class: 'knopf', click: () => u.geheZu('ziffern') }, 'Zifferneingabe: Werte zurücksetzen …'),
-        h('button', { id: 'abrechnungen-loeschen', class: 'knopf', disabled: u.abrechnungen === 0, click: u.loescheAbrechnungen }, `Probeabrechnungen entfernen (${u.abrechnungen})`),
+        h(
+          'button',
+          {
+            id: 'abrechnungen-loeschen',
+            class: 'knopf',
+            disabled: u.abrechnungen === 0 || e.paketFrage,
+            click: () => {
+              e.paketFrage = true
+              u.zeichne('pakete-ja')
+            },
+          },
+          `Alle CON-Pakete entfernen (${u.abrechnungen} ${u.abrechnungen === 1 ? 'Version' : 'Versionen'})`
+        ),
         e.hakenFrage
           ? null
           : h(
@@ -236,7 +250,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
                   u.zeichne('haken-ja')
                 },
               },
-              `Erledigt-Haken löschen (${u.erledigt.toLocaleString('de-DE')})`
+              `Erledigt-Haken der aktiven Version löschen (${u.erledigt.toLocaleString('de-DE')})`
             )
       ),
       e.hakenFrage
@@ -264,6 +278,37 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
                 click: () => {
                   e.hakenFrage = false
                   u.zeichne('haken-loeschen')
+                },
+              },
+              'Abbrechen'
+            )
+          )
+        : null,
+      e.paketFrage
+        ? h(
+            'div',
+            { class: 'leiste unten rueckfrage' },
+            h('span', {}, `Alle ${u.abrechnungen} Versionen samt Dateien und Haken von diesem Rechner entfernen? Das lässt sich nicht rückgängig machen.`),
+            h(
+              'button',
+              {
+                id: 'pakete-ja',
+                class: 'knopf gefahr',
+                click: () => {
+                  u.loescheAbrechnungen()
+                  e.paketFrage = false
+                  u.zeichne()
+                },
+              },
+              'Ja, alle entfernen'
+            ),
+            h(
+              'button',
+              {
+                class: 'knopf',
+                click: () => {
+                  e.paketFrage = false
+                  u.zeichne('abrechnungen-loeschen')
                 },
               },
               'Abbrechen'

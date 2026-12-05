@@ -1,5 +1,10 @@
-// Erzeugt erfundene Probeabrechnungen für `probe-speicher.cjs` — mit dem Testwerkzeug der Anwendung.
+// Erzeugt erfundene Probeabrechnungen für die Proben im echten Fenster — mit dem Testwerkzeug der Anwendung.
 //   node probe-dateien.mjs <Zielordner>
+//
+//   alt.CON, neu.CON, q3.CON   einzelne Dateien
+//   paket-v1/  4 Quartale 4/2025 – 3/2026; Patient 1 hat die Versichertenpauschale in 3/2026 doppelt
+//   paket-v2/  dieselben Quartale, korrigiert: Patient 1 richtig, dafür Patient 3 doppelt
+//   paket-v3/  4 Quartale 1/2026 – 4/2026
 import { buildSync } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -19,3 +24,28 @@ const datei = (name, quartal, tag, gops, nachname) =>
 datei('alt.CON', '2026-4', '2026-11-02', ['03004'], 'Erfundenalt')
 datei('neu.CON', '2026-4', '2026-11-02', ['03004', '03004'], 'Erfundenneu')
 datei('q3.CON', '2026-3', '2026-08-03', ['03004'], 'Erfundenalt')
+
+// ── CON-Pakete ───────────────────────────────────────────────────────────────
+const tagIm = (q) => {
+  const [jahr, n] = q.split('-')
+  return `${jahr}-${String((Number(n) - 1) * 3 + 2).padStart(2, '0')}-03`
+}
+const paketdatei = (q, doppelt, letztes) =>
+  baueTestdatei(
+    ['1', '2', '3', '4', '5'].map((nr) => ({
+      patientennummer: nr,
+      name: `Erfunden${nr}`,
+      vorname: 'Probe',
+      quartal: q,
+      geburtsdatum: '1950-01-01',
+      leistungen: (q === letztes && nr === doppelt ? ['03000', '03000'] : ['03000']).map((gop) => ({ datum: tagIm(q), gop })),
+      diagnosen: [['E11.9', 'G']],
+    }))
+  )
+const paket = (ordner, quartale, doppelt, stand) => {
+  mkdirSync(join(ziel, ordner), { recursive: true })
+  for (const q of quartale) writeFileSync(join(ziel, ordner, `Z0100_${q}_${stand}.CON`), paketdatei(q, doppelt, quartale.at(-1)), 'latin1')
+}
+paket('paket-v1', ['2025-4', '2026-1', '2026-2', '2026-3'], '1', '01.12.2026_09.00')
+paket('paket-v2', ['2025-4', '2026-1', '2026-2', '2026-3'], '3', '05.12.2026_10.15')
+paket('paket-v3', ['2026-1', '2026-2', '2026-3', '2026-4'], '2', '05.12.2026_11.30')

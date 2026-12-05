@@ -86,8 +86,14 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`document.getElementById('einrichtung-fertig').click()`)
       await bis(`!document.querySelector('dialog.einrichtung')`, 'die Einrichtung ist erledigt')
-      const bytes = [...fs.readFileSync(path.join(vorlagen, 'neu.CON'))]
-      await js(`(() => { const feld = document.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JSON.stringify(bytes)})], 'Z0100_27.11.2026_13.41.CON')); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      // Ein CON-Paket über den Reiter „Dateiupload" hochladen; es wird gleich aktiv, die Prüfung zeigt es.
+      const paket = path.join(vorlagen, 'paket-v1')
+      const dateien = fs.readdirSync(paket).map((n) => ({ name: n, bytes: [...fs.readFileSync(path.join(paket, n))] }))
+      await js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === 'Dateiupload').click()`)
+      await js(`(() => { const feld = document.getElementById('con-dateien'); const dt = new DataTransfer(); for (const d of ${JSON.stringify(dateien)}) dt.items.add(new File([new Uint8Array(d.bytes)], d.name)); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await js(`document.getElementById('paket-hochladen').click()`)
+      await bis(`!!document.getElementById('upload-erfolg')`, 'das CON-Paket ist hochgeladen')
+      await js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === 'Prüfung').click()`)
       await bis(`document.querySelectorAll('[data-geheim]').length > 1`, 'nach dem Laden stehen Namen und Nummern als „geheim" markiert im Fenster')
       await bis(`!!document.querySelector('.kaefer')`, 'der Käfer steht unten rechts')
       const ort = await js(`(() => { const r = document.querySelector('.kaefer').getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)] })()`)
