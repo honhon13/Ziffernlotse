@@ -20,6 +20,10 @@ Dieses Repository enthält das ganze Produkt:
 - **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst), jährlich abgerechnet über Paddle — `kern/produkt/tarife.ts`.
 - Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
 
+## Neuerungen je Update
+
+Was eine neue Fassung bringt, steht in `kern/produkt/neuerungen.ts`: je Änderung ein Eintrag mit höchstens zwei Sätzen, bei neuen Funktionen dazu die Schritte einer Tour durch das Programm. Das Programm zeigt nach einem Update alle Einträge, die die Praxis noch nicht gesehen hat (auch über mehrere übersprungene Fassungen). Jede Änderung, die eine Praxis bemerkt, bekommt dort einen Eintrag; `npm test` prüft Länge, Art und Ziele der Tour.
+
 ## In Betrieb nehmen
 
 Die Schritte stehen in `docs/betrieb.md`. Kurz:
@@ -42,7 +46,7 @@ npm install
 npm start                # baut und startet das Programm
 ```
 
-Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`), `probe-vorhalte.cjs`, `probe-pruefzeiten.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
+Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`), `probe-vorhalte.cjs`, `probe-pruefzeiten.cjs`, `probe-neuerungen.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
 
 ## Was vor dem Verkauf noch offen ist
 

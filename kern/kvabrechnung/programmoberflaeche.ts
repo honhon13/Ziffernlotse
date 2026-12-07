@@ -55,6 +55,8 @@ export interface Programmeinstellungen {
   abrechnungenSpeichern: boolean
   /** Die EBM-Fassung, die das Programm zuletzt gezeigt hat (`Stand|erstellt`) — für den Hinweis nach einer Aktualisierung. */
   ebmGesehen: string | null
+  /** Kennung der zuletzt gezeigten Neuerung (`kern/produkt/neuerungen.ts`) — für die Karte nach einem Update. */
+  neuerungGesehen: string | null
   /** KV-Bezirk, Fachgruppe und Praxissoftware — danach richtet sich, welche Regeln gelten. */
   profil: Profil
   /** Steht in der Seitenleiste unter dem Programmnamen. Leer ist erlaubt. */
@@ -73,6 +75,7 @@ export const standardeinstellungen = (): Programmeinstellungen => ({
   schrift: 'normal',
   abrechnungenSpeichern: true,
   ebmGesehen: null,
+  neuerungGesehen: null,
   profil: { ...STANDARDPROFIL },
   praxisname: '',
   eingerichtet: false,
@@ -104,6 +107,7 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     schrift: SCHRIFTGROESSEN.includes(r.schrift as Schriftgroesse) ? (r.schrift as Schriftgroesse) : 'normal',
     abrechnungenSpeichern: r.abrechnungenSpeichern !== false,
     ebmGesehen: typeof r.ebmGesehen === 'string' && r.ebmGesehen.length <= 40 ? r.ebmGesehen : null,
+    neuerungGesehen: typeof r.neuerungGesehen === 'string' && r.neuerungGesehen.length <= 80 ? r.neuerungGesehen : null,
     profil: leseProfil(r.profil),
     praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
     eingerichtet: r.eingerichtet === true,

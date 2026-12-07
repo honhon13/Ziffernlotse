@@ -557,3 +557,51 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .pz-hinweise { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--linie); }
 .pz-hinweise h3 { font-size: 14px; margin-bottom: 6px; }
 .pz-hinweise ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--tinte-2); display: grid; gap: 4px; }
+
+/* ── Neuerungen nach einem Update (neuerungen.ts) ─────────────────────────── */
+dialog.neuerungen { width: min(500px, calc(100vw - 32px)); padding: 26px 26px 20px; border: none; border-radius: 22px; color: var(--tinte); box-shadow: 0 30px 80px rgba(15, 23, 42, 0.35); text-align: center; }
+dialog.neuerungen[open] { animation: neu-auf .38s cubic-bezier(.2, .9, .3, 1.15); }
+dialog.neuerungen::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); }
+dialog.neuerungen .neu-marke { display: inline-block; padding: 3px 12px; border-radius: 999px; background: linear-gradient(135deg, var(--marke), #4f86c6); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; }
+dialog.neuerungen h2 { font-size: 22px; margin-bottom: 14px; }
+dialog.neuerungen .neu-liste { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 10px; }
+dialog.neuerungen .neu-liste li { background: var(--grund); border: 1px solid var(--linie); border-radius: 14px; padding: 10px 14px; }
+dialog.neuerungen .neu-liste p { font-size: 14px; color: #334155; margin-top: 4px; }
+dialog.neuerungen .neu-art { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--tinte-3); }
+dialog.neuerungen .neu-art.funktion { color: var(--marke); }
+dialog.neuerungen .neu-art.regeln { color: var(--lila-tinte); }
+dialog.neuerungen .neu-art.fehlerbehebung { color: var(--gruen-tinte); }
+dialog.neuerungen .neu-weitere { font-size: 13px; color: var(--tinte-3); margin-top: 10px; }
+dialog.neuerungen footer { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+dialog.neuerungen footer .knopf { min-width: 140px; }
+@keyframes neu-auf { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+
+.tour { position: fixed; inset: 0; z-index: 1000; animation: tour-auf .25s ease; }
+.tour.weg { opacity: 0; transition: opacity .2s ease; }
+.tour.ohne-ziel { background: rgba(15, 23, 42, 0.55); }
+.tour-loch { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55), 0 0 0 3px #fff, 0 0 0 7px rgba(126, 174, 227, .65); pointer-events: none; transition: left .45s cubic-bezier(.3, .9, .3, 1), top .45s cubic-bezier(.3, .9, .3, 1), width .45s cubic-bezier(.3, .9, .3, 1), height .45s cubic-bezier(.3, .9, .3, 1); animation: tour-puls 2s ease-in-out infinite; }
+.tour.ohne-ziel .tour-loch { visibility: hidden; }
+.tour-blase { position: fixed; width: min(340px, calc(100vw - 24px)); background: var(--flaeche); border-radius: 18px; padding: 16px 18px 14px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); transition: left .45s cubic-bezier(.3, .9, .3, 1), top .45s cubic-bezier(.3, .9, .3, 1); }
+.tour-blase.kommt { animation: tour-blase .4s cubic-bezier(.2, .9, .3, 1.1); }
+.tour-blase::before { content: ""; position: absolute; width: 14px; height: 14px; background: var(--flaeche); transform: rotate(45deg); }
+.tour-blase[data-pfeil="links"]::before { left: -7px; top: calc(50% - 7px); }
+.tour-blase[data-pfeil="oben"]::before { top: -7px; left: calc(50% - 7px); }
+.tour-blase[data-pfeil="unten"]::before { bottom: -7px; left: calc(50% - 7px); }
+.tour-blase:not([data-pfeil])::before { display: none; }
+.tour-kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tour-zaehler { font-size: 12px; font-weight: 600; color: var(--marke); letter-spacing: .03em; }
+.tour-weg { border: none; background: none; padding: 4px 0; font-size: 13px; color: var(--tinte-3); cursor: pointer; }
+.tour-weg:hover { color: var(--tinte); text-decoration: underline; }
+.tour-weg:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; border-radius: 4px; }
+.tour-blase h3 { font-size: 18px; margin-bottom: 4px; }
+.tour-blase p { font-size: 14px; color: #334155; }
+.tour-blase footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.tour-blase .knoepfe { display: flex; gap: 8px; }
+.tour-punkte { display: flex; gap: 6px; }
+.tour-punkte span { width: 7px; height: 7px; border-radius: 50%; background: var(--linie); transition: background .3s, width .3s; }
+.tour-punkte span.an { width: 18px; border-radius: 4px; background: var(--marke); }
+@keyframes tour-auf { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tour-blase { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes tour-puls { 0%, 100% { box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55), 0 0 0 3px #fff, 0 0 0 7px rgba(126, 174, 227, .65); } 50% { box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55), 0 0 0 3px #fff, 0 0 0 12px rgba(126, 174, 227, .25); } }
+@media (prefers-reduced-motion: reduce) { dialog.neuerungen[open], .tour, .tour-blase.kommt, .tour-loch { animation: none; } .tour-loch, .tour-blase { transition: none; } }
+@media print { dialog.neuerungen, .tour { display: none !important; } }

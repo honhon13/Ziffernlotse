@@ -75,5 +75,7 @@ describe('Einstellungen des Programms', () => {
     expect(ebmWechsel('4/2026|01.10.2026', '4/2026', '15.11.2026')).toEqual({ bisher: '4/2026 (Fassung vom 01.10.2026)', jetzt: '4/2026 (Fassung vom 15.11.2026)' })
     expect(leseEinstellungen({ ebmGesehen: '4/2026|01.10.2026' }).ebmGesehen).toBe('4/2026|01.10.2026')
     expect(leseEinstellungen({ ebmGesehen: 7 }).ebmGesehen).toBeNull()
+    expect(leseEinstellungen({ neuerungGesehen: '2026-12-07-neuerungen' }).neuerungGesehen).toBe('2026-12-07-neuerungen')
+    expect(leseEinstellungen({ neuerungGesehen: ['x'] }).neuerungGesehen).toBeNull()
   })
 })

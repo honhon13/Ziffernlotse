@@ -232,6 +232,10 @@ jobs:
           # Fehler melden: Käfer, Bildschirmfoto mit abgedeckten Namen, Pfeil, Senden an einen Nachbau des Dienstes.
           npx electron probe-meldung.cjs 2>&1 | tee probe7.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE MELDUNG: in Ordnung" probe7.log
+          # Neuerungen nach einem Update: Karte, Tour, Überspringen (probe-neuerungen.cjs).
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/neuerungsprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-neuerungen.cjs 2>&1 | tee probe11.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE NEUERUNGEN: in Ordnung" probe11.log
 
       - name: Probe der stillen Einrichtung (Windows)
         if: matrix.ziel == 'win'
