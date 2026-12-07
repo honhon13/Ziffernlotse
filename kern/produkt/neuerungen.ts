@@ -1,0 +1,132 @@
+/**
+ * Was eine neue Fassung des Programms bringt — gezeigt beim ersten Start nach
+ * einem Update.
+ *
+ * ── Ein neuer Eintrag (bei jeder Änderung, die die Praxis bemerkt) ───────────
+ * Unten an `NEUERUNGEN` anhängen, NIE einen alten Eintrag umbenennen oder
+ * löschen (das Programm merkt sich die Kennung des zuletzt gezeigten):
+ *
+ *   kennung  eindeutig, Datum vorne: '2026-12-07-neuerungen'
+ *   datum    Tag der Änderung, 'JJJJ-MM-TT' — die Liste ist danach sortiert
+ *   art      'fehlerbehebung' | 'regeln' | 'funktion'
+ *   kurz     höchstens zwei Sätze, was sich geändert hat — aus Sicht der Praxis
+ *   tour     NUR bei 'funktion' (und dort Pflicht): die Schritte der Führung
+ *
+ * Ein Tour-Schritt springt (falls `ansicht` gesetzt) in einen Reiter und hebt
+ * dann `ziel` hervor:
+ *   'reiter:<kennung>'   den Reiter in der Seitenleiste (auch 'reiter:einstellungen')
+ *   '#<id>'              ein Element mit dieser id — sie muss in `programm/src`
+ *                        als `id: '<id>'` stehen (der Test prüft das)
+ * Fehlt das Ziel im Fenster (Reiter ausgeblendet, Lizenz gesperrt), steht die
+ * Erklärung in der Mitte.
+ *
+ * Die Versionsnummer kennt ein Eintrag nicht: Sie entsteht erst im Bau. Ein Bau
+ * bringt alle Einträge mit, die bis dahin auf `main` stehen; das Programm zeigt
+ * jeder Praxis die, die sie noch nicht gesehen hat — auch wenn sie mehrere
+ * Fassungen übersprungen hat.
+ *
+ * Diese Datei rechnet nur — sie kennt weder Datei noch Fenster.
+ */
+
+export type Neuerungsart = 'fehlerbehebung' | 'regeln' | 'funktion'
+
+export interface Tourschritt {
+  /** In diesen Reiter springen, bevor das Ziel hervorgehoben wird. */
+  ansicht?: string
+  ziel: string
+  titel: string
+  text: string
+}
+
+export interface Neuerung {
+  kennung: string
+  datum: string
+  art: Neuerungsart
+  kurz: string
+  tour?: Tourschritt[]
+}
+
+export const NEUERUNGEN: readonly Neuerung[] = [
+  {
+    kennung: '2026-12-05-vorhalte-pruefzeiten',
+    datum: '2026-12-05',
+    art: 'funktion',
+    kurz: 'Zwei neue Reiter: „Vorhaltepauschale“ zeigt die zehn Kriterien je Quartal, „Prüfzeiten GKV“ das Tages- und Quartalsprofil der Plausibilitätsprüfung.',
+    tour: [
+      {
+        ansicht: 'vorhaltepauschale',
+        ziel: 'reiter:vorhaltepauschale',
+        titel: 'Vorhaltepauschale',
+        text: 'Für jedes Quartal der aktiven Version sehen Sie, welche der zehn Kriterien erfüllt sind und was bis zum nächsten Zuschlag noch fehlt.',
+      },
+      {
+        ansicht: 'pruefzeiten',
+        ziel: 'reiter:pruefzeiten',
+        titel: 'Prüfzeiten GKV',
+        text: 'Tages- und Quartalsprofil je Arzt, gerechnet wie bei der Plausibilitätsprüfung der KV. Auffällige Tage und Quartale sind markiert.',
+      },
+    ],
+  },
+  {
+    kennung: '2026-12-07-neuerungen',
+    datum: '2026-12-07',
+    art: 'funktion',
+    kurz: 'Nach einem Update zeigt Ziffernlotse jetzt kurz, was sich geändert hat. Neue Funktionen stellt eine kleine Tour vor, die Sie jederzeit überspringen können.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#neuerungen-zeigen',
+        titel: 'Neuerungen ansehen',
+        text: 'Unter Einstellungen → Updates finden Sie die Neuerungen der installierten Version jederzeit wieder, samt dieser Tour.',
+      },
+    ],
+  },
+]
+
+export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
+
+/** Abkürzungen, nach denen ein Punkt keinen Satz beendet. */
+const ABKUERZUNGEN = new Set(['z', 'b', 'd', 'h', 'u', 'a', 's', 'nr', 'bzw', 'ggf', 'vgl', 'ca', 'usw', 'inkl', 'etc', 'abs', 'kap', 'ff', 'evtl', 'max', 'min', 'zzgl', 'dr', 'gop'])
+
+/** Zählt Sätze: ein Satzzeichen am Ende oder vor einem großgeschriebenen Wort — nicht nach „z. B.“, „Nr.“ und ähnlichen. */
+export function saetze(text: string): number {
+  let zahl = 0
+  for (const t of text.trim().matchAll(/([A-Za-zÄÖÜäöüß0-9]*)([.!?…])[“”"»)]?(?=\s+[„"»(]?[A-ZÄÖÜ0-9]|\s*$)/g)) {
+    if (t[2] === '.' && ABKUERZUNGEN.has(t[1].toLowerCase())) continue
+    zahl++
+  }
+  return zahl
+}
+
+/**
+ * Welche Neuerungen beim Start zu zeigen sind — und was danach als gesehen gilt.
+ *
+ *   gesehen      Kennung des zuletzt gezeigten Eintrags (aus den Einstellungen)
+ *   schonBenutzt Das Programm lief schon einmal (vor dieser Funktion gab es noch
+ *                keine Kennung): dann alles zeigen, was die Liste kennt.
+ * Beim allerersten Start gibt es nichts zu melden — die Praxis kennt nichts Altes.
+ */
+export function neuerungenBeimStart(gesehen: string | null, schonBenutzt: boolean, liste: readonly Neuerung[] = NEUERUNGEN): { zeigen: Neuerung[]; gesehen: string | null } {
+  const neueste = liste.at(-1)?.kennung ?? gesehen
+  if (gesehen === null) return { zeigen: schonBenutzt ? [...liste] : [], gesehen: neueste }
+  const stelle = liste.findIndex((n) => n.kennung === gesehen)
+  // Unbekannt (eine ältere Fassung zurückgespielt?): nichts zeigen, ab jetzt neu zählen.
+  if (stelle < 0) return { zeigen: [], gesehen: neueste }
+  return { zeigen: liste.slice(stelle + 1), gesehen: neueste }
+}
+
+/** Höchstens so viele Einträge stehen auf der Karte, der Rest als „… weitere“. */
+export const KARTE_HOECHSTENS = 4
+/** Eine Tour über mehrere übersprungene Fassungen bleibt kurz. */
+export const TOUR_HOECHSTENS = 8
+
+/** Was die Karte nach einem Update zeigt: neueste zuerst; die Tour in der Reihenfolge, in der die Funktionen kamen. */
+export function zusammenfassung(liste: readonly Neuerung[]): { titel: string; eintraege: Neuerung[]; weitere: number; tour: Tourschritt[] } {
+  const neuesteZuerst = [...liste].reverse()
+  return {
+    titel: liste.length > 1 ? 'Neu seit Ihrem letzten Update' : 'Neu in dieser Version',
+    eintraege: neuesteZuerst.slice(0, KARTE_HOECHSTENS),
+    weitere: Math.max(0, liste.length - KARTE_HOECHSTENS),
+    tour: liste.flatMap((n) => n.tour ?? []).slice(0, TOUR_HOECHSTENS),
+  }
+}

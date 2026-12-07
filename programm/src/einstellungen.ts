@@ -77,6 +77,8 @@ export interface Einstellungsumfeld {
   /** Nach einem anderen KV-Bezirk oder einer anderen Fachgruppe gelten andere Regeln: neu prüfen. */
   profilGeaendert: () => void
   geheZu: (id: Reiterkennung) => void
+  /** Die Neuerungen der installierten Fassung noch einmal zeigen (samt Tour); `null`, wenn es keine gibt. */
+  zeigeNeuerungen: (() => void) | null
 }
 
 function karte(titel: string, hinweis: string, ...inhalt: (Node | null)[]): HTMLElement {
@@ -187,6 +189,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           },
           'Nach Updates suchen'
         ),
+        u.zeigeNeuerungen ? h('button', { id: 'neuerungen-zeigen', class: 'knopf', click: u.zeigeNeuerungen }, 'Neuerungen ansehen') : null,
         e.update ? h('span', { class: 'fuss', role: 'status' }, updatetext[e.update]) : null
       )
     ),

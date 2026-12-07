@@ -52,6 +52,8 @@ export function seitenleiste({
       'button',
       {
         class: 'reiter',
+        // Die Tour nach einem Update findet den Reiter hierüber (neuerungen.ts).
+        'data-reiter': id,
         // Schmal zeigt die Leiste nur Symbole — dann sagt der Tooltip, was es ist.
         title: einstellungen.schmal ? titel : hinweis,
         'aria-current': aktiv === id ? 'page' : undefined,

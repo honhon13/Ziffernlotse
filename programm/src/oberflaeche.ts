@@ -29,6 +29,8 @@ import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { vorhalteansicht } from './vorhaltepauschale'
 import { pruefzeitansicht } from './pruefzeiten'
+import { zeigeNeuerungen } from './neuerungen'
+import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
 
 /**
@@ -1422,6 +1424,8 @@ function zeichne(fokus?: string): void {
           rechne()
         },
         geheZu: wechsle,
+        // Die jüngste Neuerung, samt Tour — der Weg zurück, wer sie nach dem Update übersprungen hat.
+        zeigeNeuerungen: NEUERUNGEN.length ? () => neuerungenZeigen(NEUERUNGEN.slice(-1)) : null,
       })
     )
   } else if (gesperrt() && zustand.ansicht !== 'regelwerk') {
@@ -1491,6 +1495,18 @@ function zeichne(fokus?: string): void {
   }
 }
 
+/** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */
+function neuerungenZeigen(liste: readonly Neuerung[]): void {
+  zeigeNeuerungen(liste, {
+    ansicht: () => zustand.ansicht,
+    geheZu: wechsle,
+    fertig: () => {
+      const neueste = NEUERUNGEN.at(-1)?.kennung ?? null
+      if (neueste && einstellungen.werte.neuerungGesehen !== neueste) aendereEinstellungen({ ...einstellungen.werte, neuerungGesehen: neueste })
+    },
+  })
+}
+
 // Eine fallengelassene Datei darf das Fenster nicht zu ihr navigieren lassen.
 window.addEventListener('dragover', (e) => e.preventDefault())
 window.addEventListener('drop', (e) => e.preventDefault())
@@ -1536,8 +1552,14 @@ void ladeEinstellungen().then(async () => {
   await ladeLizenz()
   zustand.ansicht = startreiter(einstellungen.werte)
   // Beim allerersten Start gibt es nichts zu melden — nur merken, welcher EBM hinterlegt ist.
+  // Lief das Programm schon (ein EBM ist vermerkt), bevor es sich Neuerungen merkte? Dann ist es ein Update.
+  const neu = neuerungenBeimStart(einstellungen.werte.neuerungGesehen, einstellungen.werte.ebmGesehen !== null)
   if (!einstellungen.werte.ebmGesehen) aendereEinstellungen({ ...einstellungen.werte, ebmGesehen: `${EBM_STAND}|${EBM_ERSTELLT}` })
+  // Beim allerersten Start nur merken; sonst erst als gesehen vermerken, wenn die Karte zu ist.
+  if (neu.zeigen.length === 0 && neu.gesehen !== einstellungen.werte.neuerungGesehen) aendereEinstellungen({ ...einstellungen.werte, neuerungGesehen: neu.gesehen })
   zeichne()
+  // Nach einem Update: zeigen, was neu ist — aber nicht über die Einrichtung (die kommt zuerst; dann beim nächsten Start).
+  if (neu.zeigen.length && einstellungen.werte.eingerichtet) neuerungenZeigen(neu.zeigen)
   void ladeZiffern(zeichne)
   void ladePakete()
   // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).
