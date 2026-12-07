@@ -9,6 +9,7 @@ import {
   pruefeAerzte,
   pruefeLanr,
   pruefziffer,
+  versorgungsumfang,
   type Arzt,
   type Aerztespeicher,
 } from './arztnummer'
@@ -76,11 +77,13 @@ describe('LANR: Eingabe prüfen', () => {
 })
 
 describe('Ärzte der Praxis: prüfen, speichern, laden', () => {
-  const anna: Arzt = { name: 'Dr. Anna Beispiel', lanr: '123456601' }
-  const bert: Arzt = { name: 'Bert Muster', lanr: '250000703' }
+  const anna: Arzt = { name: 'Dr. Anna Beispiel', lanr: '123456601', umfang: 1 }
+  const bert: Arzt = { name: 'Bert Muster', lanr: '250000703', umfang: 0.5 }
 
   it('nimmt mehrere Ärzte an, säubert Namen und LANR', () => {
-    expect(pruefeAerzte([anna, { name: '  Bert   Muster ', lanr: '250000 7 03' }])).toEqual({ ok: true, aerzte: [anna, bert] })
+    expect(pruefeAerzte([anna, { name: '  Bert   Muster ', lanr: '250000 7 03', umfang: 0.5 }])).toEqual({ ok: true, aerzte: [anna, bert] })
+    // Ohne Versorgungsauftrag: voll.
+    expect(pruefeAerzte([{ name: 'Dr. Anna Beispiel', lanr: '123456601' }])).toEqual({ ok: true, aerzte: [anna] })
     expect(pruefeAerzte([])).toEqual({ ok: true, aerzte: [] })
   })
 
@@ -88,6 +91,7 @@ describe('Ärzte der Praxis: prüfen, speichern, laden', () => {
     expect(pruefeAerzte([anna, { name: 'X', lanr: '123456101' }])).toMatchObject({ ok: false, stelle: 1, feld: 'lanr' })
     expect(pruefeAerzte([{ name: ' ', lanr: '123456601' }])).toEqual({ ok: false, stelle: 0, feld: 'name', meldung: 'Bitte den Namen eintragen.' })
     expect(pruefeAerzte([anna, { name: 'Zweite', lanr: '123456601' }])).toEqual({ ok: false, stelle: 1, feld: 'lanr', meldung: 'Die LANR 123456601 ist schon bei „Dr. Anna Beispiel“ eingetragen.' })
+    expect(pruefeAerzte([{ ...anna, umfang: 0.3 }])).toMatchObject({ ok: false, stelle: 0, feld: 'umfang' })
     expect(pruefeAerzte('nein')).toMatchObject({ ok: false })
     expect(pruefeAerzte(Array.from({ length: MAX_AERZTE + 1 }, (_, i) => ({ name: `A${i}`, lanr: '123456601' })))).toMatchObject({ ok: false, meldung: `Höchstens ${MAX_AERZTE} Ärzte.` })
   })
@@ -101,12 +105,13 @@ describe('Ärzte der Praxis: prüfen, speichern, laden', () => {
 
   it('liest tolerant: Ungültiges und Doppeltes fällt weg, nie ein Fehler', () => {
     for (const unsinn of [null, undefined, 3, 'x', {}, [null, 7, 'a']]) expect(leseAerzte(unsinn)).toEqual([])
-    expect(leseAerzte([anna, { name: 'Kaputt', lanr: '123456101' }, { ...anna, name: 'Doppelt' }, { lanr: '250000703' }, bert])).toEqual([anna, bert])
+    expect(leseAerzte([anna, { name: 'Kaputt', lanr: '123456101' }, { ...anna, name: 'Doppelt' }, { lanr: '250000703' }, { ...bert, umfang: 2 }, bert])).toEqual([anna, bert])
   })
 })
 
 describe('Die Ärzte gelten in allen Reitern', () => {
-  const anna: Arzt = { name: 'Dr. Anna Beispiel', lanr: '123456601' }
+  const anna: Arzt = { name: 'Dr. Anna Beispiel', lanr: '123456601', umfang: 1 }
+  const bert: Arzt = { name: 'Bert Muster', lanr: '250000703', umfang: 0.5 }
 
   /** Ein Speicher wie `einstellungen.json` — nur im Arbeitsspeicher. */
   function testspeicher(anfang: unknown = undefined): Aerztespeicher & { datei: () => unknown } {
@@ -141,6 +146,8 @@ describe('Die Ärzte gelten in allen Reitern', () => {
     expect(arztbezeichnung([anna], '123456601', 'Name aus der Datei')).toBe('Dr. Anna Beispiel (LANR 123456601)')
     expect(arztbezeichnung([anna], '999999900', 'Name aus der Datei')).toBe('Name aus der Datei (LANR 999999900, nicht in den Einstellungen)')
     expect(arztbezeichnung([anna], '999999900')).toBe('LANR 999999900 (nicht in den Einstellungen)')
+    expect(versorgungsumfang([anna, bert], '250000703')).toBe(0.5)
+    expect(versorgungsumfang([anna], '999999900')).toBeNull()
   })
 
   it('speichert zentral, lädt wieder — und eine Änderung kommt sofort in allen Reitern an', async () => {
@@ -161,16 +168,16 @@ describe('Die Ärzte gelten in allen Reitern', () => {
     for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toContain('123456601')
 
     // Geändert: alle Reiter zeigen den neuen Wert, keiner den alten.
-    expect(await quelle.setze([{ name: 'Dr. Anna Beispiel', lanr: '250000703' }])).toEqual({ ok: true })
+    expect(await quelle.setze([{ name: 'Dr. Anna Beispiel', lanr: '250000703', umfang: 1 }])).toEqual({ ok: true })
     for (const reiter of LANR_REITER) {
       expect(angezeigt.get(reiter)).toContain('250000703')
       expect(angezeigt.get(reiter)).not.toContain('123456601')
     }
 
     // Eine ungültige Eingabe ändert nichts, weder Datei noch Reiter.
-    const abgelehnt = await quelle.setze([{ name: 'X', lanr: '250000103' }])
+    const abgelehnt = await quelle.setze([{ name: 'X', lanr: '250000103', umfang: 1 }])
     expect(abgelehnt.ok).toBe(false)
-    expect(speicher.datei()).toEqual([{ name: 'Dr. Anna Beispiel', lanr: '250000703' }])
+    expect(speicher.datei()).toEqual([{ name: 'Dr. Anna Beispiel', lanr: '250000703', umfang: 1 }])
     for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toContain('250000703')
 
     // Von außen geändert (anderes Fenster, direkter Aufruf): ein Hinweis genügt.

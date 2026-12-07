@@ -40,6 +40,27 @@ export const SCHRIFTGROESSEN = ['normal', 'gross', 'sehr-gross'] as const
 export type Schriftgroesse = (typeof SCHRIFTGROESSEN)[number]
 export const SCHRIFT_TITEL: Record<Schriftgroesse, string> = { normal: 'Normal', gross: 'Groß', 'sehr-gross': 'Sehr groß' }
 
+/**
+ * Angaben der Praxis, die nicht in der Abrechnung stehen — für die
+ * Vorhaltepauschale. Eingetragen werden sie nur in den Einstellungen.
+ */
+export interface Praxisangaben {
+  /** Hausärztinnen und Hausärzte in der Praxis (in halben Stellen, 1 bis 50) — für die Fallzahl je Hausarzt. */
+  hausaerzte: number
+  /** Fachgleiche (Teil-)BAG oder angestellte Hausärzte — dann braucht es die 99305 nicht. */
+  bag: boolean
+  /** Die Praxis bietet die geforderten Sprechzeiten an. */
+  sprechzeiten: boolean
+}
+
+export const standardpraxisangaben = (): Praxisangaben => ({ hausaerzte: 1, bag: false, sprechzeiten: false })
+
+export function lesePraxisangaben(roh: unknown): Praxisangaben {
+  const r = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>
+  const zahl = typeof r.hausaerzte === 'number' ? Math.round(r.hausaerzte * 2) / 2 : NaN
+  return { hausaerzte: Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? zahl : 1, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true }
+}
+
 export interface Programmeinstellungen {
   fassung: 1
   /** Alle Reiter, in der Reihenfolge der Seitenleiste. */
@@ -61,6 +82,8 @@ export interface Programmeinstellungen {
   profil: Profil
   /** Steht in der Seitenleiste unter dem Programmnamen. Leer ist erlaubt. */
   praxisname: string
+  /** Angaben für die Vorhaltepauschale (Zahl der Hausärzte, Zusammenarbeit, Sprechzeiten). */
+  praxisangaben: Praxisangaben
   /** Die Einrichtung beim ersten Start ist abgeschlossen (samt Bestätigung des Hinweises zur Verantwortung). */
   eingerichtet: boolean
 }
@@ -78,6 +101,7 @@ export const standardeinstellungen = (): Programmeinstellungen => ({
   neuerungGesehen: null,
   profil: { ...STANDARDPROFIL },
   praxisname: '',
+  praxisangaben: standardpraxisangaben(),
   eingerichtet: false,
 })
 
@@ -110,6 +134,7 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     neuerungGesehen: typeof r.neuerungGesehen === 'string' && r.neuerungGesehen.length <= 80 ? r.neuerungGesehen : null,
     profil: leseProfil(r.profil),
     praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
+    praxisangaben: lesePraxisangaben(r.praxisangaben),
     eingerichtet: r.eingerichtet === true,
   }
 }

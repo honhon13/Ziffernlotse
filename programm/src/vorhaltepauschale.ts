@@ -15,6 +15,7 @@ import {
   qualitaetszirkelVermerkt,
   type Einstufung,
 } from '../../kern/kvabrechnung/vorhaltepauschale'
+import type { Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
 import { h } from './dom'
 
 /**
@@ -24,45 +25,13 @@ import { h } from './dom'
  * hier steht nur die Darstellung.
  *
  * Die zwei Kriterien, die nicht in der Abrechnung stehen (Zusammenarbeit,
- * Sprechzeiten), und die Zahl der Hausärzte gibt die Praxis an — sie bleiben
- * auf diesem Rechner (localStorage), ohne Patientenbezug.
+ * Sprechzeiten), und die Zahl der Hausärzte gibt die Praxis an — NUR in den
+ * Einstellungen (Karte „Praxis“, `praxisangaben` in einstellungen.json). Hier
+ * stehen sie zum Lesen, mit dem Weg dorthin.
  */
 
-const MERKER = 'ziffernlotse.vorhaltepauschale'
-
-interface Angaben {
-  /** Fachgleiche (Teil-)BAG oder Praxis mit angestellten Hausärzten — dann braucht es die 99305 nicht. */
-  bag: boolean
-  sprechzeiten: boolean
-  hausaerzte: number
-}
-
-function ladeAngaben(): Angaben {
-  try {
-    const r = JSON.parse(localStorage.getItem(MERKER) ?? '{}') as Record<string, unknown>
-    const zahl = Number(r.hausaerzte)
-    return {
-      bag: r.bag === true,
-      sprechzeiten: r.sprechzeiten === true,
-      hausaerzte: Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? Math.round(zahl * 10) / 10 : 1,
-    }
-  } catch {
-    return { bag: false, sprechzeiten: false, hausaerzte: 1 }
-  }
-}
-
-let angaben: Angaben | null = null
 /** Das gewählte Quartal; `null` heißt das jüngste der aktiven Version. */
 let gewaehlt: Quartal | null = null
-
-function merke(neu: Partial<Angaben>): void {
-  angaben = { ...(angaben ?? ladeAngaben()), ...neu }
-  try {
-    localStorage.setItem(MERKER, JSON.stringify(angaben))
-  } catch {
-    // Ohne Speicher gilt die Angabe, bis das Programm schließt.
-  }
-}
 
 const prozent = (anteil: number) => `${(anteil * 100).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} %`
 const zahl = (n: number) => n.toLocaleString('de-DE')
@@ -93,12 +62,17 @@ export function vorhalteansicht({
   region,
   zeichne,
   zumUpload,
+  angaben: a,
+  zuDenEinstellungen,
 }: {
   bestand: Gesamtbestand | null
   aktiv: boolean
   region: string
   zeichne: () => void
   zumUpload: () => void
+  /** Aus den Einstellungen — die einzige Stelle, an der sie sich ändern lassen. */
+  angaben: Praxisangaben
+  zuDenEinstellungen: (feld: string) => void
 }): HTMLElement[] {
   if (region !== 'kvwl') {
     return [
@@ -122,7 +96,6 @@ export function vorhalteansicht({
     ]
   }
 
-  const a = (angaben ??= ladeAngaben())
   const quartale = [...bestand.quartale].sort()
   if (!gewaehlt || !quartale.includes(gewaehlt)) gewaehlt = quartale[quartale.length - 1]
   const quartal = gewaehlt
@@ -217,8 +190,9 @@ export function vorhalteansicht({
     )
   })
 
-  const haken = (id: string, an: boolean, gesperrt: boolean, aendern: (an: boolean) => void, text: string) =>
-    h('label', { class: 'vp-haken' }, h('input', { type: 'checkbox', id, checked: an, disabled: gesperrt, change: (e: Event) => aendern((e.target as HTMLInputElement).checked) }), h('span', {}, text))
+  /** Was in den Einstellungen steht — zum Lesen, mit dem Weg dorthin. */
+  const angabe = (id: string, an: boolean, text: string, feld: string) =>
+    h('span', { class: 'vp-angabe', id }, h('span', {}, `${an ? '✓' : '—'} ${text}: ${an ? 'ja' : 'nein'} (Einstellungen → Praxis)`), h('button', { class: 'textknopf', id: `${id}-aendern`, click: () => zuDenEinstellungen(feld) }, 'Ändern'))
 
   const [zusammen, sprech] = ANGABEKRITERIEN
   const angabezeilen = [
@@ -234,7 +208,7 @@ export function vorhalteansicht({
           {},
           h('span', {}, zusammen.erklaerung),
           h('span', {}, qzVermerkt ? `Erfüllt: Die ${QUALITAETSZIRKEL_KVWL} (Qualitätszirkel) steht in ${quartalAlsText(quartal)}.` : `Nachweis bei der KVWL: Symbolnummer ${QUALITAETSZIRKEL_KVWL} am letzten Tag des Quartals bei einem beliebigen GKV-Patienten (mindestens zwei Qualitätszirkel in 12 Monaten). In ${quartalAlsText(quartal)} steht sie nicht.`),
-          haken('vp-bag', a.bag, false, (an) => { merke({ bag: an }); zeichne() }, 'Fachgleiche (Teil-)Berufsausübungsgemeinschaft oder angestellte Hausärzte'),
+          angabe('vp-bag', a.bag, 'Fachgleiche (Teil-)Berufsausübungsgemeinschaft oder angestellte Hausärzte', 'praxis-bag'),
         )
       ),
       h('td', {}, h('span', { class: `vp-marke ${zusammenarbeit ? 'vp-erfuellt' : 'vp-offen'}` }, zusammenarbeit ? 'erfüllt' : 'nicht angegeben'))
@@ -251,7 +225,7 @@ export function vorhalteansicht({
           {},
           h('span', {}, `${sprech.erklaerung} Am Stück mindestens 60 Minuten, persönlich am Praxissitz.`),
           h('span', {}, 'Gemeldet werden die Zeiten im Mitgliederportal der KVWL (App „Sprechstundenzeiten und Praxiszeiten“) — maßgeblich sind die personenbezogenen Sprechzeiten, nicht die Öffnungszeiten.'),
-          haken('vp-sprechzeiten', a.sprechzeiten, false, (an) => { merke({ sprechzeiten: an }); zeichne() }, 'Die Praxis bietet diese Sprechzeiten an')
+          angabe('vp-sprechzeiten', a.sprechzeiten, 'Die Praxis bietet diese Sprechzeiten an', 'praxis-sprechzeiten')
         )
       ),
       h('td', {}, h('span', { class: `vp-marke ${a.sprechzeiten ? 'vp-erfuellt' : 'vp-offen'}` }, a.sprechzeiten ? 'erfüllt' : 'nicht angegeben'))
@@ -279,22 +253,10 @@ export function vorhalteansicht({
     h('h2', {}, 'Praxisgröße'),
     h('p', { class: 'hinweis' }, 'Die Fallzahl je Hausarzt verändert die 03040 selbst: über 1.200 Fälle +9 Punkte, unter 400 Fälle −13 Punkte.'),
     h(
-      'label',
-      { class: 'vp-feld' },
-      h('span', {}, 'Hausärztinnen und Hausärzte in der Praxis'),
-      h('input', {
-        type: 'number',
-        id: 'vp-hausaerzte',
-        min: '1',
-        max: '50',
-        step: '0.5',
-        value: String(a.hausaerzte),
-        change: (e: Event) => {
-          const wert = Number((e.target as HTMLInputElement).value)
-          if (Number.isFinite(wert) && wert >= 1 && wert <= 50) merke({ hausaerzte: wert })
-          zeichne()
-        },
-      })
+      'p',
+      { class: 'vp-feld', id: 'vp-hausaerzte' },
+      h('span', {}, `Hausärztinnen und Hausärzte in der Praxis: ${a.hausaerzte.toLocaleString('de-DE')} (Einstellungen → Praxis)`),
+      h('button', { class: 'textknopf', id: 'vp-hausaerzte-aendern', click: () => zuDenEinstellungen('praxis-hausaerzte') }, 'Ändern')
     ),
     h(
       'p',

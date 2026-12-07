@@ -24,9 +24,15 @@
 
 import type { Reiterkennung } from './programmoberflaeche'
 
+/** Versorgungsauftrag: voll, drei Viertel oder halb — danach richtet sich die Quartalsgrenze der Prüfzeiten. */
+export type Versorgungsumfang = 1 | 0.75 | 0.5
+export const VERSORGUNGSUMFAENGE: readonly Versorgungsumfang[] = [1, 0.75, 0.5]
+export const UMFANG_TITEL: Record<string, string> = { '1': 'voll', '0.75': 'drei Viertel', '0.5': 'halb' }
+
 export interface Arzt {
   name: string
   lanr: string
+  umfang: Versorgungsumfang
 }
 
 export const MAX_AERZTE = 30
@@ -55,7 +61,8 @@ export function pruefeLanr(eingabe: unknown): Lanrpruefung {
   return { ok: true, lanr, arztnummer: lanr.slice(0, 6), pruefziffer: lanr[6], fachgruppe: lanr.slice(7) }
 }
 
-export type Aerztepruefung = { ok: true; aerzte: Arzt[] } | { ok: false; meldung: string; stelle?: number; feld?: 'name' | 'lanr' }
+export type Arztfeld = 'name' | 'lanr' | 'umfang'
+export type Aerztepruefung = { ok: true; aerzte: Arzt[] } | { ok: false; meldung: string; stelle?: number; feld?: Arztfeld }
 
 /** Prüft die ganze Liste, bevor sie gespeichert wird: jeder Name da, jede LANR gültig und nur einmal. */
 export function pruefeAerzte(roh: unknown): Aerztepruefung {
@@ -71,7 +78,10 @@ export function pruefeAerzte(roh: unknown): Aerztepruefung {
     if (!lanr.ok) return { ok: false, stelle, feld: 'lanr', meldung: lanr.meldung }
     const schon = aerzte.find((a) => a.lanr === lanr.lanr)
     if (schon) return { ok: false, stelle, feld: 'lanr', meldung: `Die LANR ${lanr.lanr} ist schon bei „${schon.name}“ eingetragen.` }
-    aerzte.push({ name, lanr: lanr.lanr })
+    // Ohne Angabe: voller Versorgungsauftrag.
+    const umfang = e.umfang === undefined ? 1 : Number(e.umfang)
+    if (!VERSORGUNGSUMFAENGE.includes(umfang as Versorgungsumfang)) return { ok: false, stelle, feld: 'umfang', meldung: 'Der Versorgungsauftrag ist voll, drei Viertel oder halb.' }
+    aerzte.push({ name, lanr: lanr.lanr, umfang: umfang as Versorgungsumfang })
   }
   return { ok: true, aerzte }
 }
@@ -96,8 +106,8 @@ export const LANR_REITER: readonly Reiterkennung[] = ['dateiupload', 'pruefung',
 const ZWECK: Record<string, string> = {
   dateiupload: 'Mit diesen LANR vergleicht der Dateiupload die Arztnummern in den CON-Dateien.',
   pruefung: 'Geprüft wird die Abrechnung dieser Ärzte. Steht in der aktiven Version eine andere LANR, meldet es diese Leiste.',
-  vorhaltepauschale: 'Die Fallzahl je Hausarzt bezieht sich auf die Ärzte der Praxis.',
-  pruefzeiten: 'Die Prüfzeiten gelten je LANR; die Namen kommen aus dieser Liste.',
+  vorhaltepauschale: 'Zahl der Hausärzte, Zusammenarbeit und Sprechzeiten stehen ebenfalls in den Einstellungen.',
+  pruefzeiten: 'Die Prüfzeiten gelten je LANR; Namen und Versorgungsauftrag kommen aus dieser Liste.',
   ziffern: 'Die Prüfzeiten der Zifferneingabe gelten je Arzt (LANR).',
 }
 
@@ -128,6 +138,11 @@ export function lanrleiste(aerzte: readonly Arzt[], reiter: Reiterkennung, inDat
   }
 }
 
+/** Versorgungsauftrag eines Arztes aus den Einstellungen; `null`, wenn die LANR dort fehlt. */
+export function versorgungsumfang(aerzte: readonly Arzt[], lanr: string): Versorgungsumfang | null {
+  return aerzte.find((a) => a.lanr === lanr)?.umfang ?? null
+}
+
 /** Wie ein Arzt in einer Auswahl oder Tabelle heißt — der Name aus den Einstellungen geht vor. */
 export function arztbezeichnung(aerzte: readonly Arzt[], lanr: string, ausDatei = ''): string {
   const a = aerzte.find((x) => x.lanr === lanr)
@@ -146,7 +161,7 @@ export interface Aerztequelle {
   aerzte(): Arzt[]
   lade(): Promise<void>
   /** Prüft, speichert — und erst wenn das gelang, gilt der neue Stand überall. */
-  setze(roh: unknown): Promise<{ ok: true } | { ok: false; meldung: string; stelle?: number; feld?: 'name' | 'lanr' }>
+  setze(roh: unknown): Promise<{ ok: true } | { ok: false; meldung: string; stelle?: number; feld?: Arztfeld }>
   /** Ein Stand, der von außen kam (der Hauptprozess meldet eine Änderung). */
   uebernimm(roh: unknown): void
   abonniere(hoerer: () => void): () => void

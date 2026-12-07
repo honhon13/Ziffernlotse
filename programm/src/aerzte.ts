@@ -1,4 +1,4 @@
-import { erzeugeAerztequelle, lanrleiste, pruefeLanr, type Arzt } from '../../kern/kvabrechnung/arztnummer'
+import { UMFANG_TITEL, VERSORGUNGSUMFAENGE, erzeugeAerztequelle, lanrleiste, pruefeLanr, type Arztfeld } from '../../kern/kvabrechnung/arztnummer'
 import type { Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
 import './bruecke'
 import { h } from './dom'
@@ -34,10 +34,10 @@ export async function ladeAerzte(): Promise<void> {
 
 /** Was gerade getippt, aber (noch) nicht gespeichert ist — überlebt das Neuzeichnen. */
 const k = {
-  neu: { name: '', lanr: '' },
+  neu: { name: '', lanr: '', umfang: '1' },
   /** Eine abgelehnte Änderung an einer bestehenden Zeile: Sie bleibt sichtbar, mit Meldung. */
-  zeile: null as null | { stelle: number; name: string; lanr: string },
-  fehler: null as null | { stelle: number | 'neu'; feld?: 'name' | 'lanr'; meldung: string },
+  zeile: null as null | { stelle: number; name: string; lanr: string; umfang: string },
+  fehler: null as null | { stelle: number | 'neu'; feld?: Arztfeld; meldung: string },
   gespeichert: null as string | null,
 }
 
@@ -59,13 +59,13 @@ function livepruefung(feld: HTMLInputElement, ausgabe: HTMLElement): void {
 
 export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
   const aerzte = quelle.aerzte()
-  const setze = async (liste: Arzt[], stelle: number | 'neu', fokus?: string) => {
+  const setze = async (liste: unknown[], stelle: number | 'neu', fokus?: string) => {
     const antwort = await quelle.setze(liste)
     if (antwort.ok) {
       k.fehler = null
       k.zeile = null
       k.gespeichert = 'Gespeichert. Alle Reiter verwenden den neuen Stand.'
-      if (stelle === 'neu') k.neu = { name: '', lanr: '' }
+      if (stelle === 'neu') k.neu = { name: '', lanr: '', umfang: '1' }
     } else {
       k.fehler = { stelle: antwort.stelle === undefined ? stelle : stelle === 'neu' ? 'neu' : antwort.stelle, feld: antwort.feld, meldung: antwort.meldung }
       k.gespeichert = null
@@ -74,13 +74,13 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
   }
 
   const zeilen = aerzte.map((a, i) => {
-    const sicht = k.zeile?.stelle === i ? k.zeile : { stelle: i, ...a }
+    const sicht = k.zeile?.stelle === i ? k.zeile : { stelle: i, name: a.name, lanr: a.lanr, umfang: String(a.umfang) }
     const fehler = k.fehler?.stelle === i ? k.fehler : null
-    const aendere = (feld: 'name' | 'lanr') => (ereignis: Event) => {
-      const wert = (ereignis.target as HTMLInputElement).value
-      const neu = { name: sicht.name, lanr: sicht.lanr, [feld]: wert }
+    const aendere = (feld: 'name' | 'lanr' | 'umfang') => (ereignis: Event) => {
+      const wert = (ereignis.target as HTMLInputElement | HTMLSelectElement).value
+      const neu = { name: sicht.name, lanr: sicht.lanr, umfang: sicht.umfang, [feld]: wert }
       k.zeile = { stelle: i, ...neu }
-      void setze(aerzte.map((x, j) => (j === i ? neu : x)), i, `arzt-${feld}-${i}`)
+      void setze(aerzte.map((x, j) => (j === i ? { ...neu, umfang: Number(neu.umfang) } : x)), i, `arzt-${feld}-${i}`)
     }
     const live = h('small', { class: 'lanr-live', id: `arzt-lanr-${i}-pruefung`, 'aria-live': 'polite' })
     return h(
@@ -102,6 +102,7 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
         input: (ereignis) => livepruefung(ereignis.target as HTMLInputElement, live),
         change: aendere('lanr'),
       }),
+      umfangwahl(`arzt-umfang-${i}`, sicht.umfang, aendere('umfang')),
       h('button', { id: `arzt-entfernen-${i}`, class: 'knopf klein', 'aria-label': `${a.name} entfernen`, click: () => void setze(aerzte.filter((_, j) => j !== i), i, aerzte.length > 1 ? 'arzt-neu-name' : 'arzt-neu-name') }, 'Entfernen'),
       live,
       fehler ? h('p', { class: 'fehler flach', role: 'alert', id: `arzt-fehler-${i}` }, fehler.meldung) : null
@@ -110,13 +111,13 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
 
   const neuFehler = k.fehler?.stelle === 'neu' ? k.fehler : null
   const neuLive = h('small', { class: 'lanr-live', id: 'arzt-neu-pruefung', 'aria-live': 'polite' })
-  const hinzufuegen = () => void setze([...aerzte, { ...k.neu }], 'neu', 'arzt-neu-name')
+  const hinzufuegen = () => void setze([...aerzte, { ...k.neu, umfang: Number(k.neu.umfang) }], 'neu', 'arzt-neu-name')
 
   return h(
     'section',
     { class: 'karte aerzte', id: 'aerzte' },
     h('h2', {}, 'Ärztinnen und Ärzte'),
-    h('p', { class: 'hinweis' }, 'Name und lebenslange Arztnummer (LANR) jeder Ärztin und jedes Arztes der Praxis. Nur hier eingetragen — alle Reiter lesen sie von hier und übernehmen eine Änderung sofort. Die LANR hat 9 Ziffern: Arztnummer (Stellen 1–6), Prüfziffer (7), Fachgruppe (8–9).'),
+    h('p', { class: 'hinweis' }, 'Name und lebenslange Arztnummer (LANR) jeder Ärztin und jedes Arztes der Praxis. Nur hier eingetragen — alle Reiter lesen sie von hier und übernehmen eine Änderung sofort. Die LANR hat 9 Ziffern: Arztnummer (Stellen 1–6), Prüfziffer (7), Fachgruppe (8–9). Der Versorgungsauftrag bestimmt die Quartalsgrenze der Prüfzeiten.'),
     aerzte.length ? h('ol', { class: 'aerzteliste', id: 'aerzteliste' }, ...zeilen) : h('p', { class: 'lanr-leer', id: 'aerzte-leer' }, 'Noch niemand eingetragen.'),
     h(
       'form',
@@ -147,11 +148,22 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
           livepruefung(ereignis.target as HTMLInputElement, neuLive)
         },
       }),
+      umfangwahl('arzt-neu-umfang', k.neu.umfang, (ereignis) => (k.neu.umfang = (ereignis.target as HTMLSelectElement).value)),
       h('button', { id: 'arzt-hinzufuegen', class: 'knopf haupt', type: 'submit' }, 'Hinzufügen'),
       neuLive,
       neuFehler ? h('p', { class: 'fehler flach', role: 'alert', id: 'arzt-fehler-neu' }, neuFehler.meldung) : null
     ),
     k.gespeichert && !k.fehler ? h('p', { class: 'fuss', role: 'status', id: 'aerzte-gespeichert' }, k.gespeichert) : null
+  )
+}
+
+/** Auswahl des Versorgungsauftrags (voll, drei Viertel, halb). */
+function umfangwahl(id: string, wert: string, aendere: (ereignis: Event) => void): HTMLElement {
+  return h(
+    'label',
+    { class: 'umfang' },
+    h('span', { class: 'beschriftung' }, 'Versorgungsauftrag'),
+    h('select', { id, change: aendere }, ...VERSORGUNGSUMFAENGE.map((u) => h('option', { value: String(u), selected: String(u) === wert }, UMFANG_TITEL[String(u)])))
   )
 }
 

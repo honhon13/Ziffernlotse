@@ -78,4 +78,15 @@ describe('Einstellungen des Programms', () => {
     expect(leseEinstellungen({ neuerungGesehen: '2026-12-07-neuerungen' }).neuerungGesehen).toBe('2026-12-07-neuerungen')
     expect(leseEinstellungen({ neuerungGesehen: ['x'] }).neuerungGesehen).toBeNull()
   })
+
+  it('führt die Praxisangaben der Vorhaltepauschale — tolerant gelesen, in Grenzen', () => {
+    expect(standardeinstellungen().praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 2.5, bag: true, sprechzeiten: true } }).praxisangaben).toEqual({ hausaerzte: 2.5, bag: true, sprechzeiten: true })
+    // Auf halbe Stellen gerundet; außerhalb von 1 bis 50 gilt 1.
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 2.3 } }).praxisangaben.hausaerzte).toBe(2.5)
+    for (const falsch of [0, 0.5, 51, 'drei', null, -1]) expect(leseEinstellungen({ praxisangaben: { hausaerzte: falsch } }).praxisangaben.hausaerzte).toBe(1)
+    expect(leseEinstellungen({ praxisangaben: { bag: 'ja', sprechzeiten: 1 } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
+    const e = { ...standardeinstellungen(), praxisangaben: { hausaerzte: 3, bag: true, sprechzeiten: false } }
+    expect(leseEinstellungen(JSON.parse(JSON.stringify(e)))).toEqual(e)
+  })
 })

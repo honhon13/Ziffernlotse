@@ -433,6 +433,8 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
         region: einstellungen.werte.profil.region,
         zeichne,
         zumUpload: () => wechsle('dateiupload'),
+        angaben: einstellungen.werte.praxisangaben,
+        zuDenEinstellungen: zuEinstellungsfeld,
       }),
     ],
   }),
@@ -440,7 +442,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
     abschnitte: [
       versionszeile(),
       seitentitel('pruefzeiten'),
-      ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload') }),
+      ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
   }),
   ziffern: () => ziffernansicht(zustand.bestand),
@@ -1513,13 +1515,18 @@ function lanrInDatei(): string[] {
   return [...new Set([...b.aerzte.keys(), ...aerzteIm(b, b.quartale)])]
 }
 
+/** Aus einem Reiter in die Einstellungen, zu einem Feld (es kommt in den Blick und bekommt den Cursor). */
+function zuEinstellungsfeld(id: string | (() => string)): void {
+  wechsle('einstellungen')
+  const feld = document.getElementById(typeof id === 'string' ? id : id()) as HTMLElement | null
+  ;(feld?.closest('.karte') ?? feld)?.scrollIntoView({ block: 'start' })
+  feld?.focus({ preventScroll: true })
+}
+
 /** Aus einem Reiter in die Einstellungen, zur Karte mit den Ärzten. */
 function zuDenAerzten(): void {
-  wechsle('einstellungen')
-  const karte = document.getElementById('aerzte')
-  karte?.scrollIntoView({ block: 'start' })
-  const feld = document.getElementById(document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name') as HTMLInputElement | null
-  feld?.focus({ preventScroll: true })
+  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist.
+  zuEinstellungsfeld(() => (document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
 }
 
 /** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */

@@ -60,8 +60,8 @@ const scheineVon = (q) => [
 ]
 const dateien = quartale.map((q) => ({ name: `Z01${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheineVon(q), [[A, 'Anna', 'Kopfname'], [B, 'Bert', 'Kopfname']]), 'latin1')] }))
 
-const ANNA = { name: 'Dr. Anna Beispiel', lanr: '123456601' }
-const BERT = { name: 'Bert Muster', lanr: '250000703' }
+const ANNA = { name: 'Dr. Anna Beispiel', lanr: '123456601', umfang: 1 }
+const BERT = { name: 'Bert Muster', lanr: '250000703', umfang: 1 }
 const REITER = [
   ['dateiupload', 'Dateiupload'],
   ['pruefung', 'Prüfung'],
@@ -181,7 +181,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.getElementById('arzt-neu-pruefung').className.includes('gut')`, '6. beim Tippen: gültig')
       await js(`document.getElementById('arzt-hinzufuegen').click()`)
       await bis(`document.querySelectorAll('#aerzteliste li').length === 3`, '6. „Hinzufügen“: dritter Arzt in der Liste')
-      pruefe(gespeichert().aerzte.at(-1)?.lanr === '010000101' && gespeichert().aerzte.at(-1)?.name === 'Carla Test', '6. und in einstellungen.json')
+      pruefe(gespeichert().aerzte.at(-1)?.lanr === '010000101' && gespeichert().aerzte.at(-1)?.name === 'Carla Test' && gespeichert().aerzte.at(-1)?.umfang === 1, '6. und in einstellungen.json (Versorgungsauftrag ohne Wahl: voll)')
       await tippe('arzt-lanr-2', '010000202')
       await verlasse('arzt-lanr-2')
       await bis(`(document.getElementById('arzt-fehler-2')?.textContent ?? '').includes('Prüfziffer')`, '6. bestehende LANR falsch geändert: Meldung an der Zeile')
@@ -203,6 +203,16 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.querySelectorAll('#aerzteliste li').length === 2`, '6. „Entfernen“')
       pruefe(gespeichert().aerzte.length === 2, '6. auch in der Datei entfernt')
 
+      // ── 6b. Praxisangaben der Vorhaltepauschale: nur in den Einstellungen ──
+      await js(`document.getElementById('praxis-hausaerzte').value = '0'; document.getElementById('praxis-hausaerzte').dispatchEvent(new Event('change'))`)
+      await bis(`/1 bis 50/.test(document.getElementById('praxis-fehler')?.textContent ?? '')`, '6b. Hausärzte 0: klare Meldung')
+      pruefe((gespeichert().praxisangaben?.hausaerzte ?? 1) === 1, '6b. nichts gespeichert')
+      await js(`document.getElementById('praxis-hausaerzte').value = '2.5'; document.getElementById('praxis-hausaerzte').dispatchEvent(new Event('change'))`)
+      await js(`document.getElementById('praxis-bag').click()`)
+      await warte(300)
+      pruefe(JSON.stringify(gespeichert().praxisangaben) === JSON.stringify({ hausaerzte: 2.5, bag: true, sprechzeiten: false }), `6b. Praxisangaben in einstellungen.json (${JSON.stringify(gespeichert().praxisangaben)})`)
+      pruefe(gespeichert().aerzte?.length === 2, '6b. die Ärzte bleiben dabei stehen')
+
       // ── 7. Andere Einstellungen speichern lässt die Ärzte stehen ──
       await js(`document.getElementById('schmal').click()`)
       await warte(400)
@@ -220,7 +230,19 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(optionen.includes(`Dr. Anna Beispiel (LANR ${A})`), `8. Prüfzeiten: Name aus den Einstellungen statt aus dem Dateikopf (${optionen.join(' | ')})`)
       pruefe(optionen.some((o) => o === `Bert Kopfname (LANR ${B}, nicht in den Einstellungen)`), '8. Prüfzeiten: eine LANR, die in den Einstellungen fehlt, ist gekennzeichnet')
       await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, '8. die Leiste nennt die fehlende LANR')
+      pruefe(await js(`!document.querySelector('#pz-umfang select') && /voll/.test(document.getElementById('pz-umfang').innerText)`), '8. Prüfzeiten: Versorgungsauftrag nur angezeigt (voll), kein Eingabefeld')
+      pruefe(/Grenze 780 h/.test(await js(`document.getElementById('pz-quartalsprofil').innerText`)), '8. Prüfzeiten: Grenze 780 h bei vollem Auftrag')
+      await js(`document.getElementById('pz-umfang-aendern').click()`)
+      await bis(`!!document.getElementById('arzt-umfang-0') && document.activeElement?.id === 'arzt-lanr-0'`, '8. „In den Einstellungen“ führt zu den Ärzten')
+      await js(`(() => { const s = document.getElementById('arzt-umfang-0'); s.value = '0.5'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await bis(`!!document.getElementById('aerzte-gespeichert')`, '8. Versorgungsauftrag „halb“ gespeichert')
+      pruefe(gespeichert().aerzte[0].umfang === 0.5, '8. umfang 0.5 in einstellungen.json')
+      await reiter('pruefzeiten')
+      await bis(`/halb/.test(document.getElementById('pz-umfang')?.innerText ?? '') && /Grenze 390 h/.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '8. Prüfzeiten übernehmen den halben Auftrag sofort: Grenze 390 h')
       await bild('lanr-8-pruefzeiten')
+      await reiter('vorhaltepauschale')
+      await bis(`/in der Praxis: 2,5/.test(document.getElementById('vp-hausaerzte')?.innerText ?? '') && /BAG|Berufsausübungsgemeinschaft.*ja/.test(document.getElementById('vp-bag')?.innerText ?? '')`, '8. Vorhaltepauschale zeigt die Angaben aus den Einstellungen (2,5 Hausärzte, BAG ja)')
+      pruefe(await js(`!document.querySelector('#vp-kriterien input, #vp-praxisgroesse input')`), '8. Vorhaltepauschale: kein Eingabefeld im Reiter')
       for (const id of ['dateiupload', 'pruefung', 'vorhaltepauschale']) {
         await reiter(id)
         await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, `8. ${id}: die fehlende LANR ist genannt`)

@@ -84,13 +84,13 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     kennung: '2026-12-07-lanr',
     datum: '2026-12-07',
     art: 'funktion',
-    kurz: 'Die Ärztinnen und Ärzte der Praxis tragen Sie jetzt mit ihrer LANR in den Einstellungen ein, die Prüfziffer wird dabei geprüft. Alle Reiter lesen die LANR von dort und übernehmen jede Änderung sofort.',
+    kurz: 'Ärzte mit LANR und Versorgungsauftrag sowie die Praxisangaben der Vorhaltepauschale tragen Sie jetzt nur noch in den Einstellungen ein, die LANR-Prüfziffer wird dabei geprüft. Alle Reiter lesen diese Angaben von dort und übernehmen jede Änderung sofort.',
     tour: [
       {
         ansicht: 'einstellungen',
         ziel: '#aerzte',
         titel: 'Ärzte und LANR',
-        text: 'Hier tragen Sie jede Ärztin und jeden Arzt mit Namen und LANR ein. Eine falsche Prüfziffer meldet das Programm sofort.',
+        text: 'Hier tragen Sie jede Ärztin und jeden Arzt mit Namen, LANR und Versorgungsauftrag ein. Eine falsche Prüfziffer meldet das Programm sofort.',
       },
       {
         ansicht: 'pruefung',
