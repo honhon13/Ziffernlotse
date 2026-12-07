@@ -229,6 +229,10 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/pruefzeitprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-pruefzeiten.cjs 2>&1 | tee probe10.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE PRUEFZEITEN: in Ordnung" probe10.log
+          # Ärzte und LANR: direkte Aufrufe der Schnittstelle, Prüfziffer, Leiste in jedem Reiter, Änderung ohne Neustart.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/lanrprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-lanr.cjs 2>&1 | tee probe12.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE LANR: in Ordnung" probe12.log
           # Fehler melden: Käfer, Bildschirmfoto mit abgedeckten Namen, Pfeil, Senden an einen Nachbau des Dienstes.
           npx electron probe-meldung.cjs 2>&1 | tee probe7.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE MELDUNG: in Ordnung" probe7.log

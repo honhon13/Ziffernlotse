@@ -11,6 +11,7 @@ import {
   type Reiterkennung,
   type Schriftgroesse,
 } from '../../kern/kvabrechnung/programmoberflaeche'
+import { aerztekarte } from './aerzte'
 import './bruecke'
 import { h } from './dom'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
@@ -18,7 +19,7 @@ import { symbol } from './seitenleiste'
 
 /**
  * Die Einstellungen des Programms: Reiter (Reihenfolge, Ausblenden,
- * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Lizenz, Updates und die Daten auf diesem
+ * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Ärzte mit LANR (`aerzte.ts`), Lizenz, Updates und die Daten auf diesem
  * Rechner. Gespeichert in `einstellungen.json` im Datenordner — sie überstehen
  * Schließen und Updates.
  */
@@ -163,6 +164,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         void ladeLizenz().then(() => u.zeichne(fokus))
       })
     ),
+    aerztekarte(u.zeichne),
     lizenzkarte(u.zeichne),
     karte(
       'Updates',
@@ -322,7 +324,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Auf Standard zurücksetzen',
-      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Lizenz, Einträge und Haken bleiben.',
+      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Ärzte, Lizenz, Einträge und Haken bleiben.',
       h(
         'div',
         { class: 'leiste unten' },

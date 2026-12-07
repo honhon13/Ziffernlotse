@@ -3,6 +3,8 @@ import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, pruefzeiten, stund
 import { quartalAlsText, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
+import { arztbezeichnung } from '../../kern/kvabrechnung/arztnummer'
+import { quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 
 /**
@@ -200,7 +202,8 @@ export function pruefzeitansicht({
   // Standard: der Arzt mit den meisten Leistungen — die Profile gelten je Arzt.
   if (filter.arzt === null || (filter.arzt !== '' && !aerzte.includes(filter.arzt))) filter.arzt = aerzte[0] ?? ''
   const lanr = filter.arzt || null
-  const arztname = (nr: string) => (bestand.aerzte.get(nr) ? `${bestand.aerzte.get(nr)} (LANR ${nr})` : `LANR ${nr}`)
+  // Name und LANR kommen aus den Einstellungen; der Name aus dem Dateikopf hilft nur bei einer LANR, die dort fehlt.
+  const arztname = (nr: string) => arztbezeichnung(aerztequelle.aerzte(), nr, bestand.aerzte.get(nr) ?? '')
   const grenzen = grenzenFuer(filter.umfang, lanr ? 1 : Math.max(1, aerzte.length))
   const stand = pruefzeiten(bestand, quartal, lanr, grenzen)
   const ergebnis = auffaellig(stand, grenzen)

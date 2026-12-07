@@ -1,5 +1,6 @@
 import type { Lizenzstand } from '../../kern/produkt/lizenzstand'
 import type { LokalerStand } from '../../kern/ziffernvorschlag/lokal'
+import type { Arzt } from '../../kern/kvabrechnung/arztnummer'
 import type { ConPaket, Vergleichsart, Vergleichszeile } from '../../kern/kvabrechnung/conpaket'
 
 /** Was das Fenster über die Lizenz erfährt — den Schlüssel selbst nie. */
@@ -69,6 +70,12 @@ export interface Bruecke {
   einstellungen: {
     lade(): Promise<unknown>
     speichere(daten: object): Promise<{ ok: boolean }>
+  }
+  /** Die Ärzte der Praxis mit LANR — einzige Quelle, geprüft im Hauptprozess. */
+  aerzte: {
+    lade(): Promise<unknown>
+    speichere(aerzte: Arzt[]): Promise<{ ok: true; aerzte: Arzt[] } | { ok: false; meldung: string; stelle?: number; feld?: 'name' | 'lanr' }>
+    beiAenderung(hoerer: (aerzte: unknown) => void): void
   }
   programm: {
     sucheAktualisierung(): Promise<'neuer' | 'aktuell' | 'unerreichbar'>

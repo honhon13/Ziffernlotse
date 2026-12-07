@@ -31,7 +31,7 @@
  * seine Sperrliste.
  */
 
-const { app, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -96,10 +96,18 @@ function schreibeZiffern(daten) {
 
 const einstellungsdatei = () => path.join(app.getPath('userData'), 'einstellungen.json')
 
-function schreibeEinstellungen(daten) {
+/**
+ * Schreibt die Einstellungen. Die Ärzte (`aerzte`) schreibt nur `aerzte:speichere`
+ * — was das Fenster sonst schickt, lässt sie stehen, wie sie in der Datei sind.
+ */
+function schreibeEinstellungen(daten, aerzte) {
   if (!daten || typeof daten !== 'object' || Array.isArray(daten)) return { ok: false }
   try {
-    const text = JSON.stringify(daten)
+    const inhalt = { ...daten }
+    delete inhalt.aerzte
+    const bisher = aerzte === undefined ? leseDatei(einstellungsdatei())?.aerzte : aerzte
+    if (Array.isArray(bisher)) inhalt.aerzte = bisher
+    const text = JSON.stringify(inhalt)
     if (Buffer.byteLength(text) > 64 * 1024) return { ok: false }
     fs.mkdirSync(path.dirname(einstellungsdatei()), { recursive: true })
     const neben = `${einstellungsdatei()}.neu`
@@ -109,6 +117,23 @@ function schreibeEinstellungen(daten) {
   } catch {
     return { ok: false }
   }
+}
+
+// ── Ärzte und LANR ───────────────────────────────────────────────────────────
+// Die einzige Quelle: `aerzte` in `einstellungen.json`. Geprüft wird hier, mit
+// derselben Regel wie im Fenster (`kern/kvabrechnung/arztnummer.ts`) — auch
+// ein direkter Aufruf an der Oberfläche vorbei kann keine ungültige LANR
+// hinterlegen. Nach jeder Änderung erfahren es alle Fenster sofort.
+
+const ladeAerzte = () => kern.leseAerzte(leseDatei(einstellungsdatei())?.aerzte)
+
+function speichereAerzte(roh) {
+  const geprueft = kern.pruefeAerzte(roh)
+  if (!geprueft.ok) return geprueft
+  const geschrieben = schreibeEinstellungen(leseDatei(einstellungsdatei()) ?? {}, geprueft.aerzte)
+  if (!geschrieben.ok) return { ok: false, meldung: 'Die Ärzte ließen sich nicht speichern (Datenordner nicht beschreibbar?).' }
+  for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('aerzte:geaendert', geprueft.aerzte)
+  return { ok: true, aerzte: geprueft.aerzte }
 }
 
 // ── KI-Frage ─────────────────────────────────────────────────────────────────
@@ -196,6 +221,8 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
 
   ipcMain.handle('einstellungen:lade', nur(() => leseDatei(einstellungsdatei())))
   ipcMain.handle('einstellungen:speichere', nur((_e, daten) => schreibeEinstellungen(daten)))
+  ipcMain.handle('aerzte:lade', nur(() => ladeAerzte()))
+  ipcMain.handle('aerzte:speichere', nur((_e, aerzte) => speichereAerzte(aerzte)))
 
   let suchtGerade = false
   ipcMain.handle('programm:sucheAktualisierung', nur(async () => {

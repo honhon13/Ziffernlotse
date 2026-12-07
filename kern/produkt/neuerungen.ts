@@ -80,6 +80,25 @@ export const NEUERUNGEN: readonly Neuerung[] = [
         text: 'Unter Einstellungen → Updates finden Sie die Neuerungen der installierten Version jederzeit wieder, samt dieser Tour.',
       },
     ],
+  },  {
+    kennung: '2026-12-07-lanr',
+    datum: '2026-12-07',
+    art: 'funktion',
+    kurz: 'Die Ärztinnen und Ärzte der Praxis tragen Sie jetzt mit ihrer LANR in den Einstellungen ein, die Prüfziffer wird dabei geprüft. Alle Reiter lesen die LANR von dort und übernehmen jede Änderung sofort.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#aerzte',
+        titel: 'Ärzte und LANR',
+        text: 'Hier tragen Sie jede Ärztin und jeden Arzt mit Namen und LANR ein. Eine falsche Prüfziffer meldet das Programm sofort.',
+      },
+      {
+        ansicht: 'pruefung',
+        ziel: '#lanr-leiste',
+        titel: 'In jedem Reiter',
+        text: 'Oben in jedem Reiter stehen die hinterlegten Ärzte. Fehlt die LANR, führt ein Knopf direkt in die Einstellungen.',
+      },
+    ],
   },
 ]
 
