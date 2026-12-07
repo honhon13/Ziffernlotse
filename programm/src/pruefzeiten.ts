@@ -3,6 +3,8 @@ import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, pruefzeiten, stund
 import { quartalAlsText, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
+import { UMFANG_TITEL, arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
+import { quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 
 /**
@@ -16,35 +18,18 @@ import { h } from './dom'
  * und unter den Diagrammen steht dieselbe Zahl als Tabelle.
  */
 
-const MERKER = 'ziffernlotse.pruefzeiten'
 const NS = 'http://www.w3.org/2000/svg'
 
 interface Filter {
   quartal: Quartal | null
   /** LANR; `''` = ganze Praxis. */
   arzt: string | null
-  umfang: 1 | 0.75 | 0.5
   /** `JJJJ-MM`; `''` = ganzes Quartal. */
   monat: string
   nurUeber: boolean
 }
 
-const filter: Filter = (() => {
-  try {
-    const r = JSON.parse(localStorage.getItem(MERKER) ?? '{}') as Record<string, unknown>
-    return { quartal: null, arzt: null, umfang: r.umfang === 0.75 || r.umfang === 0.5 ? r.umfang : 1, monat: '', nurUeber: false }
-  } catch {
-    return { quartal: null, arzt: null, umfang: 1, monat: '', nurUeber: false }
-  }
-})()
-
-function merkeUmfang(): void {
-  try {
-    localStorage.setItem(MERKER, JSON.stringify({ umfang: filter.umfang }))
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Schließen.
-  }
-}
+const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false }
 
 const zahl = (n: number) => n.toLocaleString('de-DE')
 const tagKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
@@ -172,11 +157,14 @@ export function pruefzeitansicht({
   aktiv,
   zeichne,
   zumUpload,
+  zuDenAerzten,
 }: {
   bestand: Gesamtbestand | null
   aktiv: boolean
   zeichne: () => void
   zumUpload: () => void
+  /** Der Versorgungsauftrag steht je Arzt in den Einstellungen. */
+  zuDenAerzten: () => void
 }): HTMLElement[] {
   if (!aktiv || !bestand || bestand.quartale.length === 0) {
     return [
@@ -200,8 +188,16 @@ export function pruefzeitansicht({
   // Standard: der Arzt mit den meisten Leistungen — die Profile gelten je Arzt.
   if (filter.arzt === null || (filter.arzt !== '' && !aerzte.includes(filter.arzt))) filter.arzt = aerzte[0] ?? ''
   const lanr = filter.arzt || null
-  const arztname = (nr: string) => (bestand.aerzte.get(nr) ? `${bestand.aerzte.get(nr)} (LANR ${nr})` : `LANR ${nr}`)
-  const grenzen = grenzenFuer(filter.umfang, lanr ? 1 : Math.max(1, aerzte.length))
+  // Name und LANR kommen aus den Einstellungen; der Name aus dem Dateikopf hilft nur bei einer LANR, die dort fehlt.
+  const arztname = (nr: string) => arztbezeichnung(aerztequelle.aerzte(), nr, bestand.aerzte.get(nr) ?? '')
+  // Der Versorgungsauftrag steht je Arzt in den Einstellungen; ohne Eintrag gilt voll. Ganze Praxis: die Summe.
+  const umfangVon = (nr: string) => versorgungsumfang(aerztequelle.aerzte(), nr) ?? 1
+  const umfaenge = lanr ? [umfangVon(lanr)] : aerzte.length ? aerzte.map(umfangVon) : [1]
+  const summe = umfaenge.reduce((s, u) => s + u, 0)
+  const grenzen = grenzenFuer(summe / umfaenge.length, umfaenge.length)
+  const umfangtext = lanr
+    ? `${UMFANG_TITEL[String(umfangVon(lanr))]}${versorgungsumfang(aerztequelle.aerzte(), lanr) === null ? ' (nicht hinterlegt)' : ''}`
+    : `${summe.toLocaleString('de-DE')} volle Aufträge`
   const stand = pruefzeiten(bestand, quartal, lanr, grenzen)
   const ergebnis = auffaellig(stand, grenzen)
   const monate = monateVon(quartal)
@@ -220,11 +216,13 @@ export function pruefzeitansicht({
       filter.arzt = w
       zeichne()
     }),
-    auswahl('pz-umfang', 'Versorgungsauftrag', String(filter.umfang), [['1', 'voll'], ['0.75', 'drei Viertel'], ['0.5', 'halb']], (w) => {
-      filter.umfang = Number(w) as Filter['umfang']
-      merkeUmfang()
-      zeichne()
-    }),
+    h(
+      'div',
+      { class: 'pz-filter pz-umfang', id: 'pz-umfang' },
+      h('span', {}, 'Versorgungsauftrag'),
+      h('span', { class: 'pz-wert' }, umfangtext),
+      h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, 'In den Einstellungen')
+    ),
     auswahl('pz-monat', 'Zeitraum', filter.monat, [['', 'ganzes Quartal'], ...monate.map((m) => [m, MONATE[Number(m.slice(5)) - 1]] as [string, string])], (w) => {
       filter.monat = w
       zeichne()

@@ -605,3 +605,33 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 @keyframes tour-puls { 0%, 100% { box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55), 0 0 0 3px #fff, 0 0 0 7px rgba(126, 174, 227, .65); } 50% { box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55), 0 0 0 3px #fff, 0 0 0 12px rgba(126, 174, 227, .25); } }
 @media (prefers-reduced-motion: reduce) { dialog.neuerungen[open], .tour, .tour-blase.kommt, .tour-loch { animation: none; } .tour-loch, .tour-blase { transition: none; } }
 @media print { dialog.neuerungen, .tour { display: none !important; } }
+
+/* ── Ärzte und LANR (aerzte.ts) ── */
+.lanrleiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.lanrleiste .zeichen { flex: none; min-width: 44px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--marke); color: #fff; font-weight: 700; font-size: 12px; display: grid; place-items: center; letter-spacing: .04em; }
+.lanrleiste .was { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; }
+.lanrleiste .was small { color: var(--tinte-2); }
+.lanrleiste .unbekannt { color: var(--gelb-tinte) !important; font-weight: 600; }
+.lanrleiste.fehlt { background: var(--gelb-hell); border: 2px solid var(--gelb); color: var(--gelb-tinte); padding: 14px 16px; font-size: 15px; }
+.lanrleiste.fehlt .zeichen { background: var(--gelb); color: var(--gelb-tinte); min-width: 28px; font-size: 16px; border-radius: 50%; }
+.lanrleiste.fehlt .was small { color: var(--gelb-tinte); }
+@media print { .lanrleiste.fehlt { display: none; } }
+.aerzteliste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.arzt { display: grid; grid-template-columns: auto minmax(0, 1.3fr) auto minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 12px; }
+.arzt.neu { margin-top: 12px; border-style: dashed; }
+.arzt.falsch { border-color: var(--rot-rand); background: var(--rot-hell); }
+.arzt input[type="text"] { width: 100%; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; }
+.arzt input[aria-invalid="true"] { border: 2px solid var(--rot); }
+.arzt .lanr-live, .arzt .fehler { grid-column: 1 / -1; }
+.lanr-live { font-size: 13px; color: var(--tinte-3); min-height: 0; }
+.lanr-live:empty { display: none; }
+.lanr-live.gut { color: var(--gruen-tinte); }
+.lanr-live.falsch { color: var(--rot-tinte); font-weight: 600; }
+.lanr-leer { margin-top: 10px; color: var(--tinte-3); }
+@media (max-width: 760px) { .arzt { grid-template-columns: auto minmax(0, 1fr); } .arzt button { grid-column: 1 / -1; justify-self: start; } }
+.vp-angabe { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 6px; color: var(--tinte); font-size: 13.5px; }
+.vp-angabe .textknopf, .vp-feld .textknopf, .pz-umfang .textknopf { margin-left: 0; padding: 0; }
+.pz-umfang .pz-wert { min-height: 40px; display: flex; align-items: center; font-size: 14px; font-weight: 500; color: var(--tinte); }
+.arzt .umfang { display: flex; align-items: center; gap: 8px; }
+.arzt .umfang select { min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 8px; background: #fff; }
+.feldzeile input[type="number"] { width: 120px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; }

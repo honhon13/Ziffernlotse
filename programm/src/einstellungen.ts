@@ -3,6 +3,7 @@ import {
   SCHRIFTGROESSEN,
   SCHRIFT_TITEL,
   leseEinstellungen,
+  lesePraxisangaben,
   setzeSichtbar,
   sichtbareReiter,
   standardeinstellungen,
@@ -11,6 +12,7 @@ import {
   type Reiterkennung,
   type Schriftgroesse,
 } from '../../kern/kvabrechnung/programmoberflaeche'
+import { aerztekarte } from './aerzte'
 import './bruecke'
 import { h } from './dom'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
@@ -18,7 +20,7 @@ import { symbol } from './seitenleiste'
 
 /**
  * Die Einstellungen des Programms: Reiter (Reihenfolge, Ausblenden,
- * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Lizenz, Updates und die Daten auf diesem
+ * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Ärzte mit LANR (`aerzte.ts`), Lizenz, Updates und die Daten auf diesem
  * Rechner. Gespeichert in `einstellungen.json` im Datenordner — sie überstehen
  * Schließen und Updates.
  */
@@ -32,6 +34,7 @@ export const e = {
   hakenFrage: false,
   paketFrage: false,
   standardFrage: false,
+  praxisFehler: null as string | null,
 }
 
 /** Schriftgröße und Breite der Leiste wirken über Kennzeichen am Wurzelelement (stil.css). */
@@ -39,13 +42,28 @@ export function wendeDarstellungAn(): void {
   document.documentElement.dataset.schrift = e.werte.schrift
 }
 
+/** Bis Dezember 2026 trug man diese Angaben im Reiter „Vorhaltepauschale“ ein (localStorage). */
+const ALTE_PRAXISANGABEN = 'ziffernlotse.vorhaltepauschale'
+
 export async function ladeEinstellungen(): Promise<void> {
+  let roh: unknown = null
   try {
-    e.werte = leseEinstellungen(window.ziffernlotse ? await window.ziffernlotse.einstellungen.lade() : JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null'))
+    roh = window.ziffernlotse ? await window.ziffernlotse.einstellungen.lade() : JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null')
+    e.werte = leseEinstellungen(roh)
   } catch {
     e.werte = standardeinstellungen()
   }
   wendeDarstellungAn()
+  // Einmal: Was die Praxis früher im Reiter angegeben hatte, gilt jetzt in den Einstellungen.
+  try {
+    const alt = localStorage.getItem(ALTE_PRAXISANGABEN)
+    if (alt !== null) {
+      if (!(roh && typeof roh === 'object' && 'praxisangaben' in roh)) aendereEinstellungen({ ...e.werte, praxisangaben: lesePraxisangaben(JSON.parse(alt)) })
+      localStorage.removeItem(ALTE_PRAXISANGABEN)
+    }
+  } catch {
+    // Dann bleibt es beim Standard; die Angaben lassen sich in den Einstellungen eintragen.
+  }
 }
 
 export function aendereEinstellungen(neu: Programmeinstellungen): void {
@@ -156,6 +174,29 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         h('label', { class: 'beschriftung', for: 'praxisname' }, 'Name der Praxis'),
         h('input', { id: 'praxisname', type: 'text', maxlength: 80, autocomplete: 'off', value: e.werte.praxisname, placeholder: 'steht in der Seitenleiste', change: (ereignis) => setze({ ...e.werte, praxisname: (ereignis.target as HTMLInputElement).value.trim().slice(0, 80) }, 'praxisname') })
       ),
+      h(
+        'div',
+        { class: 'feldzeile' },
+        h('label', { class: 'beschriftung', for: 'praxis-hausaerzte' }, 'Hausärztinnen und Hausärzte'),
+        h('input', {
+          id: 'praxis-hausaerzte',
+          type: 'number',
+          min: '1',
+          max: '50',
+          step: '0.5',
+          value: String(e.werte.praxisangaben.hausaerzte),
+          change: (ereignis) => {
+            const wert = Number((ereignis.target as HTMLInputElement).value)
+            e.praxisFehler = Number.isFinite(wert) && wert >= 1 && wert <= 50 ? null : 'Bitte eine Zahl von 1 bis 50 eintragen (halbe Stellen gehen, z. B. 1,5).'
+            if (!e.praxisFehler) setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzte: wert }) }, 'praxis-hausaerzte')
+            else u.zeichne('praxis-hausaerzte')
+          },
+        })
+      ),
+      e.praxisFehler ? h('p', { class: 'fehler', role: 'alert', id: 'praxis-fehler' }, e.praxisFehler) : null,
+      h('p', { class: 'fuss oben' }, 'Für die Vorhaltepauschale: Fallzahl je Hausarzt. Die beiden Angaben darunter zählen dort als Kriterien.'),
+      schalter('praxis-bag', e.werte.praxisangaben.bag, 'Fachgleiche (Teil-)BAG oder angestellte Hausärzte', 'Dann gilt die Zusammenarbeit als erfüllt, auch ohne die 99305 (Qualitätszirkel).', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, bag: an } }, 'praxis-bag')),
+      schalter('praxis-sprechzeiten', e.werte.praxisangaben.sprechzeiten, 'Die Praxis bietet die geforderten Sprechzeiten an', 'Personenbezogene Sprechzeiten, gemeldet im Mitgliederportal der KVWL.', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, sprechzeiten: an } }, 'praxis-sprechzeiten')),
       profilfelder(e.werte.profil, (profil, fokus) => {
         aendereEinstellungen({ ...e.werte, profil })
         u.profilGeaendert()
@@ -163,6 +204,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         void ladeLizenz().then(() => u.zeichne(fokus))
       })
     ),
+    aerztekarte(u.zeichne),
     lizenzkarte(u.zeichne),
     karte(
       'Updates',
@@ -322,7 +364,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Auf Standard zurücksetzen',
-      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Lizenz, Einträge und Haken bleiben.',
+      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Ärzte, Lizenz, Einträge und Haken bleiben.',
       h(
         'div',
         { class: 'leiste unten' },
@@ -331,7 +373,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           {
             id: 'standard',
             class: 'knopf',
-            click: () => setze({ ...standardeinstellungen(), zuletzt: e.werte.zuletzt, ebmGesehen: e.werte.ebmGesehen, profil: e.werte.profil, praxisname: e.werte.praxisname, eingerichtet: e.werte.eingerichtet }, 'standard'),
+            click: () => setze({ ...standardeinstellungen(), zuletzt: e.werte.zuletzt, ebmGesehen: e.werte.ebmGesehen, profil: e.werte.profil, praxisname: e.werte.praxisname, praxisangaben: e.werte.praxisangaben, eingerichtet: e.werte.eingerichtet }, 'standard'),
           },
           'Einstellungen zurücksetzen'
         )

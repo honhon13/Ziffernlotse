@@ -11,6 +11,8 @@
  *   pakete     CON-Pakete (Versionen) hochladen, aktivieren, vergleichen, laden;
  *              Erledigt-Haken je Version
  *   einstellungen  Reihenfolge der Reiter, Startansicht, Darstellung lesen und speichern
+ *   aerzte     die Ärzte der Praxis mit LANR lesen und speichern (die einzige
+ *              Quelle dafür) und hören, wenn sie sich ändern
  *   programm   nach Updates suchen, den Datenordner im Dateimanager öffnen
  *   lizenz     den Lizenzschlüssel eintragen und entfernen, den Stand erfahren
  *              — lesen kann das Fenster den Schlüssel nicht
@@ -44,6 +46,13 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
   einstellungen: {
     lade: () => ipcRenderer.invoke('einstellungen:lade'),
     speichere: (daten) => ipcRenderer.invoke('einstellungen:speichere', daten),
+  },
+  aerzte: {
+    lade: () => ipcRenderer.invoke('aerzte:lade'),
+    speichere: (aerzte) => ipcRenderer.invoke('aerzte:speichere', aerzte),
+    beiAenderung: (hoerer) => {
+      ipcRenderer.on('aerzte:geaendert', (_ereignis, aerzte) => hoerer(aerzte))
+    },
   },
   programm: {
     sucheAktualisierung: () => ipcRenderer.invoke('programm:sucheAktualisierung'),

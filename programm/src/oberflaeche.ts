@@ -29,6 +29,9 @@ import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { vorhalteansicht } from './vorhaltepauschale'
 import { pruefzeitansicht } from './pruefzeiten'
+import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
+import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
+import { lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
 import { zeigeNeuerungen } from './neuerungen'
 import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
@@ -377,6 +380,8 @@ function zeilenGruppen(): string[] {
 
 function wechsle(ansicht: Ansicht): void {
   zustand.ansicht = ansicht
+  // Halb Getipptes in der Karte „Ärztinnen und Ärzte“ gilt nicht über die Einstellungen hinaus.
+  if (ansicht !== 'einstellungen') vergissEntwuerfe()
   // Für „Beim Start öffnen: zuletzt benutzter Reiter".
   if (ansicht !== 'einstellungen') aendereEinstellungen({ ...einstellungen.werte, zuletzt: ansicht })
   zeichne()
@@ -428,6 +433,8 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
         region: einstellungen.werte.profil.region,
         zeichne,
         zumUpload: () => wechsle('dateiupload'),
+        angaben: einstellungen.werte.praxisangaben,
+        zuDenEinstellungen: zuEinstellungsfeld,
       }),
     ],
   }),
@@ -435,7 +442,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
     abschnitte: [
       versionszeile(),
       seitentitel('pruefzeiten'),
-      ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload') }),
+      ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
   }),
   ziffern: () => ziffernansicht(zustand.bestand),
@@ -1433,7 +1440,13 @@ function zeichne(fokus?: string): void {
     seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz))
   } else {
     const ansicht = ANSICHTEN[zustand.ansicht]()
-    for (const abschnitt of ansicht.abschnitte) if (abschnitt) seite.append(abschnitt)
+    const abschnitte = ansicht.abschnitte.filter((a): a is HTMLElement => !!a)
+    // Jeder Reiter, der eine LANR braucht, zeigt oben die Ärzte aus den Einstellungen — oder den Weg dorthin.
+    if (LANR_REITER.includes(zustand.ansicht)) {
+      const nachTitel = abschnitte.findIndex((a) => a.classList.contains('seitentitel')) + 1
+      abschnitte.splice(nachTitel, 0, lanrleisteElement(zustand.ansicht, lanrInDatei(), zuDenAerzten))
+    }
+    for (const abschnitt of abschnitte) seite.append(abschnitt)
     ziffernfenster = ansicht.fenster ?? null
   }
   const rahmen = h(
@@ -1495,6 +1508,27 @@ function zeichne(fokus?: string): void {
   }
 }
 
+/** Die LANR in der aktiven Version: aus den Köpfen der Dateien und an den Leistungen. */
+function lanrInDatei(): string[] {
+  const b = zustand.bestand
+  if (!b) return []
+  return [...new Set([...b.aerzte.keys(), ...aerzteIm(b, b.quartale)])]
+}
+
+/** Aus einem Reiter in die Einstellungen, zu einem Feld (es kommt in den Blick und bekommt den Cursor). */
+function zuEinstellungsfeld(id: string | (() => string)): void {
+  wechsle('einstellungen')
+  const feld = document.getElementById(typeof id === 'string' ? id : id()) as HTMLElement | null
+  ;(feld?.closest('.karte') ?? feld)?.scrollIntoView({ block: 'start' })
+  feld?.focus({ preventScroll: true })
+}
+
+/** Aus einem Reiter in die Einstellungen, zur Karte mit den Ärzten. */
+function zuDenAerzten(): void {
+  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist.
+  zuEinstellungsfeld(() => (document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
+}
+
 /** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */
 function neuerungenZeigen(liste: readonly Neuerung[]): void {
   zeigeNeuerungen(liste, {
@@ -1550,6 +1584,9 @@ window.addEventListener('kv-aktualisierung', (e) => {
 // spränge das Fenster nach dem ersten Bild um.
 void ladeEinstellungen().then(async () => {
   await ladeLizenz()
+  // Die Ärzte (LANR) vor dem ersten Bild — jeder Reiter zeigt sie oben; ändern sie sich, zeichnet alles neu.
+  await ladeAerzte()
+  aerztequelle.abonniere(() => zeichne())
   zustand.ansicht = startreiter(einstellungen.werte)
   // Beim allerersten Start gibt es nichts zu melden — nur merken, welcher EBM hinterlegt ist.
   // Lief das Programm schon (ein EBM ist vermerkt), bevor es sich Neuerungen merkte? Dann ist es ein Update.
