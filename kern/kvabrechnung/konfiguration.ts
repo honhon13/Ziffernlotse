@@ -206,9 +206,9 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'GERIATRIE_BETREUUNG_OHNE_ASSESSMENT':
       return `Die ${gop} steht im Fall, in den letzten vier Quartalen ist aber kein Basisassessment 03360 abgerechnet.`
     case 'GERIATRIE_BETREUUNG_MOEGLICH':
-      return `Basisassessment 03360 in diesem Quartal und Leistungen an ${a.tage ?? 2} Tagen — der Betreuungskomplex ${gop} kommt in Betracht.`
+      return `Basisassessment 03360 in den letzten vier Quartalen und Leistungen an ${a.tage ?? 2} Tagen — der Betreuungskomplex ${gop} kommt in Betracht.`
     case 'GERIATRIE_ASSESSMENT_MOEGLICH':
-      return `Ab 70 Jahren mit gesichert kodiertem geriatrischem Syndrom, aber ohne Basisassessment ${gop}.`
+      return a.anzahl ? `Geriatrisches Syndrom gesichert kodiert, Basisassessment ${gop} erst einmal im Krankheitsfall — ein zweites ist möglich.` : `Geriatrisches Syndrom gesichert kodiert (ab 70, jünger bei Demenz oder Parkinson), aber ohne Basisassessment ${gop}.`
     case 'CHRONIKER_MOEGLICH':
       return `Gesicherte Dauerdiagnose einer chronischen Erkrankung, aber weder ${gop} noch 03100 — bei Behandlung in drei der letzten vier Quartale kommt die ${gop} in Betracht.`
     case 'GESPRAECH_FREI':
@@ -218,7 +218,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'CHRONIKER_AUSSCHLUSS':
       return `Die ${gop} steht neben der ${a.neben ?? 'ausgeschlossenen Leistung'} — nebeneinander nicht berechnungsfähig.`
     case 'VSP_MOEGLICH':
-      return `Nur eine leichte chronische Erkrankung als gesicherte Dauerdiagnose und keine Chronikerpauschale — die Versorgungspauschale ${gop} für zwei Quartale kommt in Betracht.`
+      return `Genau eine leichte chronische Erkrankung gesichert, keine weitere und keine Chronikerpauschale — die Versorgungspauschale ${gop} für zwei Quartale kommt in Betracht.`
     case 'EINMAL_IM_FALL':
       return `Die ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — berechnungsfähig ist sie einmal im Behandlungsfall.`
     case 'EINMAL_AM_TAG':
@@ -231,6 +231,8 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Die ${gop} steht ${a.anzahl ?? 3}-mal im Quartal — berechnungsfähig ist sie höchstens zweimal im Behandlungsfall.`
     case 'GU_NEBEN_LABOR':
       return `Die Laborziffer ${gop} steht am Tag der Gesundheitsuntersuchung 01732 — daneben nicht berechnungsfähig.`
+    case 'GU_LABOR_FEHLT':
+      return `Gesundheitsuntersuchung ab 35 ohne Labor im Quartal — ${gop} (${gop === '32880' ? 'Harnstreifentest' : gop === '32881' ? 'Glukose' : 'Lipidprofil'}) gehört dazu.`
     case 'GU_NEBEN_HAUTKREBS':
       return `Die ${gop} steht im selben Quartal wie die ${a.neben ?? '01732'} — neben der Gesundheitsuntersuchung gilt der Zuschlag 01746.`
     case 'VORSORGE_VORAUSSETZUNG':

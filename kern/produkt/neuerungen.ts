@@ -120,6 +120,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Nach dem Wechsel der aktiven Version zeigt der Reiter „Vorhaltepauschale“ wieder das jüngste Quartal der neuen Version statt des zuletzt gewählten.',
   },
+  {
+    kennung: '2026-12-08-regeln-geriatrie-gu',
+    datum: '2026-12-08',
+    art: 'regeln',
+    kurz: 'Genauere Hinweise zu Geriatrie (zweites Basisassessment, mehr geriatrische Diagnosen), Versorgungspauschale und 03221; neu ist der Hinweis auf fehlendes Labor 32880 bis 32882 bei der Gesundheitsuntersuchung.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
