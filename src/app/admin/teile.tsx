@@ -105,8 +105,8 @@ export function DatenbankFehlt() {
     <div className="karte">
       <h2>Die Datenbank ist noch nicht eingerichtet</h2>
       <p>
-        Der Adminbereich speichert Kunden, Lizenzen und Zahlungen in Postgres. Bei Vercel: Projekt → <b>Storage</b> → <b>Create Database</b> → <b>Neon</b> (kostenloser
-        Tarif genügt) → mit diesem Projekt verbinden. Vercel setzt dann <code>DATABASE_URL</code> selbst. Danach neu ausrollen.
+        Der Adminbereich speichert Kunden, Lizenzen und Zahlungen in Postgres. Auf dem Server setzt <code>deploy/docker-compose.yml</code> die Variable{' '}
+        <code>DATABASE_URL</code> selbst — fehlt sie, läuft der Dienst nicht über Compose oder die Datenbank ist nicht erreichbar (docs/betrieb.md, Abschnitt 2).
       </p>
     </div>
   )

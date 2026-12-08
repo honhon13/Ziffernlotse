@@ -38,6 +38,9 @@ on:
 
 permissions:
   contents: write
+  # Um danach den Dienst auf Staging neu auszurollen (dienst.yml) — ein Push mit
+  # dem Schlüssel dieses Laufs startet andere Läufe nicht von selbst.
+  actions: write
 
 concurrency:
   group: ebm-aktualisieren
@@ -89,8 +92,7 @@ jobs:
           ERSTELLT: ${{ steps.ebm.outputs.erstellt }}
           BISHER: ${{ steps.ebm.outputs.bisher }}
         run: |
-          # Die Adresse gehört zum Konto des Repositorys: So erkennt Vercel
-          # den Commit als einen des Kontos und rollt den Dienst neu aus.
+          # Die Adresse gehört zum Konto des Repositorys: So zählt der Commit als einer des Kontos.
           git config user.name "Ziffernlotse Automatik"
           git config user.email "156366147+honhon13@users.noreply.github.com"
           git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
@@ -100,6 +102,8 @@ jobs:
           fi
           git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
           git push origin HEAD:main
+          # Der Dienst (Website, KI-Frage) bekommt den neuen EBM über Staging; nach Prod wie immer auf Knopfdruck.
+          gh workflow run dienst.yml --repo "$GITHUB_REPOSITORY" --ref main -f ziel=staging || echo "Ausrollen auf Staging ließ sich nicht starten — bitte von Hand."
           # Der Bau des Programms (programm.yml) läuft nur auf Knopfdruck. Hinweis in der Zusammenfassung des Laufs:
           echo "### Neuer EBM ${STAND} hinterlegt" >> "$GITHUB_STEP_SUMMARY"
-          echo "Jetzt unter Actions → „Ziffernlotse bauen“ → „Run workflow“ drücken, damit die Praxen das Update bekommen." >> "$GITHUB_STEP_SUMMARY"
+          echo "Jetzt unter Actions → „Ziffernlotse bauen“ → „Run workflow“ drücken, damit die Praxen das Update bekommen. Der Dienst läuft damit schon auf Staging; nach Prod: Actions → „Dienst ausrollen“ → prod." >> "$GITHUB_STEP_SUMMARY"

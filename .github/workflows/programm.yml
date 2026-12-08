@@ -25,12 +25,25 @@
 # verlangt einmal „Dennoch öffnen". Die Website erklärt beides. Die macOS-App
 # wird „ad hoc" signiert — ohne das startet auf Apple Silicon gar nichts.
 #
+# ── Kanal: stabil oder beta (Staging) ───────────────────────────────────────
+# Beim Start wählbar. „stabil" baut mit `ZIFFERNLOTSE_DIENST` und veröffentlicht
+# `programm-v…` — das bekommen die Praxen. „beta" baut mit
+# `ZIFFERNLOTSE_DIENST_STAGING` und veröffentlicht `programm-beta-v…` als
+# Vorabversion: Nur der Staging-Dienst (PROGRAMM_KANAL=beta) bietet sie an,
+# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7).
+#
 # Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
 
 name: Ziffernlotse bauen
 
 on:
   workflow_dispatch:
+    inputs:
+      kanal:
+        description: 'stabil = für die Praxen (Prod), beta = für Staging'
+        type: choice
+        options: [stabil, beta]
+        default: stabil
 
 permissions:
   contents: write
@@ -46,6 +59,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       ebm: ${{ steps.version.outputs.ebm }}
+      dienst: ${{ steps.version.outputs.dienst }}
+      vorsatz: ${{ steps.version.outputs.vorsatz }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,9 +73,22 @@ jobs:
         run: npx vitest run
       - name: Version festlegen
         id: version
+        env:
+          KANAL: ${{ inputs.kanal || 'stabil' }}
+          DIENST_PROD: ${{ vars.ZIFFERNLOTSE_DIENST }}
+          DIENST_STAGING: ${{ vars.ZIFFERNLOTSE_DIENST_STAGING }}
         # Jahr und Monat, dann die laufende Nummer des Laufs: 1.2611.7
         run: |
           echo "version=1.$(date -u +%y%m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # Kanal: welche Adresse eingebaut wird und unter welchem Vorsatz die Veröffentlichung steht.
+          if [ "$KANAL" = "beta" ]; then
+            if [ -z "$DIENST_STAGING" ]; then echo "Für den Kanal beta fehlt die Repository-Variable ZIFFERNLOTSE_DIENST_STAGING."; exit 1; fi
+            echo "dienst=$DIENST_STAGING" >> "$GITHUB_OUTPUT"
+            echo "vorsatz=programm-beta-v" >> "$GITHUB_OUTPUT"
+          else
+            echo "dienst=$DIENST_PROD" >> "$GITHUB_OUTPUT"
+            echo "vorsatz=programm-v" >> "$GITHUB_OUTPUT"
+          fi
           # Die EBM-Fassung, die in diesem Bau steckt. Sie steht im Text der Veröffentlichung:
           # Ist sie neuer als die im Programm, holt es sich das Update beim Start von selbst.
           stand="$(sed -n 's/^export const EBM_STAND = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
@@ -82,7 +110,7 @@ jobs:
     timeout-minutes: 30
     env:
       PROGRAMM_VERSION: ${{ needs.pruefen.outputs.version }}
-      ZIFFERNLOTSE_DIENST: ${{ vars.ZIFFERNLOTSE_DIENST }}
+      ZIFFERNLOTSE_DIENST: ${{ needs.pruefen.outputs.dienst }}
       # Nichts signieren und nichts veröffentlichen, was electron-builder von selbst versuchen würde.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
@@ -294,6 +322,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.pruefen.outputs.version }}
       EBM: ${{ needs.pruefen.outputs.ebm }}
+      TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
+      KANAL: ${{ inputs.kanal || 'stabil' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -311,13 +341,19 @@ jobs:
           cat notiz.md
           # Erst als Entwurf, dann die Dateien (mit Wiederholung), zuletzt veröffentlichen:
           # So ist nie eine Fassung sichtbar, der eine Datei fehlt.
-          gh release create "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Ziffernlotse $VERSION" --notes-file notiz.md
+          # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
+          if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab \
+            --title "$titel" --notes-file notiz.md
           for datei in dateien/Ziffernlotse-Setup.exe dateien/Ziffernlotse-AppleSilicon.dmg dateien/Ziffernlotse-AppleSilicon.zip; do
             for versuch in 1 2 3 4; do
-              if gh release upload "programm-v$VERSION" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
+              if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
               if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
               sleep 15
             done
           done
-          gh release edit "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          if [ "$KANAL" = "beta" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi

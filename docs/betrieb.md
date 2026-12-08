@@ -14,9 +14,59 @@ Solange die Liste leer ist, läuft das Programm nur im Testzeitraum und nimmt ke
 
 **Schlüsselwechsel:** `npm run lizenz -- schluesselpaar --schluessel <neue Datei>`. Der neue öffentliche Schlüssel kommt vorn in die Liste, der alte bleibt, bis alle Lizenzen damit abgelaufen sind.
 
-## 2. Produktdienst bei Vercel
+## 2. Produktdienst auf dem eigenen Server (Hetzner)
 
-Neues Projekt aus diesem Repository (Framework: Next.js, Wurzelverzeichnis: das Repository). Variablen — als „Sensitive", nur Production:
+Der Dienst läuft als Container auf einem Server von Hetzner, **Prod und Staging nebeneinander** auf derselben Maschine. Auf den Server kommt nur der Dienst; das Programm läuft weiter bei den Praxen.
+
+```
+Internet ─▶ Caddy (80/443, Zertifikate) ─┬─▶ prod     (prod.env,    PROGRAMM_KANAL=stabil) ─┐
+                                         └─▶ staging  (staging.env, PROGRAMM_KANAL=beta,    ├─▶ Postgres
+                                              hinter Passwort außer /api/*)                  ┘   (je eigene DB + Benutzer)
+```
+
+Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/dienst.yml`.
+
+### Server einrichten (einmal)
+
+1. **Server anlegen:** Hetzner Cloud, Ubuntu 24.04, x86 (CX/CPX — nicht ARM/CAX, dafür wird das Bild nicht gebaut), 2 GB Arbeitsspeicher genügen. In Betrieb: CPX12 in Helsinki. Ein anderer Standort ändert die Angabe in der Datenschutzerklärung (Abschnitt 9). Beim Anlegen den eigenen SSH-Schlüssel hinterlegen. Bei Hetzner den **Auftragsverarbeitungsvertrag** abschließen (Konsole → Einstellungen) — er gehört in die Datenschutzerklärung.
+2. **DNS:** A- (und AAAA-)Einträge für die Prod-Domain und `staging.<domain>` auf den Server.
+3. **Grundeinrichtung:**
+   ```
+   scp -r deploy root@<server>:/root/ziffernlotse-deploy
+   ssh root@<server> sh /root/ziffernlotse-deploy/einrichten.sh
+   ```
+   Updates, Docker, Firewall (nur 22/80/443), SSH nur mit Schlüssel, Benutzer `deploy`, `/opt/ziffernlotse`, tägliche Sicherung.
+4. **Werte eintragen** (als `deploy`: `sudo -iu deploy`, dann `cd /opt/ziffernlotse`):
+   - `.env` — Domains, Staging-Passwort (Hash), drei Datenbankpasswörter (`openssl rand -hex 24`). Vorlage: `deploy/env.example`.
+   - `prod.env` — die Variablen der Tabelle unten und aus 2a/2b. `DATABASE_URL` setzt Compose selbst.
+   - `staging.env` — **eigene** Werte, nichts von Prod (Abschnitt 7).
+   - `LIZENZ_PRIVAT` in einer Zeile: `awk '{printf "%s\\n", $0}' ~/.ziffernlotse/lizenz-privat.pem` und das Ergebnis eintragen.
+5. **Zugang zu den Bildern:** Auf GitHub einen *classic* Zugangsschlüssel nur mit `read:packages` erzeugen, dann als `deploy`: `docker login ghcr.io -u <github-name>` (Schlüssel als Passwort).
+6. **Ausrollen von GitHub aus:**
+   - Schlüsselpaar nur dafür: `ssh-keygen -t ed25519 -f ausrollen -N ''`.
+   - Öffentlichen Teil beim Server in `/home/deploy/.ssh/authorized_keys` eintragen, **mit erzwungenem Befehl**: `command="/opt/ziffernlotse/ausrollen.sh",restrict ssh-ed25519 AAAA… github-ausrollen`. Der Schlüssel kann dann nur ausrollen — keine Shell, kein Lesen der `.env`.
+   - Im Repository Settings → Environments `staging` und `prod` anlegen (bei `prod`: „Required reviewers" = Sie). Secrets: `HETZNER_HOST`, `HETZNER_SSH_KEY` (privater Teil), `HETZNER_KNOWN_HOSTS` (`ssh-keyscan <server>`).
+7. **Erster Start:** Actions → „Dienst ausrollen" → Run workflow → `staging`. Danach dasselbe mit `prod`. Bis dahin stehen in `.env` Platzhalter-Bilder; das erste Ausrollen ersetzt sie. Caddy holt die Zertifikate beim ersten Aufruf.
+8. **Sicherung außer Haus:** Hetzner Storage Box (BX11) anlegen, `SICHERUNG_ZIEL=…` in `.env`, den Schlüssel von `deploy` (`ssh-keygen` als deploy) dort hinterlegen. Ohne das liegen die Sicherungen nur auf demselben Server. Zusätzlich in der Hetzner-Konsole **Backups** für den Server einschalten (+20 %).
+
+### Im Alltag
+
+| Was | Wie |
+|---|---|
+| Neue Fassung erproben | Push auf `main` (Dienst betroffen) → Tests, Bild `sha-<commit>`, **automatisch auf Staging**. |
+| Nach Prod bringen | Actions → „Dienst ausrollen" → `prod`, auf demselben Commit. Es wird nicht neu gebaut: genau das Bild, das auf Staging lief. |
+| Zurück | Dasselbe mit einem älteren Commit. Bilder bleiben eine Woche nach ihrer letzten Nutzung auf dem Server. |
+| Kommt eine Fassung nicht hoch | `ausrollen.sh` wartet bis 90 s auf `/api/gesund` (Dienst **und** Datenbank) und stellt sonst selbst die vorige wieder her; der Lauf bei GitHub wird rot. |
+| Variable ändern | `prod.env` bearbeiten, dann `docker compose up -d prod`. Kein neuer Bau nötig — alle Seiten werden beim Aufruf erzeugt. |
+| Protokoll | `docker compose logs -f prod` (je Dienst höchstens 100 MB, dann rotiert). |
+| Konfiguration aus `deploy/` geändert | Datei nach `/opt/ziffernlotse/` kopieren, `docker compose up -d`. |
+| Sicherung zurückspielen | Siehe Kopf von `deploy/sichern.sh`. |
+
+**Länder bei Downloads:** Bei Vercel kam das Land aus einem Kopf von Vercel. Auf dem eigenen Server gibt es das nicht — die Zählung führt das Land leer. Steht später Cloudflare davor, liefert es das Land (`deploy/Caddyfile`, Kopf X-Land); dann aber Caddy die Adressen von Cloudflare als vertrauenswürdig eintragen, sonst zählen die Bremsen alle Besucher als einen.
+
+**Was der Server ist:** Auf ihm liegt `LIZENZ_PRIVAT`, und der Dienst nennt dem Programm die Prüfsummen der Updates. Wer den Server übernimmt, kann Lizenzen ausstellen und bestimmen, was in den Praxen installiert wird. Deshalb: Anmeldung nur per Schlüssel, keine weiteren Dienste auf der Maschine, Updates automatisch, `.env`-Dateien nur für `deploy` lesbar.
+
+### Variablen
 
 | Variable | Wozu |
 |---|---|
@@ -26,7 +76,7 @@ Neues Projekt aus diesem Repository (Framework: Next.js, Wurzelverzeichnis: das 
 | `ANBIETER_NAME`, `ANBIETER_ANSCHRIFT`, `KONTAKT_EMAIL` … | Impressum, Datenschutz, Kontakt (siehe `.env.example`). |
 | `SEITE_OEFFENTLICH` | `1`, sobald die Rechtstexte geprüft sind. Bis dahin steht „Vorschau" auf der Seite, und Suchmaschinen werden gebeten, sie nicht aufzunehmen. |
 
-Nach einer Änderung der Variablen neu ausrollen — Startseite und Rechtsseiten werden beim Bau erzeugt.
+Die Seiten werden bei jedem Aufruf erzeugt; eine geänderte Variable gilt nach `docker compose up -d prod` (bzw. `staging`).
 
 ## 2a. Verkauf über Paddle
 
@@ -46,7 +96,7 @@ Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Re
 
 Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.
 
-**Probe in der Sandbox:** Basis kaufen (Testkarte `4242 4242 4242 4242`), der Schlüssel erscheint auf `/lizenz/fertig` und kommt per E-Mail; im Programm eintragen. Im Vercel-Log steht `[paddle] Lizenz ZL-… ausgestellt`.
+**Probe in der Sandbox:** Basis kaufen (Testkarte `4242 4242 4242 4242`), der Schlüssel erscheint auf `/lizenz/fertig` und kommt per E-Mail; im Programm eintragen. Im Protokoll (`docker compose logs staging`) steht `[paddle] Lizenz ZL-… ausgestellt`. Die Sandbox gehört nach Staging (Abschnitt 7).
 
 **Was Paddle auslöst:**
 
@@ -65,14 +115,14 @@ Die Lizenznummer ergibt sich aus dem Abo bei Paddle (`ZL-` + Nummer des Abos ohn
 
 Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downloads), Umsatz (MRR, Zahlungen, Kosten), Protokoll. Code: `src/app/admin/`, `src/lib/admin/`.
 
-1. **Datenbank:** Vercel → Projekt → Storage → Create Database → **Neon** (Free genügt) → mit dem Projekt verbinden (Production und Preview). Vercel setzt `DATABASE_URL` selbst. Die Tabellen legt der erste Aufruf an.
+1. **Datenbank:** die Postgres auf dem Server (Abschnitt 2), je Umgebung eine eigene Datenbank. `DATABASE_URL` setzt `deploy/docker-compose.yml` selbst. Die Tabellen legt der erste Aufruf an. Fehlt die Datenbank, meldet `/api/gesund` 503 und das Ausrollen geht zurück — eine eingebaute Ersatzdatenbank gibt es nur beim Entwickeln.
 2. **`ADMIN_EMAIL`** setzen: die Adresse, mit der man sich anmeldet.
 3. Neu ausrollen, `/admin` öffnen, mit der Adresse und dem **Startpasswort** anmelden (bekommen Sie getrennt; im Repository steht nur sein Hash). Danach unter Einstellungen ein eigenes Passwort vergeben.
 4. Einmal **Einstellungen → Abgleich mit Paddle**: holt Käufe aus der Zeit vor der Datenbank. Danach kommt alles über den Webhook (Abschnitt 2a, Punkt 5 — die zusätzlichen Ereignisse abonnieren).
 
 **Sicherheit:** Passwort als scrypt-Hash, Sitzung im httpOnly-Cookie (14 Tage, 3 Tage Leerlauf), nach 5 Fehlversuchen 15 Minuten Pause, alle Aktionen im Protokoll. Passwort ändern meldet andere Geräte ab.
 
-**Passwort vergessen:** `DATABASE_URL="…" npm run admin -- zuruecksetzen` (Wert aus Vercel → Storage → Neon → `.env.local`). Dann gilt wieder das Startpasswort. Ein anderes Startpasswort: `npm run admin -- hash` → `ADMIN_PASSWORT_HASH`.
+**Passwort vergessen:** auf dem Server in `/opt/ziffernlotse`: `docker compose exec -T postgres psql -U postgres -d ziffernlotse_prod -c 'DELETE FROM admin_benutzer; DELETE FROM admin_sitzungen; DELETE FROM admin_versuche;'` (dasselbe wie `npm run admin -- zuruecksetzen`). Dann gilt wieder das Startpasswort. Ein anderes Startpasswort: `npm run admin -- hash` → `ADMIN_PASSWORT_HASH`.
 
 **Neuer Reiter:** Seite unter `src/app/admin/(bereich)/<pfad>/page.tsx` anlegen und eine Zeile in `src/lib/admin/reiter.ts` ergänzen. Links zu anderen Diensten ohne Code: Einstellungen → Eigene Reiter.
 
@@ -86,7 +136,7 @@ Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downlo
 
 ## 3. Adresse ins Programm
 
-Im Repository unter Settings → Secrets and variables → Actions → **Variables**: `ZIFFERNLOTSE_DIENST` = Adresse des Dienstes (`https://…`, ohne Pfad). Dann unter Actions „Ziffernlotse bauen" starten.
+Im Repository unter Settings → Secrets and variables → Actions → **Variables**: `ZIFFERNLOTSE_DIENST` = Adresse des Prod-Dienstes (`https://…`, ohne Pfad), `ZIFFERNLOTSE_DIENST_STAGING` = Adresse von Staging. Dann unter Actions „Ziffernlotse bauen" starten, Kanal `stabil` (für die Praxen) oder `beta` (für Staging, Abschnitt 7).
 
 Die Adresse steckt danach fest im Programm. **Programme, die ohne Adresse gebaut wurden, finden kein Update** — wer eine solche Fassung hat, lädt die neue einmal von der Website. Die Adresse später zu ändern heißt: Die alte muss so lange weiterleiten, bis alle Programme aktualisiert sind.
 
@@ -125,3 +175,28 @@ Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nich
 ## 6. EBM
 
 `.github/workflows/ebm-aktualisieren.yml` prüft montags die Fassung der KBV, erzeugt die Daten neu und schreibt sie auf `main`. Den Bau des Programms danach von Hand starten (Actions → „Ziffernlotse bauen“ → „Run workflow“); er läuft nur noch auf Knopfdruck. Erst dann laden Programme mit älterem EBM das Update beim nächsten Start von selbst. Die regionalen Ziffern der KVWL (`kern/ziffernvorschlag/regional.ts`) werden von Hand gepflegt.
+
+## 7. Staging
+
+Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://staging.<domain>`, hinter einem Passwort (außer `/api/*`, dorthin fragen Staging-Programm und Paddle-Sandbox). Dort landet jede Änderung an `main` zuerst (Abschnitt 2).
+
+**Strikt getrennt von Prod — sonst ist es kein Staging:**
+
+| | Prod | Staging |
+|---|---|---|
+| Datenbank | `ziffernlotse_prod` | `ziffernlotse_staging` (eigener Benutzer, kommt an Prod nicht heran) |
+| Paddle | Live | **Sandbox** (`PADDLE_UMGEBUNG=sandbox`, eigene Preise, eigener Webhook auf Staging) |
+| Lizenzschlüssel | `lizenz-privat.pem` | **eigenes Paar** (`--schluessel ~/.ziffernlotse/lizenz-staging.pem`), öffentlicher Teil **nicht** in `lizenzschluessel.ts` — Staging-Lizenzen gelten in keinem Programm |
+| Claude API | eigener Schlüssel, Monatslimit | eigener Schlüssel, **kleines** Limit |
+| E-Mail (Resend) | an | aus oder eigenes Konto — sonst gehen Test-Mails an echte Adressen |
+| Programm-Fassungen | `programm-v…` (Latest) | `programm-beta-v…` (Vorabversion) |
+| Suchmaschinen | nach `SEITE_OEFFENTLICH=1` | nie (Passwort, `noindex`) |
+
+**Ein Programm für Staging:** Actions → „Ziffernlotse bauen" → Kanal `beta`. Es bekommt die Staging-Adresse eingebaut, wird als Vorabversion `programm-beta-v…` veröffentlicht und nur vom Staging-Dienst angeboten (`PROGRAMM_KANAL=beta`); der Prod-Dienst sieht es nie. Ein Staging-Programm aktualisiert sich nur auf Staging-Fassungen, ein Prod-Programm nur auf Prod-Fassungen.
+
+**Achtung:** Staging- und Prod-Programm sind für das Betriebssystem dasselbe Programm (gleicher Name, gleicher Datenordner). Das Staging-Programm deshalb **nicht auf einem Rechner einer Praxis** und nicht neben dem eigenen Prod-Programm installieren, sondern auf einem Testrechner oder in einer virtuellen Maschine. Die Lizenz dort: eine auf Prod ausgestellte Test-Lizenz oder der Testzeitraum.
+
+**Ablauf einer Änderung:**
+1. Push auf `main` → Staging läuft mit der neuen Fassung des Dienstes.
+2. Betrifft es das Programm: „Ziffernlotse bauen", Kanal `beta` → auf dem Testrechner ausprobieren (Update, KI-Frage, Meldung kommen auf Staging an).
+3. Passt alles: „Dienst ausrollen" → `prod` (gleicher Commit), und „Ziffernlotse bauen", Kanal `stabil`.

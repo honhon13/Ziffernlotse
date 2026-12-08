@@ -10,7 +10,7 @@ import { ladeKasse, leseKauf, lizenzAusKauf, type Kauf } from '@/lib/paddle'
 /**
  * Lizenzen aus Käufen bei Paddle ausstellen und zustellen.
  *
- * Umgebung (alles als „Sensitive" in Vercel, nur Production):
+ * Umgebung (auf dem Server in prod.env bzw. staging.env, docs/betrieb.md):
  *   PADDLE_API_KEY         API-Schlüssel von Paddle (Lesen: Transaktionen, Kunden, Firmen)
  *   PADDLE_WEBHOOK_SECRET  Geheimnis des Webhooks (Paddle → Developer tools → Notifications)
  *   LIZENZ_PRIVAT          der private Lizenzschlüssel (Inhalt der PEM-Datei aus

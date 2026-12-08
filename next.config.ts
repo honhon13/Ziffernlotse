@@ -2,6 +2,8 @@ import type { NextConfig } from 'next'
 
 const konfiguration: NextConfig = {
   poweredByHeader: false,
+  // Für den Container (Dockerfile): ein eigenständiger Server samt der nötigen Pakete. Vercel übergeht das.
+  output: 'standalone',
   // Die eingebaute Entwicklungsdatenbank lädt WebAssembly-Dateien neben sich — nicht bündeln.
   serverExternalPackages: ['@electric-sql/pglite'],
   async headers() {

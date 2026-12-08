@@ -50,7 +50,7 @@ export default async function Schluessel({ searchParams }: { searchParams: Suche
             </dd>
           </dl>
           <p style={{ color: 'var(--tinte-3)', fontSize: 13.5, marginTop: 14 }}>
-            Schlüsselwechsel: <span className="mono">npm run lizenz -- schluesselpaar --schluessel &lt;neue Datei&gt;</span>, dann LIZENZ_PRIVAT bei Vercel ersetzen. Der private
+            Schlüsselwechsel: <span className="mono">npm run lizenz -- schluesselpaar --schluessel &lt;neue Datei&gt;</span>, dann LIZENZ_PRIVAT in prod.env auf dem Server ersetzen und den Dienst neu starten. Der private
             Schlüssel wird hier nie angezeigt.
           </p>
         </div>

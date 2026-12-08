@@ -1,0 +1,53 @@
+# Caddy vor Prod und Staging. Zertifikate (Let's Encrypt) holt und erneuert Caddy selbst.
+# Die Werte in {$…} kommen aus /opt/ziffernlotse/.env (über docker-compose.yml).
+#
+# ── Was Caddy an den Dienst weitergibt ──────────────────────────────────────
+# X-Forwarded-For setzt Caddy selbst auf die Adresse des Besuchers und
+# verwirft, was ein Besucher mitschickt (kein „trusted_proxies" eingestellt).
+# Darauf zählen die Bremsen des Dienstes (Anmeldung, Meldungen, Testanmeldung).
+# Steht später Cloudflare davor, muss Caddy dessen Adressen vertrauen — sonst
+# zählt alles unter der Adresse von Cloudflare (docs/betrieb.md, Abschnitt 2).
+#
+# X-Land: das Land für die Download-Zählung. Ohne Cloudflare gibt es keine
+# Quelle dafür; die Köpfe werden entfernt, damit niemand die Zählung verfälscht.
+# Mit Cloudflare: `header_up X-Land {http.request.header.Cf-Ipcountry}`.
+
+{
+	email {$ACME_EMAIL}
+}
+
+(dienst) {
+	encode zstd gzip
+	header -Server
+}
+
+(koepfe) {
+	header_up -X-Land
+	header_up -X-Vercel-Ip-Country
+	header_up -Cf-Ipcountry
+}
+
+{$DOMAIN_PROD} {
+	import dienst
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy prod:3000 {
+		import koepfe
+	}
+}
+
+# Staging: hinter einem Passwort — bis auf /api/*, denn dorthin fragen das
+# Staging-Programm (Update, KI, Meldung) und die Paddle-Sandbox (Webhook).
+# Die Routen dort prüfen selbst, was sie annehmen.
+{$DOMAIN_STAGING} {
+	import dienst
+	header X-Robots-Tag "noindex, nofollow"
+
+	@geschuetzt not path /api/*
+	basic_auth @geschuetzt {
+		{$STAGING_BENUTZER} {$STAGING_PASSWORT_HASH}
+	}
+
+	reverse_proxy staging:3000 {
+		import koepfe
+	}
+}

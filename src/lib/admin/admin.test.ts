@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { leseKauf } from '@/lib/paddle'
 import { ladeKunden, ladeLizenzen, ladeZahlungen, naechsteNummer } from './daten'
-import { eingebaut, setzeDatenbank, zeilen } from './db'
+import { eingebaut, eingebauteErlaubt, setzeDatenbank, zeilen } from './db'
 import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, leseTestanmeldung, loescheAlteTests, meldeTestAn, vergissSperrliste, zaehleDownload } from './erfassung'
 import { csvZeile, euro, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen } from './kennzahlen'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
@@ -215,5 +215,15 @@ describe('Anmeldung zur Testversion', () => {
     await zeilen(`UPDATE kunden SET test_seit = now() - interval '200 days'`)
     expect(await loescheAlteTests()).toBe(1)
     expect((await ladeKunden()).map((k) => k.praxis)).toEqual(['Praxis Sonne'])
+  })
+})
+
+describe('Eingebaute Entwicklungsdatenbank', () => {
+  it('läuft nur beim Entwickeln — im Betrieb nie still statt Postgres', () => {
+    expect(eingebauteErlaubt({ NODE_ENV: 'development' })).toBe(true)
+    expect(eingebauteErlaubt({ NODE_ENV: 'test' })).toBe(true)
+    expect(eingebauteErlaubt({ NODE_ENV: 'production' })).toBe(false)
+    expect(eingebauteErlaubt({ NODE_ENV: 'development', VERCEL: '1' })).toBe(false)
+    expect(eingebauteErlaubt({ NODE_ENV: 'production', ZL_EINGEBAUTE_DB: '1' })).toBe(true)
   })
 })
