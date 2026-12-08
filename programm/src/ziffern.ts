@@ -1,8 +1,9 @@
 import { pruefeAuswahl, pruefeZiffer } from '../../kern/kvabrechnung/auswahlpruefung'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
+import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
-import { ALTERSKLASSEN, ALTERSZIFFERN, zaehleLeistungen } from '../../kern/ziffernvorschlag/abrechnung'
+import { ALTERSKLASSEN, ALTERSZIFFERN, zaehleLeistungen, type Tagesziffer } from '../../kern/ziffernvorschlag/abrechnung'
 import { ebmPreisCent } from '../../kern/ziffernvorschlag/ebmpreise'
 import { sucheEbm } from '../../kern/ziffernvorschlag/ebmsuche'
 import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
@@ -15,11 +16,13 @@ import {
   quartalsbild,
   quartalsgrenzen,
   setzeZurueck,
+  tagesbild,
   trageEin,
-  uebernehmeAbrechnung,
   vorschaubasis,
   zeitVon,
+  type Grundlage,
   type LokalerStand,
+  type Quartalsbild,
 } from '../../kern/ziffernvorschlag/lokal'
 import {
   AUFFAELLIGE_TAGE,
@@ -107,6 +110,48 @@ const z = {
 }
 
 let neuZeichnen: (fokus?: string) => void = () => {}
+
+/** Das aktive CON-Paket, wie es die Ansicht zuletzt bekam. */
+const quelle = { bestand: null as Gesamtbestand | null, paket: null as ConPaket | null }
+
+/** Gezählt wird je Bestand und Quartal einmal — nicht bei jedem Tastendruck. */
+const gezaehlt = new WeakMap<Gesamtbestand, Map<Quartal, Tagesziffer[]>>()
+
+/**
+ * Die Zählwerte des aktiven CON-Pakets für ein Quartal — frisch aus den
+ * Dateien, nichts davon wird gespeichert. `null`: Das Paket hat das Quartal
+ * nicht.
+ *
+ * Stand der Zählwerte ist das Datum der Datei (bei der Ausgabe aus dem
+ * Praxisprogramm entstanden), höchstens der Zeitpunkt des Hochladens: Was
+ * danach von Hand eingetragen wird, kann nicht in der Datei stehen.
+ */
+function ausPaket(q: Quartal): Grundlage | null {
+  const { bestand, paket } = quelle
+  if (!bestand || !paket || !bestand.quartale.includes(q)) return null
+  let jeQuartal = gezaehlt.get(bestand)
+  if (!jeQuartal) gezaehlt.set(bestand, (jeQuartal = new Map()))
+  let ziffern = jeQuartal.get(q)
+  if (!ziffern) {
+    const { beginn, ende } = quartalsgrenzen(q)
+    ziffern = zaehleLeistungen(bestand.faelleIm(q), beginn, ende)
+    jeQuartal.set(q, ziffern)
+  }
+  const hochgeladen = Date.parse(paket.hochgeladen)
+  const datei = paket.dateien.find((d) => d.quartal === q)?.geaendert
+  const stand = datei && Number.isFinite(datei) && datei > 0 && !(datei > hochgeladen) ? datei : hochgeladen
+  return { art: 'paket', bezeichnung: paket.bezeichnung, stand: new Date(Number.isFinite(stand) ? stand : 0).toISOString(), ziffern }
+}
+
+/** Wählt einen Tag — und das Quartal, in dem er liegt. */
+function waehleTag(tag: string): void {
+  z.tag = tag
+  z.quartal = quartalVonDatum(tag) ?? z.quartal
+  z.meldung = null
+}
+
+/** Verschiebt einen `JJJJ-MM-TT`-Tag um ganze Tage. */
+const verschobenerTag = (tag: string, tage: number) => new Date(Date.parse(tag) + tage * 86_400_000).toISOString().slice(0, 10)
 
 // ── Laden und Speichern ──────────────────────────────────────────────────────
 
@@ -506,12 +551,11 @@ function eintragskarte(heute: string): HTMLElement {
     max: heute,
     change: (e) => {
       const wert = (e.target as HTMLInputElement).value
-      if (wert) z.tag = wert
-      z.meldung = null
+      if (wert && wert <= heute) waehleTag(wert)
       neuZeichnen()
     },
   })
-  const gestern = new Date(Date.parse(heute) - 86_400_000).toISOString().slice(0, 10)
+  const gestern = verschobenerTag(heute, -1)
   const tagknopf = (tag: string, titel: string) =>
     h(
       'button',
@@ -519,11 +563,26 @@ function eintragskarte(heute: string): HTMLElement {
         class: 'knopf klein',
         'aria-pressed': String(z.tag === tag),
         click: () => {
-          z.tag = tag
+          waehleTag(tag)
           neuZeichnen()
         },
       },
       titel
+    )
+  const schritt = (tage: number, titel: string, zeichen: string) =>
+    h(
+      'button',
+      {
+        class: 'knopf klein',
+        'aria-label': titel,
+        title: titel,
+        disabled: tage > 0 && z.tag >= heute,
+        click: () => {
+          waehleTag(verschobenerTag(z.tag, tage))
+          neuZeichnen()
+        },
+      },
+      zeichen
     )
 
   const karte = h(
@@ -531,7 +590,7 @@ function eintragskarte(heute: string): HTMLElement {
     { class: 'karte eintragen' },
     h('h2', {}, 'Ziffern eintragen'),
     h('p', { class: 'hinweis' }, `Kein Patient — nur Ziffer, Tag und Anzahl. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und KVWL zusammen zulassen.`),
-    h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), tagfeld, tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
+    h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), schritt(-1, 'Vortag', '‹'), tagfeld, schritt(1, 'Folgetag', '›'), tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
     h('div', { class: 'leiste' }, suche),
     suchtreffer(),
     auswahlliste()
@@ -539,15 +598,15 @@ function eintragskarte(heute: string): HTMLElement {
 
   // Vorschau: Was bewirkt die Auswahl, bevor sie eingetragen ist?
   const fertige = z.auswahl.map(postenVon).flatMap((p) => ('posten' in p ? [p.posten] : []))
-  const basis = vorschaubasis(z.stand, z.tag, heute)
+  const tagesquartal = quartalVonDatum(z.tag)
+  const basis = vorschaubasis(z.stand, z.tag, heute, tagesquartal ? ausPaket(tagesquartal) : null)
   if (basis && fertige.length > 0) {
     if (basis.abgedecktBis && z.tag <= basis.abgedecktBis) {
-      karte.append(h('p', { class: 'warnung' }, `Die Probeabrechnung deckt den ${datum(z.tag, true)} schon ab (bis ${datum(basis.abgedecktBis, true)}). Ein Eintrag für diesen Tag wird gespeichert, zählt im Profil aber nicht zusätzlich.`))
-    } else {
-      const v = vorschau(basis, fertige)
-      karte.append(h('p', { class: 'vorschau' }, `Danach: Tag ${alsDauer(v.tagMinuten)} von 12 Std. · Quartal ${alsDauer(v.quartal)} von 780 Std.`))
-      for (const w of v.warnungen) karte.append(h('p', { class: w.stufe === 'ueber' ? 'fehler' : 'warnung' }, w.text))
+      karte.append(h('p', { class: 'hinweis ohne' }, `Die CON-Datei deckt den ${datum(z.tag, true)} schon ab. Was Sie jetzt eintragen, kommt zu ihren Leistungen hinzu — bitte nur, was dort noch fehlt.`))
     }
+    const v = vorschau(basis, fertige)
+    karte.append(h('p', { class: 'vorschau' }, `Danach: Tag ${alsDauer(v.tagMinuten)} von 12 Std. · Quartal ${alsDauer(v.quartal)} von 780 Std.`))
+    for (const w of v.warnungen) karte.append(h('p', { class: w.stufe === 'ueber' ? 'fehler' : 'warnung' }, w.text))
   }
   for (const hinweis of pruefeAuswahl(alsPosten(z.auswahl), z.tag).hinweise) karte.append(h('p', { class: 'warnung' }, hinweis.text))
   if (z.meldung) karte.append(h('p', { class: z.meldung.gut ? 'erfolg' : 'fehler', role: z.meldung.gut ? 'status' : 'alert' }, z.meldung.text))
@@ -721,50 +780,97 @@ function kikarte(): HTMLElement | null {
   return karte
 }
 
-function tagekarte(bild: ReturnType<typeof quartalsbild>, heute: string): HTMLElement {
-  const karte = h('section', { class: 'karte' }, h('h2', {}, 'Eingetragen nach Tagen'), h('p', { class: 'hinweis' }, 'Anklicken zeigt die Ziffern des Tages. Ins Tagesprofil zählen nur Leistungen mit der Eignung „Tages- und Quartalsprofil“.'))
+/** Die Leistungen eines Tages: aus der CON-Datei und von Hand, die eigenen mit Knopf zum Löschen. */
+function postenliste(posten: Quartalsbild['verbund']['posten']): HTMLElement {
+  const liste = h('ul', { class: 'tagesziffern' })
+  const sortiert = [...posten].sort((a, b) => (a.herkunft === b.herkunft ? 0 : a.herkunft === 'abrechnung' ? -1 : 1) || quartalsminuten(b) - quartalsminuten(a) || a.gop.localeCompare(b.gop))
+  for (const p of sortiert) {
+    liste.append(
+      h(
+        'li',
+        {},
+        h('span', { class: 'ziffer neutral' }, p.gop),
+        h('span', { class: 'was' }, h('b', {}, `${p.anzahl > 1 ? `${p.anzahl} × ` : ''}${p.bezeichnung || 'Ziffer außerhalb des EBM'}`), h('span', {}, `${p.anzahl > 1 ? `${p.anzahl} × ` : ''}${p.pruefzeitMinuten} Min. · ${EIGNUNG_TITEL[p.eignung]}${preisText(p.gop, p.anzahl)}`)),
+        p.id
+          ? h(
+              'button',
+              {
+                class: 'knopf klein',
+                'aria-label': `${p.gop} am ${datum(p.tag)} löschen`,
+                click: () => {
+                  aendereStand(loescheEintrag(z.stand, p.id!))
+                  z.meldung = null
+                  neuZeichnen()
+                },
+              },
+              'Löschen'
+            )
+          : h('span', { class: 'fuss' }, 'CON-Datei')
+      )
+    )
+  }
+  return liste
+}
+
+/**
+ * Das Tagesprofil des gewählten Tages — aus der CON-Datei des aktiven Pakets
+ * und den Einträgen von Hand, die den Tag weiterführen.
+ */
+function tagesprofilkarte(bild: Quartalsbild): HTMLElement {
+  const t = tagesbild(bild, z.tag)
+  const karte = h(
+    'section',
+    { class: 'karte', id: 'tagesprofil' },
+    h('h2', {}, `Tagesprofil ${datum(z.tag, true)}`),
+    h('div', { class: 'tageskopf' }, balken(t.minuten, TAGESGRENZE), h('span', { class: `dauer ${ampelVon(t.minuten, TAGESGRENZE)}` }, `${alsDauer(t.minuten)} von 12 Std.`), h('span', { class: 'fuss' }, `Quartal +${alsDauer(t.quartalsminuten)}`))
+  )
+  const teile: string[] = []
+  if (bild.grundlage) teile.push(t.abgedeckt ? `${alsDauer(t.ausDatei)} aus der CON-Datei` : 'die CON-Datei reicht nur bis ' + datum(bild.verbund.abgedecktBis!, true))
+  teile.push(`${alsDauer(t.vonHand)} von Hand eingetragen`)
+  karte.append(h('p', { class: 'fuss' }, `Davon ${teile.join(' · ')}.`))
+  if (t.posten.length === 0) karte.append(h('p', { class: 'hinweis ohne' }, bild.grundlage ? 'An diesem Tag steht nichts mit Prüfzeit in der CON-Datei, und von Hand ist nichts eingetragen.' : 'An diesem Tag ist nichts eingetragen. Mit einem aktiven CON-Paket im Reiter „Dateiupload“ erscheinen hier die abgerechneten Leistungen des Tages.'))
+  else karte.append(postenliste(t.posten))
+  return karte
+}
+
+function tagekarte(bild: Quartalsbild): HTMLElement {
+  const karte = h('section', { class: 'karte' }, h('h2', {}, 'Alle Tage des Quartals'), h('p', { class: 'hinweis' }, 'Anklicken zeigt die Ziffern des Tages. Ins Tagesprofil zählen nur Leistungen mit der Eignung „Tages- und Quartalsprofil“.'))
   if (bild.stand.tage.length === 0) {
-    karte.append(h('p', { class: 'fuss' }, 'In diesem Quartal ist noch nichts eingetragen.'))
+    karte.append(h('p', { class: 'fuss' }, 'In diesem Quartal liegt noch nichts vor.'))
     return karte
   }
   const liste = h('div', { class: 'tage' })
   for (const t of bild.stand.tage) {
-    const inhalt = h('ul', { class: 'tagesziffern' })
-    /** Erst beim Aufklappen füllen — mit einer Probeabrechnung sind es viele Zeilen je Tag. */
+    const inhalt = h('div', {})
+    /** Erst beim Aufklappen füllen — mit einer CON-Datei sind es viele Zeilen je Tag. */
     const fuelle = () => {
       if (inhalt.childElementCount > 0) return
-      const posten = bild.verbund.posten.filter((p) => p.tag === t.tag).sort((a, b) => quartalsminuten(b) - quartalsminuten(a) || a.gop.localeCompare(b.gop))
-      for (const p of posten) {
-        inhalt.append(
-          h(
-            'li',
-            {},
-            h('span', { class: 'ziffer neutral' }, p.gop),
-            h('span', { class: 'was' }, h('b', {}, `${p.anzahl > 1 ? `${p.anzahl} × ` : ''}${p.bezeichnung || 'Ziffer außerhalb des EBM'}`), h('span', {}, `${p.anzahl > 1 ? `${p.anzahl} × ` : ''}${p.pruefzeitMinuten} Min. · ${EIGNUNG_TITEL[p.eignung]}${preisText(p.gop, p.anzahl)}`)),
-            p.id
-              ? h(
-                  'button',
-                  {
-                    class: 'knopf klein',
-                    'aria-label': `${p.gop} am ${datum(p.tag)} löschen`,
-                    click: () => {
-                      aendereStand(loescheEintrag(z.stand, p.id!))
-                      z.meldung = null
-                      neuZeichnen()
-                    },
+      inhalt.append(
+        postenliste(bild.verbund.posten.filter((p) => p.tag === t.tag)),
+        t.tag === z.tag
+          ? h('p', { class: 'fuss tagwahl' }, 'Dieser Tag ist oben gewählt.')
+          : h(
+              'div',
+              { class: 'leiste tagwahl' },
+              h(
+                'button',
+                {
+                  class: 'knopf klein',
+                  click: () => {
+                    waehleTag(t.tag)
+                    neuZeichnen()
+                    document.getElementById('tagesprofil')?.scrollIntoView({ block: 'nearest' })
                   },
-                  'Löschen'
-                )
-              : h('span', { class: 'fuss' }, 'Abrechnung')
-          )
-        )
-      }
+                },
+                'Diesen Tag wählen und weiterführen'
+              )
+            )
+      )
     }
     const klappe = h(
       'details',
       {
         class: 'tag',
-        open: t.tag === heute,
         toggle: () => {
           if (klappe.open) fuelle()
         },
@@ -772,14 +878,13 @@ function tagekarte(bild: ReturnType<typeof quartalsbild>, heute: string): HTMLEl
       h('summary', {}, h('b', { class: 'wann' }, datum(t.tag)), balken(t.tagesprofil, TAGESGRENZE), h('span', { class: `dauer ${ampelVon(t.tagesprofil, TAGESGRENZE)}` }, alsDauer(t.tagesprofil)), h('span', { class: 'fuss quartalsanteil' }, `Quartal +${alsDauer(t.quartalsprofil)}`), h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '⌄')),
       inhalt
     )
-    if (klappe.open) fuelle()
     liste.append(klappe)
   }
   karte.append(liste)
   return karte
 }
 
-function monatskarte(bild: ReturnType<typeof quartalsbild>): HTMLElement | null {
+function monatskarte(bild: Quartalsbild): HTMLElement | null {
   if (bild.stand.monate.length === 0) return null
   const zeile = (name: string, tag: string, quartal: string, hoechster: string, ueber: string, klasse = '') => h('tr', { class: klasse }, h('td', {}, name), h('td', { class: 'zahl' }, tag), h('td', { class: 'zahl' }, quartal), h('td', { class: 'zahl' }, hoechster), h('td', { class: 'zahl' }, ueber))
   return h(
@@ -809,74 +914,56 @@ function monatskarte(bild: ReturnType<typeof quartalsbild>): HTMLElement | null 
   )
 }
 
-function abrechnungskarte(bild: ReturnType<typeof quartalsbild>, bestand: Gesamtbestand | null): HTMLElement | null {
-  const geladen = bestand?.quartale ?? []
-  if (geladen.length === 0 && !bild.abrechnung) return null
-  const karte = h('section', { class: 'karte' }, h('h2', {}, 'Probeabrechnung als Grundlage'), h('p', { class: 'hinweis' }, 'Die Zählwerte einer geladenen .CON-Datei machen das Profil vollständig: wie oft jede Ziffer an jedem Tag steht — ohne Patientenbezug. Für die Tage danach zählen die Einträge von Hand.'))
-
-  if (bild.abrechnung && bild.verbund.abgedecktBis) {
-    const v = bild.verbund
-    const anteil = v.leistungen > 0 ? Math.floor((v.mitZeit / v.leistungen) * 100) : 100
+function grundlagenkarte(bild: Quartalsbild): HTMLElement {
+  const karte = h('section', { class: 'karte' }, h('h2', {}, 'CON-Datei als Grundlage'), h('p', { class: 'hinweis' }, 'Die Leistungen der CON-Dateien des aktiven Pakets machen das Profil vollständig: wie oft jede Ziffer an jedem Tag steht — ohne Patientenbezug, über alle Ärztinnen und Ärzte der Praxis. Was Sie danach von Hand eintragen, kommt hinzu.'))
+  const g = bild.grundlage
+  if (!g || !bild.verbund.abgedecktBis) {
     karte.append(
-      h(
-        'p',
-        { class: 'vorschau' },
-        `Quartal ${quartalAlsText(bild.quartal)}: Probeabrechnung bis ${datum(v.abgedecktBis!, true)}, übernommen am ${new Date(bild.abrechnung.uebernommenAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}. ${v.leistungen.toLocaleString('de-DE')} Leistungen, davon ${anteil} % mit Prüfzeit gerechnet.` +
-          (v.ueberdeckt > 0 ? ` ${v.ueberdeckt === 1 ? '1 eigener Eintrag liegt' : `${v.ueberdeckt} eigene Einträge liegen`} an abgedeckten Tagen und ${v.ueberdeckt === 1 ? 'zählt' : 'zählen'} nicht zusätzlich.` : '')
-      )
+      h('p', { class: 'fuss' }, quelle.paket ? `Das aktive CON-Paket (${quelle.paket.bezeichnung}) enthält das Quartal ${quartalAlsText(bild.quartal)} nicht. Das Profil besteht aus den Einträgen von Hand.` : 'Kein CON-Paket aktiv. Das Profil besteht aus den Einträgen von Hand — mit einem aktiven Paket im Reiter „Dateiupload“ kommen die abgerechneten Leistungen dazu.')
     )
-    if (v.luecken.length > 0) {
-      const fremd = v.luecken.filter((l) => !istEbmZiffer(l.gop))
+    return karte
+  }
+  const v = bild.verbund
+  const anteil = v.leistungen > 0 ? Math.floor((v.mitZeit / v.leistungen) * 100) : 100
+  const standText = new Date(g.stand).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const woher = g.art === 'paket' ? `Aktives CON-Paket ${g.bezeichnung} (Datei vom ${standText})` : `Früher übernommene Zählwerte vom ${standText} — das aktive CON-Paket enthält dieses Quartal nicht`
+  karte.append(
+    h(
+      'p',
+      { class: 'vorschau' },
+      `${woher}: Leistungen bis ${datum(v.abgedecktBis!, true)}. ${v.leistungen.toLocaleString('de-DE')} Leistungen, davon ${anteil} % mit Prüfzeit gerechnet.` +
+        (v.weitergefuehrt > 0 ? ` ${v.weitergefuehrt === 1 ? '1 Eintrag von Hand führt' : `${v.weitergefuehrt} Einträge von Hand führen`} Tage der Datei weiter.` : '') +
+        (v.ueberdeckt > 0 ? ` ${v.ueberdeckt === 1 ? '1 Eintrag von Hand stammt' : `${v.ueberdeckt} Einträge von Hand stammen`} von vor dem Stand der Datei und ${v.ueberdeckt === 1 ? 'zählt' : 'zählen'} nicht doppelt — die Leistung steht schon in ihr.` : '')
+    )
+  )
+  if (v.luecken.length > 0) {
+    const fremd = v.luecken.filter((l) => !istEbmZiffer(l.gop))
+    karte.append(
+      h('p', { class: 'warnung' }, `Für ${v.luecken.length} ${v.luecken.length === 1 ? 'Ziffer' : 'Ziffern'} fehlt die Prüfzeit — sie fehlen in allen Summen: ${v.luecken.slice(0, 12).map((l) => `${l.gop} (${l.anzahl}×)`).join(', ')}${v.luecken.length > 12 ? ' …' : ''}. Meist sind das regionale Ziffern, Kennzeichnungen und Sachkosten ohne ärztliche Zeit.`)
+    )
+    if (fremd.length > 0) {
       karte.append(
-        h('p', { class: 'warnung' }, `Für ${v.luecken.length} ${v.luecken.length === 1 ? 'Ziffer' : 'Ziffern'} fehlt die Prüfzeit — sie fehlen in allen Summen: ${v.luecken.slice(0, 12).map((l) => `${l.gop} (${l.anzahl}×)`).join(', ')}${v.luecken.length > 12 ? ' …' : ''}. Meist sind das regionale Ziffern, Kennzeichnungen und Sachkosten ohne ärztliche Zeit.`)
-      )
-      if (fremd.length > 0) {
-        karte.append(
+        h(
+          'div',
+          { class: 'leiste unten' },
           h(
-            'div',
-            { class: 'leiste unten' },
-            h(
-              'button',
-              {
-                class: 'knopf',
-                click: () => {
-                  const zeiten = { ...z.stand.zeiten }
-                  for (const l of fremd) zeiten[l.gop] = { bezeichnung: '', pruefzeitMinuten: 0, eignung: 'KEINE' }
-                  aendereStand({ ...z.stand, zeiten })
-                  neuZeichnen()
-                },
+            'button',
+            {
+              class: 'knopf',
+              click: () => {
+                const zeiten = { ...z.stand.zeiten }
+                for (const l of fremd) zeiten[l.gop] = { bezeichnung: '', pruefzeitMinuten: 0, eignung: 'KEINE' }
+                aendereStand({ ...z.stand, zeiten })
+                neuZeichnen()
               },
-              `${fremd.length} ${fremd.length === 1 ? 'Ziffer' : 'Ziffern'} außerhalb des EBM mit 0 Minuten hinterlegen`
-            ),
-            h('span', { class: 'fuss' }, 'Dann gelten sie als gerechnet.')
-          )
+            },
+            `${fremd.length} ${fremd.length === 1 ? 'Ziffer' : 'Ziffern'} außerhalb des EBM mit 0 Minuten hinterlegen`
+          ),
+          h('span', { class: 'fuss' }, 'Dann gelten sie als gerechnet.')
         )
-      }
+      )
     }
   }
-
-  const knoepfe = h('div', { class: 'leiste unten' })
-  for (const q of geladen) {
-    knoepfe.append(
-      h(
-        'button',
-        {
-          class: 'knopf',
-          click: () => {
-            const { beginn, ende } = quartalsgrenzen(q)
-            const ziffern = zaehleLeistungen(bestand!.faelleIm(q), beginn, ende)
-            aendereStand(uebernehmeAbrechnung(z.stand, q, ziffern, new Date()))
-            z.quartal = q
-            z.meldung = null
-            neuZeichnen()
-          },
-        },
-        `Zählwerte ${quartalAlsText(q)} ${z.stand.abrechnung[q] ? 'erneuern' : 'übernehmen'}`
-      )
-    )
-  }
-  if (geladen.length > 0) karte.append(knoepfe)
-  else karte.append(h('p', { class: 'fuss oben' }, 'Zum Erneuern die .CON-Datei im Reiter „Prüfung“ laden.'))
   return karte
 }
 
@@ -963,7 +1050,9 @@ function ruecksetzfenster(): HTMLDialogElement | null {
 }
 
 /** Die Ansicht „Zifferneingabe": ihre Abschnitte und, wenn offen, das Fenster zum Zurücksetzen. */
-export function ziffernansicht(bestand: Gesamtbestand | null): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
+export function ziffernansicht(bestand: Gesamtbestand | null, paket: ConPaket | null): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
+  quelle.bestand = paket ? bestand : null
+  quelle.paket = paket
   if (!z.bereit) return { abschnitte: [h('section', { class: 'karte' }, h('p', { class: 'hinweis ohne' }, 'Lade die gespeicherten Einträge …'))], fenster: null }
 
   const heute = heuteInBerlin()
@@ -971,9 +1060,12 @@ export function ziffernansicht(bestand: Gesamtbestand | null): { abschnitte: (HT
   if (z.quartal > laufendes) z.quartal = laufendes
   if (z.tag > heute) z.tag = heute
   const istLaufend = z.quartal === laufendes
-  const bild = quartalsbild(z.stand, z.quartal, heute)
+  const bild = quartalsbild(z.stand, z.quartal, heute, ausPaket(z.quartal))
+  // Der gewählte Tag gehört zum gezeigten Quartal.
+  if (quartalVonDatum(z.tag) !== z.quartal) z.tag = istLaufend ? heute : (bild.stand.tage[0]?.tag ?? bild.ende)
   const s = bild.stand
   const ueber = s.tageUeberGrenze.length
+  const gewaehlt = tagesbild(bild, z.tag)
 
   const wechsle = (schritte: number) => () => {
     z.quartal = verschiebeQuartal(z.quartal, schritte)
@@ -995,7 +1087,7 @@ export function ziffernansicht(bestand: Gesamtbestand | null): { abschnitte: (HT
   const kennzahlen = h(
     'div',
     { class: 'kennzahlen' },
-    istLaufend ? kennzahl('Heute — Tagesprofil', s.heute, TAGESGRENZE, alsDauer(s.heute), 'Grenze: 12 Stunden') : null,
+    kennzahl(`Tagesprofil ${z.tag === heute ? 'heute' : datum(z.tag)}`, gewaehlt.minuten, TAGESGRENZE, alsDauer(gewaehlt.minuten), 'Gewählter Tag · Grenze: 12 Stunden'),
     kennzahl('Quartalsprofil', s.quartal, QUARTALSGRENZE, alsDauer(s.quartal), 'Grenze: 780 Stunden'),
     istLaufend ? kennzahl('Hochrechnung Quartalsende', s.hochrechnung ?? 0, QUARTALSGRENZE, s.hochrechnung === null ? '—' : alsDauer(s.hochrechnung), 'Nach Werktagen, wenn es so weiterläuft') : null,
     // Der dritte Tag IST die Auffälligkeit (rot); der zweite ist der letzte freie (gelb).
@@ -1009,10 +1101,11 @@ export function ziffernansicht(bestand: Gesamtbestand | null): { abschnitte: (HT
       ...s.warnungen.map((w) => h('p', { class: w.stufe === 'ueber' ? 'fehler' : 'warnung' }, w.text)),
       kennzahlen,
       eintragskarte(heute),
+      tagesprofilkarte(bild),
       kikarte(),
-      tagekarte(bild, heute),
+      tagekarte(bild),
       monatskarte(bild),
-      abrechnungskarte(bild, bestand),
+      grundlagenkarte(bild),
       ruecksetzkarte(),
     ],
     fenster: ruecksetzfenster(),
