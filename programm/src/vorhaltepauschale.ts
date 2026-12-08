@@ -32,6 +32,8 @@ import { h } from './dom'
 
 /** Das gewählte Quartal; `null` heißt das jüngste der aktiven Version. */
 let gewaehlt: Quartal | null = null
+/** Zu welcher Version die Wahl gehört — nach einem Versionswechsel gilt wieder das jüngste Quartal. */
+let gewaehltIn: string | null = null
 
 const prozent = (anteil: number) => `${(anteil * 100).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} %`
 const zahl = (n: number) => n.toLocaleString('de-DE')
@@ -59,6 +61,7 @@ function balken(anteil: number, schwelle: number, text: string): HTMLElement {
 export function vorhalteansicht({
   bestand,
   aktiv,
+  version,
   region,
   zeichne,
   zumUpload,
@@ -67,6 +70,8 @@ export function vorhalteansicht({
 }: {
   bestand: Gesamtbestand | null
   aktiv: boolean
+  /** Id der aktiven Version. */
+  version: string | null
   region: string
   zeichne: () => void
   zumUpload: () => void
@@ -97,6 +102,10 @@ export function vorhalteansicht({
   }
 
   const quartale = [...bestand.quartale].sort()
+  if (gewaehltIn !== version) {
+    gewaehlt = null
+    gewaehltIn = version
+  }
   if (!gewaehlt || !quartale.includes(gewaehlt)) gewaehlt = quartale[quartale.length - 1]
   const quartal = gewaehlt
 

@@ -136,6 +136,20 @@ dienst.listen(0, '127.0.0.1', () => {
       await reiter('Vorhaltepauschale')
       await bis(`/in der Praxis: 2 /.test(document.getElementById('vp-hausaerzte').innerText) && /−13 Punkte/.test(document.getElementById('vp-praxisgroesse').innerText)`, 'Praxisgröße: zwei Hausärzte aus den Einstellungen, unter 400 Fälle je Hausarzt → −13 Punkte')
       await bild('vorhaltepauschale-3-2026')
+
+      // Versionswechsel: Ein zweites Paket mit anderen Zahlen wird aktiv — der Reiter rechnet neu und springt auf dessen jüngstes Quartal.
+      const zweite = quartale.map((q) => ({
+        name: `Z02${q.replace('-', 'Q')}.CON`,
+        bytes: [...Buffer.from(baueTestdatei(Array.from({ length: 50 }, (_, i) => ({ patientennummer: String(i + 1), name: `Anders${i + 1}`, vorname: 'Probe', quartal: q, geburtsdatum: '1950-01-01', leistungen: [{ datum: tagIm(q), gop: '03000' }, ...(i < 1 ? [{ datum: tagIm(q), gop: '01410' }] : [])], diagnosen: [['J06.9', 'G']] }))), 'latin1')],
+      }))
+      const b = await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(zweite)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
+      pruefe(b.ok, `zweites Paket hochgeladen und aktiv (${b.meldung ?? ''})`)
+      await reiter('Prüfung')
+      await warte(500)
+      await reiter('Vorhaltepauschale')
+      await bis(`/2 %/.test(document.querySelector('tr[data-kriterium="1"]')?.innerText ?? '')`, 'nach dem Versionswechsel: Besuche aus dem neuen Paket (1 von 50 = 2 %)')
+      pruefe((await js(`document.querySelector('.vp-quartale [aria-pressed="true"]').textContent`)) === '4/2026', 'nach dem Versionswechsel ist das jüngste Quartal der neuen Version gewählt')
+      pruefe(/50 Behandlungsfälle/.test(await js(`document.getElementById('vp-kopf').innerText`)), 'Behandlungsfälle aus dem neuen Paket (50)')
     } catch (e) {
       pruefe(false, `Ausnahme: ${e.message}`)
     }

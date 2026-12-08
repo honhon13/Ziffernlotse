@@ -137,10 +137,17 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('neuerungen-zeigen')`, '5. Einstellungen: Knopf „Neuerungen ansehen"')
       await js(`document.getElementById('neuerungen-zeigen').click()`)
       await bis(karteOffen, '5. die Karte erscheint wieder')
-      await js(`document.getElementById('neuerungen-tour').click()`)
-      await bis(`!!document.getElementById('tour')`, '5. die Tour läuft')
-      fenster.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
-      await bis(`!document.getElementById('tour')`, '5. Esc beendet die Tour')
+      // Eine Fehlerbehebung hat keine Tour — dann gibt es nur „Verstanden“.
+      if (NEUERUNGEN.at(-1).tour?.length) {
+        await js(`document.getElementById('neuerungen-tour').click()`)
+        await bis(`!!document.getElementById('tour')`, '5. die Tour läuft')
+        fenster.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+        await bis(`!document.getElementById('tour')`, '5. Esc beendet die Tour')
+      } else {
+        pruefe(!(await js(`!!document.getElementById('neuerungen-tour')`)), '5. ohne Tour: kein Knopf „Tour“')
+        await js(`document.getElementById('neuerungen-verstanden').click()`)
+        await bis(`!document.querySelector('dialog.neuerungen')`, '5. „Verstanden“ schließt die Karte')
+      }
       await bis(`${aktiverReiter} === 'einstellungen'`, '5. zurück in den Einstellungen')
     } catch (e) {
       pruefe(false, `Ausnahme: ${e.message}`)

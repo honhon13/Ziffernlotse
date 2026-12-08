@@ -430,6 +430,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       ...vorhalteansicht({
         bestand: zustand.bestand,
         aktiv: zustand.aktiv !== null,
+        version: zustand.aktiv?.id ?? null,
         region: einstellungen.werte.profil.region,
         zeichne,
         zumUpload: () => wechsle('dateiupload'),

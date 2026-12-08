@@ -114,6 +114,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-08-vorhalte-version',
+    datum: '2026-12-08',
+    art: 'fehlerbehebung',
+    kurz: 'Nach dem Wechsel der aktiven Version zeigt der Reiter „Vorhaltepauschale“ wieder das jüngste Quartal der neuen Version statt des zuletzt gewählten.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
