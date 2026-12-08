@@ -16,7 +16,8 @@ import { alterAm, verschiebeQuartal } from './quartal'
 import { regionalvarianten, regionalziffer } from '../ziffernvorschlag/regional'
 import { AUTOMATISCH, BGAT_HYPOS, CGM_SCHULUNGEN, DMP_PROGRAMME, DMP_SCHULUNGEN, FREMDE_DMP_LEISTUNGEN, MATERIALPAUSCHALEN, schulungsrecht, type Dmp, type Dmpprogramm } from '../ziffernvorschlag/regional.dmp'
 import { EBM_REGELN } from './ebmregeln.daten'
-import type { Fall, Hinweisangaben, Hinweiskategorie, Leistung, Quartal } from './typen'
+import { ebmPreisCent } from '../ziffernvorschlag/ebmpreise'
+import type { Diagnose, Fall, Hinweisangaben, Hinweiskategorie, Leistung, Quartal } from './typen'
 
 /**
  * Das Regelwerk der KV-Abrechnungsprüfung.
@@ -210,14 +211,32 @@ const CHRONISCHE_DIAGNOSEN = [
   'M05', 'M06', 'K50', 'K51', // rheumatoide Arthritis, Crohn, Colitis ulcerosa
 ] as const
 
-/** Geriatrische Syndrome aus der Legende der 03362 — soweit sie sich am Kode erkennen lassen. */
+/**
+ * Geriatrietypische Morbidität nach der Präambel 3.2.4 Nr. 1 des EBM — soweit
+ * sie sich am Kode erkennen lässt: kognitive Defizite, Immobilität und
+ * Sturzneigung, Schwindel, Inkontinenz, Dekubitus, Fehl- und Mangelernährung,
+ * Störungen im Flüssigkeits- und Elektrolythaushalt, Depression und Angst,
+ * chronische Schmerzen, Sensibilitätsstörungen, herabgesetzte Belastbarkeit
+ * und Gebrechlichkeit, starke Seh- oder Hörbehinderung. Erweitert im Dezember
+ * 2026 nach dem Abgleich mit Dr. Clever, das deutlich mehr Syndrome kennt.
+ */
 const GERIATRISCHE_DIAGNOSEN = [
-  'F00', 'F01', 'F02', 'F03', 'G30', 'G20', // Demenz, Parkinson
-  'R26', 'R29.6', 'R42', // Gangstörung, Sturzneigung, Schwindel
+  'F00', 'F01', 'F02', 'F03', 'F06.7', 'G30', 'G20', 'R41', // kognitive Defizite, Demenz, Parkinson
+  'R26', 'R29.6', 'R42', 'Z74.0', // Gangstörung, Sturzneigung, Schwindel, Immobilität
   'R32', 'R15', 'N39.3', 'N39.4', // Inkontinenz
-  'R54', 'M62.5', 'U50', 'U51', // Frailty, Sarkopenie, Funktionseinschränkung
+  'L89', // Dekubitus
+  'E40', 'E41', 'E42', 'E43', 'E44', 'E45', 'E46', 'R63.4', 'R63.6', // Fehl- und Mangelernährung
+  'E86', 'E87', // Flüssigkeits- und Elektrolythaushalt
+  'F32', 'F33', 'F41', // Depression, Angst
+  'R52.1', 'R52.2', 'F45.4', // chronische Schmerzen
+  'R20', 'G62', 'G63', // Sensibilitätsstörungen, Polyneuropathie
+  'R53', 'R54', 'M62.5', 'U50', 'U51', // herabgesetzte Belastbarkeit, Gebrechlichkeit, Sarkopenie, Funktionseinschränkung
+  'H54', 'H90', 'H91', // starke Seh- oder Hörbehinderung
   'G81', 'I69', // Hemiplegie, Folgen eines Schlaganfalls
 ] as const
+
+/** Unter 70 Jahren kommen die geriatrischen Leistungen nur bei diesen Diagnosen in Frage (Präambel 3.2.4). */
+const GERIATRIE_UNTER_70 = ['F00', 'F01', 'F02', 'G30', 'G20.1', 'G20.2'] as const
 
 /** Kennnummern, die Laborleistungen vom Laborbudget ausnehmen (Kapitel 32, Präambel). */
 const LABORKENNNUMMERN = ['32005', '32006', '32007', '32008', '32009', '32010', '32011', '32012', '32013', '32014', '32015', '32016', '32017', '32018', '32019', '32020', '32021', '32022', '32023'] as const
@@ -272,13 +291,38 @@ function persoenlicheKontakte(fall: Fall): string[] {
   const video = fall.leistungen.filter((l) => VIDEOKENNZEICHEN.includes(grundziffer(l.gop)))
   const istVideo = (l: Leistung) => video.some((v) => v.datum === l.datum && (!v.uhrzeit || !l.uhrzeit || v.uhrzeit === l.uhrzeit))
   const jeTag = new Map<string, Set<string>>()
+  const pauschaltage = chronikerKontakttage(fall)
   for (const l of fall.leistungen) {
-    if (!belegtKontakt(l.gop) || istVideo(l)) continue
+    if (!(belegtKontakt(l.gop) || pauschaltage.has(l.datum)) || istVideo(l)) continue
     const zeiten = jeTag.get(l.datum) ?? new Set<string>()
     if (l.uhrzeit) zeiten.add(l.uhrzeit)
     jeTag.set(l.datum, zeiten)
   }
   return [...jeTag].sort(([a], [b]) => a.localeCompare(b)).flatMap(([tag, zeiten]) => Array<string>(Math.max(1, zeiten.size)).fill(tag))
+}
+
+/**
+ * Tage, an denen eine Chronikerpauschale (03220/03221) steht und sonst nichts,
+ * was auf einen Tag OHNE persönlichen Kontakt deutet — kein Verwaltungskomplex
+ * oder Wiederholungsrezept (01430, 01435, 01820), keine Leistung ohne
+ * Arzt-Patienten-Kontakt (NäPA-Besuch, Fallkonferenz, Brief …).
+ *
+ * Die Praxis trägt die 03221 an dem Tag ein, an dem der zweite Kontakt
+ * stattfand; steht sie dort allein, ist der Tag ein Kontakt. Auf einem Rezept-
+ * oder Telefontag bestätigt sie sich dagegen nicht selbst. Abgeglichen mit
+ * Dr. Clever (Dezember 2026), das solche Tage ebenso zählt.
+ */
+function chronikerKontakttage(fall: Fall): Set<string> {
+  const tage = new Set<string>()
+  for (const [tag, leistungen] of jeTag(fall)) {
+    if (!leistungen.some((l) => grundziffer(l.gop) === CHRONIKER || grundziffer(l.gop) === CHRONIKER_INTENSIV)) continue
+    const mittelbar = leistungen.some((l) => {
+      const g = grundziffer(l.gop)
+      return g === '01430' || g === '01435' || g === '01820' || inBereichen(g, OHNE_ARZTKONTAKT)
+    })
+    if (!mittelbar) tage.add(tag)
+  }
+  return tage
 }
 
 /** Der erste Tag mit einem Arzt-Patienten-Kontakt (persönlich oder Video) — dort gehört die Versichertenpauschale hin. */
@@ -438,6 +482,16 @@ const alter = (fall: Fall) => alterImQuartal(fall.geburtsdatum, fall.quartal)
 /** Steht eine der Diagnosen gesichert im Fall? Vergleich am Anfang des Kodes. */
 function hatDiagnose(fall: Fall, kodes: readonly string[]): boolean {
   return fall.diagnosen.some((d) => d.sicherheit === 'G' && kodes.some((k) => d.icd.startsWith(k)))
+}
+
+/** Laborleistungen der Gesundheitsuntersuchung (Anlage 1 der Richtlinie). */
+const GU_LABORZIFFERN = ['32880', '32881', '32882'] as const
+
+/** Kommt die Person für geriatrische Leistungen in Frage? 70 oder älter, sonst nur mit Demenz, Alzheimer oder Parkinson (Präambel 3.2.4). */
+function geriatrischMoeglich(fall: Fall): boolean {
+  const jahre = alter(fall)
+  if (jahre !== null && jahre >= 70) return true
+  return hatDiagnose(fall, GERIATRIE_UNTER_70)
 }
 
 const abrechnungJeBestand = new WeakMap<Bestand, Map<string, boolean>>()
@@ -689,9 +743,20 @@ function inFrueherenQuartalen(fall: Fall, bestand: Bestand, gops: string | reado
 
 /** Nur die Erkrankungen der Versorgungspauschale als gesicherte Dauerdiagnose — und keine schwerere. */
 function hatNurLeichteChronischeErkrankung(fall: Fall): boolean {
-  const dauer = fall.diagnosen.filter((d) => d.dauerdiagnose && d.sicherheit === 'G')
-  const leicht = dauer.some((d) => VSP_DIAGNOSEN.some((k) => d.icd.startsWith(k)) && !VSP_DIAGNOSEN_AUSGENOMMEN.some((k) => d.icd.startsWith(k)))
-  return leicht && !dauer.some((d) => CHRONISCHE_DIAGNOSEN.some((k) => d.icd.startsWith(k)))
+  const gesichert = fall.diagnosen.filter((d) => d.sicherheit === 'G')
+  const passend = (d: Diagnose) => VSP_DIAGNOSEN.some((k) => d.icd.startsWith(k)) && !VSP_DIAGNOSEN_AUSGENOMMEN.some((k) => d.icd.startsWith(k))
+  // Nr. 1 der Bestimmungen: EINE chronische Erkrankung. Zwei der vier (etwa
+  // Hypertonie und Hyperlipidämie) sind schon zwei — so liest es auch Dr. Clever.
+  const erkrankungen = new Set(gesichert.filter(passend).map((d) => vspErkrankung(d.icd)))
+  if (erkrankungen.size !== 1) return false
+  if (!gesichert.some((d) => d.dauerdiagnose && passend(d))) return false
+  // Eine schwerere chronische Erkrankung schließt aus — auch ohne Dauerkennzeichen.
+  return !gesichert.some((d) => CHRONISCHE_DIAGNOSEN.some((k) => d.icd.startsWith(k)))
+}
+
+/** Welche der vier Erkrankungen der Versorgungspauschale ein Kode meint. */
+function vspErkrankung(icd: string): string {
+  return icd.startsWith('E06.3') ? 'E03' : icd.slice(0, 3)
 }
 
 // ── Stufe 5: die Tabelle aus dem Wortlaut des EBM ────────────────────────────
@@ -1210,7 +1275,7 @@ export const REGELN: readonly Regel[] = [
       // das ganze Quartal über.
       const jahre = alterImQuartal(fall.geburtsdatum, verschiebeQuartal(fall.quartal, 1))
       if (jahre === null || jahre >= 70) return []
-      if (hatDiagnose(fall, ['F00', 'F01', 'F02', 'G30', 'G20.1', 'G20.2'])) return []
+      if (hatDiagnose(fall, GERIATRIE_UNTER_70)) return []
       return [{ gop, punkte: punkteVon(gop, null) }]
     },
   },
@@ -1484,34 +1549,47 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'GERIATRIE_BETREUUNG_MOEGLICH',
-    fassung: 1,
+    fassung: 2,
     titel: 'Betreuungskomplex 03362 möglich',
     kategorie: 'POTENZIAL',
-    fundstelle: 'EBM 3.2.4, GOP 03362: einmal im Behandlungsfall',
+    fundstelle: 'EBM 3.2.4, GOP 03362: einmal im Behandlungsfall, Basisassessment nicht älter als vier Quartale',
     beschreibung:
-      'Das Basisassessment 03360 steht in diesem Quartal, an mindestens zwei Tagen sind Leistungen dokumentiert, und der Betreuungskomplex 03362 fehlt. Er verlangt einen persönlichen Kontakt und die Behandlung eines geriatrischen Syndroms einschließlich Überprüfung der Medikation — ob das stattfand, zeigt die Akte.',
-    pruefe: (fall) => {
-      if (!hat(fall, '03360') || hat(fall, '03362')) return []
+      'Ein Basisassessment 03360 (oder das weiterführende 30984) steht in diesem oder einem der drei Vorquartale, im Quartal sind an mindestens zwei Tagen Leistungen dokumentiert, und der Betreuungskomplex 03362 fehlt. Er verlangt einen persönlichen Kontakt und die Behandlung eines geriatrischen Syndroms einschließlich Überprüfung der Medikation — ob das stattfand, zeigt die Akte.',
+    pruefe: (fall, bestand) => {
+      if (hat(fall, '03362')) return []
+      if (!hat(fall, ['03360', '30984']) && !inVorquartalen(fall, bestand, ['03360', '30984'])) return []
       if (hat(fall, ['01630', '03222', '37802', VERSORGUNGSPAUSCHALE])) return []
+      if (!geriatrischMoeglich(fall)) return []
       const tage = kontakttage(fall)
       return tage >= 2 ? [{ gop: '03362', punkte: punkteVon('03362', null), angaben: { tage }, moeglicheTage: persoenlicheTagliste(fall) }] : []
     },
   },
   {
     id: 'GERIATRIE_ASSESSMENT_MOEGLICH',
-    fassung: 1,
+    fassung: 2,
     titel: 'Geriatrisches Basisassessment möglich',
     kategorie: 'POTENZIAL',
-    fundstelle: 'EBM 3.2.4, Präambel und GOP 03360',
+    fundstelle: 'EBM 3.2.4, Präambel Nr. 1 und GOP 03360: einmal im Behandlungsfall, höchstens zweimal im Krankheitsfall',
     beschreibung:
-      'Die Person ist 70 oder älter, im Fall ist ein geriatrisches Syndrom gesichert kodiert (z. B. Demenz, Sturzneigung, Inkontinenz, Gangstörung), und weder in diesem noch in einem geladenen Vorquartal steht ein Basisassessment 03360. Ob die geriatrietypische Morbidität vorliegt, entscheidet die Ärztin.',
+      'Die Person ist 70 oder älter (jünger nur mit Demenz F00–F02, Alzheimer G30 oder Parkinson G20.1/G20.2), in diesem oder einem der drei Vorquartale ist ein geriatrisches Syndrom gesichert kodiert (z. B. Demenz, Sturzneigung, Inkontinenz, Depression, chronische Schmerzen, Mangelernährung, Seh- oder Hörbehinderung), und das Basisassessment 03360 steht in diesem Quartal nicht und in den letzten vier Quartalen weniger als zweimal. Ob die geriatrietypische Morbidität vorliegt, entscheidet die Ärztin.',
     pruefe: (fall, bestand) => {
-      const jahre = alter(fall)
-      if (jahre === null || jahre < 70) return []
-      if (hat(fall, ['03360', '03362', '03242', '01613', VERSORGUNGSPAUSCHALE])) return []
-      if (!hat(fall, VERSICHERTENPAUSCHALEN) || inVorquartalen(fall, bestand, '03360')) return []
-      if (!hatDiagnose(fall, GERIATRISCHE_DIAGNOSEN)) return []
-      return [{ gop: '03360', punkte: punkteVon('03360', null), moeglicheTage: persoenlicheTagliste(fall) }]
+      if (hat(fall, ['03360', '03242', '01613', VERSORGUNGSPAUSCHALE])) return []
+      if (!hat(fall, VERSICHERTENPAUSCHALEN)) return []
+      if (!geriatrischMoeglich(fall)) return []
+      let bisher = 0
+      for (let zurueck = 1; zurueck <= 3; zurueck++) {
+        const damals = bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck))
+        if (damals) bisher += anzahlVon(damals, '03360')
+      }
+      if (bisher >= 2) return []
+      const syndrom =
+        hatDiagnose(fall, GERIATRISCHE_DIAGNOSEN) ||
+        [1, 2, 3].some((zurueck) => {
+          const damals = bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck))
+          return !!damals && hatDiagnose(damals, GERIATRISCHE_DIAGNOSEN)
+        })
+      if (!syndrom) return []
+      return [{ gop: '03360', punkte: punkteVon('03360', null), angaben: bisher > 0 ? { anzahl: bisher } : {}, moeglicheTage: persoenlicheTagliste(fall) }]
     },
   },
   {
@@ -1586,13 +1664,13 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'VSP_MOEGLICH',
-    fassung: 1,
+    fassung: 2,
     titel: 'Versorgungspauschale 03100 möglich',
     kategorie: 'POTENZIAL',
     gueltigAb: VERSORGUNGSPAUSCHALE_AB,
     fundstelle: 'EBM 3.2.1.1, GOP 03100 und Nrn. 1 bis 4 der Bestimmungen',
     beschreibung:
-      'Die Person ist zwischen 18 und 74 Jahre alt, als gesicherte Dauerdiagnose steht nur eine der Erkrankungen der Versorgungspauschale im Fall (Hypothyreose, Hyperlipidämie, essentielle Hypertonie ohne Krise, idiopathische Gicht) und keine schwerere chronische Erkrankung, abgerechnet ist die Versichertenpauschale ohne 03220. Die 03100 gilt für zwei Quartale und ersetzt in beiden die Versichertenpauschale; der genannte Betrag ist der Unterschied zu zwei Versichertenpauschalen. Die weiteren Voraussetzungen der Nrn. 2 bis 4 der Bestimmungen kennt die Datei nicht.',
+      'Die Person ist zwischen 18 und 74 Jahre alt, gesichert steht genau eine der Erkrankungen der Versorgungspauschale im Fall (Hypothyreose, Hyperlipidämie, essentielle Hypertonie ohne Krise, idiopathische Gicht), davon mindestens ein Kode als Dauerdiagnose, und keine schwerere chronische Erkrankung (auch nicht ohne Dauerkennzeichen), abgerechnet ist die Versichertenpauschale ohne 03220. Die 03100 gilt für zwei Quartale und ersetzt in beiden die Versichertenpauschale; der genannte Betrag ist der Unterschied zu zwei Versichertenpauschalen. Die weiteren Voraussetzungen der Nrn. 2 bis 4 der Bestimmungen kennt die Datei nicht.',
     pruefe: (fall, bestand) => {
       const jahre = alter(fall)
       if (jahre === null || jahre < 18 || jahre >= 75) return []
@@ -1706,6 +1784,28 @@ export const REGELN: readonly Regel[] = [
         for (const l of leistungen) if (inBereichen(l.gop, GU_LABOR)) treffer.set(grundziffer(l.gop), (treffer.get(grundziffer(l.gop)) ?? 0) + l.anzahl)
       }
       return [...treffer].map(([gop, anzahl]) => ({ gop, punkte: 0, angaben: { anzahl, neben: '01732' } }))
+    },
+  },
+  {
+    id: 'GU_LABOR_FEHLT',
+    fassung: 1,
+    titel: 'Gesundheitsuntersuchung ohne Labor 32880 bis 32882',
+    kategorie: 'POTENZIAL',
+    fundstelle: 'EBM 1.7.2, GOP 01732, und GOP 32880 bis 32882; Gesundheitsuntersuchungs-Richtlinie Anlage 1: ab 35 Lipidprofil, Nüchternglukose und Harnstreifentest',
+    beschreibung:
+      'Die Gesundheitsuntersuchung 01732 steht bei einer Person ab 35, aber im Quartal keine der Laborleistungen dazu: Harnstreifentest 32880, Glukose 32881, Lipidprofil 32882. Gemeldet wird nur, wenn die Praxis diese Ziffern in den geladenen Quartalen überhaupt selbst abrechnet — schickt sie das Blut an eine Laborgemeinschaft, rechnet diese ab und die Datei zeigt es nicht. Ob die Werte schon aus einer anderen Untersuchung vorlagen, zeigt die Akte. Aufgenommen im Dezember 2026 nach dem Abgleich mit Dr. Clever.',
+    pruefe: (fall, bestand) => {
+      const gu = fall.leistungen.find((l) => grundziffer(l.gop) === '01732')
+      if (!gu || !fall.geburtsdatum || alterAm(fall.geburtsdatum, gu.datum) < 35) return []
+      if (hat(fall, GU_LABORZIFFERN)) return []
+      const quartale = [0, 1, 2, 3].map((zurueck) => verschiebeQuartal(fall.quartal, -zurueck)).filter((q) => bestand.istGeladen(q))
+      if (!praxisRechnetAb(bestand, GU_LABORZIFFERN, quartale)) return []
+      return GU_LABORZIFFERN.map((gop) => ({
+        gop,
+        punkte: punkteAusCent(ebmPreisCent(gop) ?? 0, fall.quartal),
+        angaben: { neben: '01732' },
+        eintragstag: gu.datum,
+      }))
     },
   },
   {

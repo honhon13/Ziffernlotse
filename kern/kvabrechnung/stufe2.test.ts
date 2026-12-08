@@ -61,7 +61,10 @@ describe('Geriatrie', () => {
       'GERIATRIE_VORAUSSETZUNG',
     ])
     const mitDiagnose = { ...jung, diagnosen: [['G30.1', 'G']] as [string, string][] }
-    expect(regelnVon(hinweiseAus([schein('2026-3', ['03000']), schein('2026-4', ['03000', '03362'], mitDiagnose)]))).toEqual([])
+    // Mit Alzheimer kommt sie in Frage: Das fehlende Basisassessment wird vorgeschlagen.
+    expect(regelnVon(hinweiseAus([schein('2026-3', ['03000']), schein('2026-4', ['03000', '03362'], mitDiagnose)]))).toEqual([
+      'GERIATRIE_ASSESSMENT_MOEGLICH',
+    ])
   })
 
   it('schweigt, wenn die Person im Quartal 70 wird', () => {
