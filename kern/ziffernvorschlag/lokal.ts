@@ -2,7 +2,7 @@ import { quartalsbeginn, quartalVonDatum, verschiebeQuartal, istQuartal } from '
 import type { Quartal } from '../kvabrechnung/typen'
 import { verbinde, type Tagesziffer, type Verbund } from './abrechnung'
 import { ebmZeit, istEbmZiffer } from './ebmzeiten'
-import { EIGNUNGEN, bewerte, werktage, type Eignung, type Uebernahmeposten, type Vorschaubasis, type Zeitstand } from './zeitprofil'
+import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignung, type Uebernahmeposten, type Vorschaubasis, type Zeitstand } from './zeitprofil'
 
 /**
  * Die Zifferneingabe des Programms „KV-Prüfung": derselbe Rechenweg wie in der
@@ -33,6 +33,12 @@ export interface LokalerEintrag {
   anzahl: number
   pruefzeitMinuten: number
   eignung: Eignung
+  /**
+   * Wann eingetragen (ISO-Zeitpunkt). Entscheidet, ob der Eintrag zu einer
+   * CON-Datei hinzukommt oder schon in ihr steht (`verbinde`). Fehlt bei
+   * Einträgen älterer Fassungen.
+   */
+  eingetragenAm?: string
 }
 
 export interface LokaleZeit {
@@ -78,7 +84,8 @@ export function leseLokalenStand(roh: unknown): LokalerStand {
     if (typeof e.id !== 'string' || e.id.length === 0 || e.id.length > 64 || gesehen.has(e.id)) continue
     if (!istTag(e.tag) || typeof e.gop !== 'string' || !/^\d{5}[A-Z]?$/.test(e.gop) || !ganz(e.anzahl, 1, 200) || !zeit) continue
     gesehen.add(e.id)
-    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit })
+    const eingetragenAm = typeof e.eingetragenAm === 'string' && !Number.isNaN(Date.parse(e.eingetragenAm)) ? { eingetragenAm: e.eingetragenAm } : {}
+    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit, ...eingetragenAm })
   }
 
   for (const [gop, roheZeit] of Object.entries(r.zeiten && typeof r.zeiten === 'object' ? (r.zeiten as Record<string, unknown>) : {})) {
@@ -118,31 +125,85 @@ export function zeitVon(stand: LokalerStand, gop: string): LokaleZeit | undefine
   return istEbmZiffer(gop) ? ebmZeit(gop) : stand.zeiten[gop]
 }
 
+/**
+ * Die Zählwerte, auf denen ein Quartal steht: aus dem aktiven CON-Paket,
+ * frisch gezählt — oder, ohne Paket für das Quartal, die früher übernommenen.
+ */
+export interface Grundlage {
+  art: 'paket' | 'gespeichert'
+  /** Bei `paket`: die Bezeichnung der Version. */
+  bezeichnung: string
+  /** Stand der Zählwerte (ISO-Zeitpunkt): Datei-Datum bzw. Zeitpunkt der Übernahme. */
+  stand: string
+  ziffern: readonly Tagesziffer[]
+}
+
 export interface Quartalsbild {
   quartal: Quartal
   beginn: string
   ende: string
   verbund: Verbund
   stand: Zeitstand
-  abrechnung: LokaleAbrechnung | null
+  /** `null`: keine Zählwerte für das Quartal — das Profil besteht nur aus eigenen Einträgen. */
+  grundlage: Grundlage | null
 }
 
-/** Ein Quartal, wie die Seite es zeigt — gerechnet wie `ladeQuartal` der Webanwendung. */
-export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: string): Quartalsbild {
+/** Die Grundlage eines Quartals: das Paket, wenn es Zählwerte bringt, sonst die gespeicherten. */
+export function grundlageVon(stand: LokalerStand, quartal: Quartal, ausPaket: Grundlage | null = null): Grundlage | null {
+  if (ausPaket && ausPaket.ziffern.length > 0) return ausPaket
+  const gespeichert = stand.abrechnung[quartal]
+  return gespeichert ? { art: 'gespeichert', bezeichnung: '', stand: gespeichert.uebernommenAm, ziffern: gespeichert.ziffern } : null
+}
+
+/**
+ * Ein Quartal, wie die Seite es zeigt. `ausPaket`: die Zählwerte des aktiven
+ * CON-Pakets für dieses Quartal, falls es sie hat.
+ */
+export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: string, ausPaket: Grundlage | null = null): Quartalsbild {
   const { beginn, ende } = quartalsgrenzen(quartal)
-  const abrechnung = stand.abrechnung[quartal] ?? null
+  const grundlage = grundlageVon(stand, quartal, ausPaket)
   const eigene = stand.eintraege.filter((e) => e.tag >= beginn && e.tag <= ende)
-  const verbund = verbinde(abrechnung?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop) }, eigene)
+  const verbund = verbinde(grundlage?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop) }, eigene, grundlage?.stand ?? null)
   // Vollständig ist das Profil bis zum jüngsten Tag, für den etwas vorliegt.
   const juengster = verbund.posten.reduce<string | null>((max, p) => (max === null || p.tag > max ? p.tag : max), verbund.abgedecktBis)
-  return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute), abrechnung }
+  return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute), grundlage }
 }
 
-/** Der Stand, auf den eine Auswahl für `tag` aufsetzt. */
-export function vorschaubasis(stand: LokalerStand, tag: string, heute: string): Vorschaubasis | null {
+export interface Tagesbild {
+  tag: string
+  /** Tagesprofil insgesamt, davon aus der CON-Datei und von Hand. */
+  minuten: number
+  ausDatei: number
+  vonHand: number
+  /** Quartalsprofil-Anteil des Tages. */
+  quartalsminuten: number
+  posten: Verbund['posten']
+  /** Liegt der Tag im Bereich der CON-Datei? */
+  abgedeckt: boolean
+}
+
+/** Ein einzelner Tag eines Quartalsbilds — getrennt nach Herkunft. */
+export function tagesbild(bild: Quartalsbild, tag: string): Tagesbild {
+  const posten = bild.verbund.posten.filter((p) => p.tag === tag)
+  const summe = (herkunft: 'abrechnung' | 'eigen') => posten.filter((p) => p.herkunft === herkunft).reduce((s, p) => s + tagesminuten(p), 0)
+  const ausDatei = summe('abrechnung')
+  const vonHand = summe('eigen')
+  return {
+    tag,
+    minuten: ausDatei + vonHand,
+    ausDatei,
+    vonHand,
+    quartalsminuten: posten.reduce((s, p) => s + quartalsminuten(p), 0),
+    posten,
+    abgedeckt: bild.verbund.abgedecktBis !== null && tag <= bild.verbund.abgedecktBis,
+  }
+}
+
+/** Der Stand, auf den eine Auswahl für `tag` aufsetzt. `ausPaket`: die Zählwerte des Pakets für das Quartal DIESES Tages. */
+export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, ausPaket: Grundlage | null = null): Vorschaubasis | null {
   const quartal = quartalVonDatum(tag)
   if (!quartal) return null
-  const bild = quartalsbild(stand, quartal, heute)
+  const bild = quartalsbild(stand, quartal, heute, ausPaket)
   const laufend = heute >= bild.beginn && heute <= bild.ende
   return {
     tag,
@@ -157,12 +218,12 @@ export function vorschaubasis(stand: LokalerStand, tag: string, heute: string): 
 }
 
 /** Trägt die Posten für einen Tag ein; Zeiten für Ziffern außerhalb des EBM merkt sich die Praxis dabei. */
-export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string): LokalerStand {
+export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date()): LokalerStand {
   const zeiten = { ...stand.zeiten }
   for (const p of posten) {
     if (!istEbmZiffer(p.gop)) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
   }
-  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p }))] }
+  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p, eingetragenAm: jetzt.toISOString() }))] }
 }
 
 export function loescheEintrag(stand: LokalerStand, id: string): LokalerStand {

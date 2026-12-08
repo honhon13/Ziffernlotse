@@ -300,21 +300,37 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.querySelectorAll('.auswahl li').length === 1`, 'der Vorschlag kommt in die Auswahl')
         await js(`document.querySelector('.auswahl button[aria-label$="aus der Auswahl nehmen"]').click()`)
 
-        // Mit einem (erfundenen) CON-Paket: Zählwerte übernehmen — nur wenn ein Ordner mit den 4 .con-Dateien angegeben ist.
+        // Mit einem (erfundenen) CON-Paket: Das Tagesprofil des gewählten Tages kommt aus den CON-Dateien und lässt sich von Hand
+        // weiterführen — nur wenn ein Ordner mit den 4 .con-Dateien angegeben ist (probe-dateien.mjs, Ordner paket-tag).
         if (process.env.ZL_PROBE_CON) {
           const dateien = fs.readdirSync(process.env.ZL_PROBE_CON).filter((n) => /\.con$/i.test(n)).map((n) => ({ name: n, bytes: [...fs.readFileSync(path.join(process.env.ZL_PROBE_CON, n))] }))
-          await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
+          // Die Dateien sind eine Stunde alt: Was jetzt eingetragen wird, kann nicht in ihnen stehen.
+          await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now() - 3600000, daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
           await knopf('Prüfung')
           await bis(`document.querySelectorAll('.kachel').length > 0`, 'die Probeabrechnung ist gelesen', 15000)
           await bild('ergebnis')
           await knopf('Zifferneingabe')
-          await bis(`[...document.querySelectorAll('button')].some((b) => /^Zählwerte .* übernehmen$/.test(b.textContent.trim()))`, 'die Zifferneingabe bietet die Zählwerte an')
-          await js(`[...document.querySelectorAll('button')].find((b) => /^Zählwerte .* übernehmen$/.test(b.textContent.trim())).click()`)
-          await bis(`document.getElementById('wurzel').innerText.includes('Probeabrechnung bis')`, 'die Zählwerte sind übernommen')
+          await bis(`document.getElementById('wurzel').innerText.includes('Aktives CON-Paket')`, 'die Zifferneingabe rechnet ohne Knopfdruck mit dem aktiven CON-Paket')
+          const jetzt = new Date()
+          const erster = `${jetzt.getUTCFullYear()}-${String(Math.floor(jetzt.getUTCMonth() / 3) * 3 + 1).padStart(2, '0')}-01`
+          await js(`(() => { const f = document.querySelector('input[type=date]'); f.value = '${erster}'; f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+          const profil = () => js(`document.getElementById('tagesprofil').innerText`)
+          await bis(`document.getElementById('tagesprofil').innerText.includes('1 Std. 40 Min. von 12 Std.')`, 'der gewählte Tag zeigt sein Tagesprofil aus der CON-Datei (10 × 03230)')
+          pruefe((await profil()).includes('CON-Datei') && (await js(`document.querySelector('.kennzahl .wert').textContent`)) === '1 Std. 40 Min.', 'Kennzahl und Liste zeigen den gewählten Tag')
+          await bild('tagesprofil-con')
+          await tippe('#ziffernsuche', '03230')
+          await taste('#ziffernsuche', 'Enter')
+          await bis(`document.getElementById('wurzel').innerText.includes('deckt den') && document.getElementById('wurzel').innerText.includes('Danach: Tag 1 Std. 50 Min.')`, 'die Vorschau rechnet den Eintrag auf den Tag der CON-Datei auf')
+          await knopf('Eintragen')
+          await bis(`document.getElementById('tagesprofil').innerText.includes('1 Std. 50 Min. von 12 Std.')`, 'der Eintrag von Hand führt den Tag weiter')
+          await bild('tagesprofil-weitergefuehrt')
           await warte(300)
           const mit = datei()
-          pruefe(Object.keys(mit.abrechnung).length === 1 && Object.values(mit.abrechnung)[0].ziffern.every((x) => Object.keys(x).sort().join() === 'anzahl,gop,tag'), 'gespeichert sind nur Tag, Ziffer und Anzahl')
-          await bild('probeabrechnung')
+          pruefe(Object.keys(mit.abrechnung).length === 0, 'aus den CON-Dateien wird nichts in die Zifferneingabe kopiert')
+          pruefe(mit.eintraege.every((e) => typeof e.eingetragenAm === 'string'), 'jeder Eintrag trägt seinen Zeitpunkt')
+          await js(`document.querySelector('#tagesprofil button[aria-label^="03230"]').click()`)
+          await bis(`document.getElementById('tagesprofil').innerText.includes('1 Std. 40 Min. von 12 Std.')`, 'Löschen nimmt den Eintrag wieder heraus')
+          await knopf('Heute')
         }
 
         // Einstellungen: Reihenfolge der Reiter ändern, Leiste schmal — beides landet in der Datei.

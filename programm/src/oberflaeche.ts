@@ -446,7 +446,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
   }),
-  ziffern: () => ziffernansicht(zustand.bestand),
+  ziffern: () => ziffernansicht(zustand.bestand, zustand.aktiv),
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 

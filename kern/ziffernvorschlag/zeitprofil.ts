@@ -250,7 +250,8 @@ export interface Vorschaubasis {
   werktageGesamt: number
   /**
    * Letzter Leistungstag der Probeabrechnung, falls eine geladen ist. Ein
-   * eigener Eintrag für einen Tag bis dahin zählt im Profil nicht zusätzlich.
+   * neuer Eintrag für einen Tag bis dahin führt den Tag der Datei weiter: Er
+   * zählt obendrauf (`verbinde`).
    */
   abgedecktBis?: string | null
 }

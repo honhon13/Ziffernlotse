@@ -14,11 +14,15 @@ import type { Eignung, Zeiteintrag } from './zeitprofil'
  *
  * ── Wie es mit den eigenen Einträgen zusammengeht ───────────────────────────
  * Die Probeabrechnung reicht bis zu ihrem letzten Leistungstag. Für diese
- * Tage zählt allein sie — eine dort selbst eingetragene Ziffer stünde sonst
- * doppelt im Profil, sobald sie abgerechnet ist. Eigene Einträge zählen für
- * die Tage DANACH: heute und gestern, die noch in keiner Probeabrechnung
- * stehen. So ist das Profil vollständig bis zum letzten Prüflauf und aktuell
- * bis heute.
+ * Tage ist sie die Grundlage. Ein eigener Eintrag zählt obendrauf, wenn er
+ *   · einen Tag DANACH betrifft (heute, gestern — noch in keiner Datei), oder
+ *   · NACH dem Stand der Datei eingetragen wurde: Dann kann er nicht in ihr
+ *     stehen — so lässt sich ein Tag aus der Datei von Hand weiterführen.
+ * Was VOR dem Stand der Datei für einen von ihr abgedeckten Tag eingetragen
+ * wurde, steht inzwischen in der Datei und zählt nicht noch einmal. Einträge
+ * ohne Zeitpunkt (aus älteren Fassungen) gelten als vorher eingetragen.
+ * So ist das Profil vollständig bis zum letzten Prüflauf und aktuell bis
+ * heute, ohne dass eine Leistung doppelt zählt.
  *
  * Diese Datei rechnet nur — sie läuft im Browser wie auf dem Server.
  */
@@ -155,8 +159,10 @@ export interface Verbund {
   mitZeit: number
   /** Ziffern ohne hinterlegte Prüfzeit, häufigste zuerst. */
   luecken: Luecke[]
-  /** Eigene Einträge an Tagen, die die Probeabrechnung schon abdeckt — sie zählen nicht mit. */
+  /** Eigene Einträge an Tagen, die die Probeabrechnung schon abdeckt, eingetragen vor ihrem Stand — sie zählen nicht mit. */
   ueberdeckt: number
+  /** Eigene Einträge an abgedeckten Tagen, eingetragen nach dem Stand der Datei — sie zählen obendrauf. */
+  weitergefuehrt: number
 }
 
 /**
@@ -167,7 +173,9 @@ export function verbinde(
   tagesziffern: readonly Tagesziffer[],
   /** Nur `get` wird gebraucht — so passt eine `Map` ebenso wie eine Nachschlagefunktion. */
   zeiten: { get(gop: string): { bezeichnung: string; pruefzeitMinuten: number; eignung: Eignung } | undefined },
-  eigene: readonly (Zeiteintrag & { id: string; gop: string; bezeichnung: string; benutzerName?: string })[]
+  eigene: readonly (Zeiteintrag & { id: string; gop: string; bezeichnung: string; benutzerName?: string; eingetragenAm?: string })[],
+  /** Stand der Probeabrechnung (ISO-Zeitpunkt): Was danach eingetragen wurde, kann nicht in ihr stehen. `null`: unbekannt. */
+  standDerDatei: string | null = null
 ): Verbund {
   const abgedecktBis = tagesziffern.reduce<string | null>((max, z) => (max === null || z.tag > max ? z.tag : max), null)
   const posten: Profilposten[] = []
@@ -187,14 +195,20 @@ export function verbinde(
   }
 
   let ueberdeckt = 0
+  let weitergefuehrt = 0
+  const stand = standDerDatei === null ? NaN : Date.parse(standDerDatei)
   for (const e of eigene) {
     if (abgedecktBis !== null && e.tag <= abgedecktBis) {
-      ueberdeckt++
-      continue
+      const danach = e.eingetragenAm !== undefined && !Number.isNaN(stand) && Date.parse(e.eingetragenAm) > stand
+      if (!danach) {
+        ueberdeckt++
+        continue
+      }
+      weitergefuehrt++
     }
     posten.push({ ...e, herkunft: 'eigen' })
   }
 
   const luecken = [...ohneZeit.entries()].map(([gop, anzahl]) => ({ gop, anzahl })).sort((a, b) => b.anzahl - a.anzahl || a.gop.localeCompare(b.gop))
-  return { posten, abgedecktBis, leistungen, mitZeit, luecken, ueberdeckt }
+  return { posten, abgedecktBis, leistungen, mitZeit, luecken, ueberdeckt, weitergefuehrt }
 }

@@ -101,6 +101,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     ],
   },
   {
+    kennung: '2026-12-08-tagesprofil-con',
+    datum: '2026-12-08',
+    art: 'funktion',
+    kurz: 'Die Zifferneingabe zeigt das Tagesprofil jetzt für jeden gewählten Tag, berechnet aus den CON-Dateien des aktiven Pakets. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#tagesprofil',
+        titel: 'Tagesprofil des gewählten Tages',
+        text: 'Wählen Sie oben einen Tag: Hier stehen seine Leistungen aus der CON-Datei und Ihre Einträge von Hand, zusammen gemessen an der Grenze von 12 Stunden.',
+      },
+    ],
+  },
+  {
     kennung: '2026-12-08-vorhalte-version',
     datum: '2026-12-08',
     art: 'fehlerbehebung',

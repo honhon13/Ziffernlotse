@@ -7,6 +7,7 @@ import {
   quartalsbild,
   quartalsgrenzen,
   setzeZurueck,
+  tagesbild,
   trageEin,
   uebernehmeAbrechnung,
   vorschaubasis,
@@ -76,8 +77,9 @@ describe('Lokaler Stand der Zifferneingabe', () => {
   it('verbindet die Probeabrechnung mit den eigenen Einträgen', () => {
     let stand = uebernehmeAbrechnung(leererStand(), '2026-4', [{ tag: '2026-10-02', gop: '03230', anzahl: 12 }, { tag: '2026-11-20', gop: '99999', anzahl: 3 }], new Date('2026-11-21T08:00:00Z'))
     // Ein eigener Eintrag an einem abgedeckten Tag zählt nicht doppelt, einer danach schon.
-    stand = trageEin(stand, '2026-11-10', [posten('03230', 5)], zaehler())
-    stand = trageEin(stand, '2026-11-25', [posten('03230', 1)], zaehler())
+    // Eingetragen vor der Übernahme: Der Eintrag vom 10.11. steht schon in der Probeabrechnung.
+    stand = trageEin(stand, '2026-11-10', [posten('03230', 5)], zaehler(), new Date('2026-11-10T16:00:00Z'))
+    stand = trageEin(stand, '2026-11-25', [posten('03230', 1)], zaehler(), new Date('2026-11-25T16:00:00Z'))
     const bild = quartalsbild(stand, '2026-4', '2026-11-28')
     expect(bild.verbund.abgedecktBis).toBe('2026-11-20')
     expect(bild.verbund.ueberdeckt).toBe(1)
@@ -88,6 +90,32 @@ describe('Lokaler Stand der Zifferneingabe', () => {
     expect(vorschaubasis(stand, 'kein Tag', '2026-11-28')).toBeNull()
     // Leere Zählwerte entfernen die Probeabrechnung des Quartals.
     expect(uebernehmeAbrechnung(stand, '2026-4', [], new Date()).abrechnung).toEqual({})
+  })
+
+  it('nimmt die Zählwerte des aktiven CON-Pakets vor den gespeicherten und zeigt jeden Tag nach Herkunft', () => {
+    let stand = uebernehmeAbrechnung(leererStand(), '2026-4', [{ tag: '2026-10-02', gop: '03230', anzahl: 1 }], new Date('2026-10-03T08:00:00Z'))
+    const id = zaehler()
+    stand = trageEin(stand, '2026-11-20', [posten('03230', 5)], id, new Date('2026-11-20T10:00:00Z'))
+    stand = trageEin(stand, '2026-11-20', [posten('03230', 2)], id, new Date('2026-11-21T09:00:00Z'))
+    const paket = { art: 'paket' as const, bezeichnung: 'v02', stand: '2026-11-21T07:00:00Z', ziffern: [{ tag: '2026-11-20', gop: '03230', anzahl: 6 }] }
+    const minuten = zeitVon(stand, '03230')!.pruefzeitMinuten
+
+    const bild = quartalsbild(stand, '2026-4', '2026-11-28', paket)
+    expect(bild.grundlage).toMatchObject({ art: 'paket', bezeichnung: 'v02' })
+    // Die gespeicherten Zählwerte (2.10.) gelten nicht mehr, das Paket schon.
+    expect(bild.stand.tage.map((t) => t.tag)).toEqual(['2026-11-20'])
+    const tag = tagesbild(bild, '2026-11-20')
+    // 6 aus der Datei, die 5 von vorher stehen schon darin, die 2 von danach kommen dazu.
+    expect(tag).toMatchObject({ ausDatei: 6 * minuten, vonHand: 2 * minuten, minuten: 8 * minuten, abgedeckt: true })
+    expect(tagesbild(bild, '2026-11-25')).toMatchObject({ minuten: 0, abgedeckt: false })
+    expect(vorschaubasis(stand, '2026-11-20', '2026-11-28', paket)).toMatchObject({ tagMinuten: 8 * minuten, abgedecktBis: '2026-11-20' })
+
+    // Ohne Paket: die gespeicherten Zählwerte.
+    expect(quartalsbild(stand, '2026-4', '2026-11-28').grundlage).toMatchObject({ art: 'gespeichert' })
+    // Ein Paket ohne Zählwerte für das Quartal ändert nichts.
+    expect(quartalsbild(stand, '2026-4', '2026-11-28', { ...paket, ziffern: [] }).grundlage?.art).toBe('gespeichert')
+    // Der Zeitpunkt übersteht Speichern und Laden.
+    expect(leseLokalenStand(JSON.parse(JSON.stringify(stand))).eintraege.map((e) => e.eingetragenAm)).toEqual(['2026-11-20T10:00:00.000Z', '2026-11-21T09:00:00.000Z'])
   })
 
   it('setzt zurück: Einträge immer, Zählwerte auf Wunsch, Prüfzeiten nie', () => {
