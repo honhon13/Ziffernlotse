@@ -10,6 +10,7 @@ Dieses Repository enthält das ganze Produkt:
 | `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
 | `programm/` | Das Programm für Windows und Mac (Electron) |
 | `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
+| `deploy/`, `Dockerfile` | Betrieb des Dienstes auf dem eigenen Server (Hetzner): Prod und Staging mit Caddy und Postgres |
 | `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
 | `docs/` | Betrieb und Erweiterung |
 
@@ -25,9 +26,9 @@ Dieses Repository enthält das ganze Produkt:
 Die Schritte stehen in `docs/betrieb.md`. Kurz:
 
 1. `npm run lizenz -- schluesselpaar` — Schlüsselpaar für Lizenzen erzeugen, die geänderte Datei pushen.
-2. Dieses Repository bei Vercel als Projekt anlegen, die Variablen aus `.env.example` setzen.
-3. Die Adresse des Dienstes als Repository-Variable `ZIFFERNLOTSE_DIENST` eintragen und den Bau anstoßen.
-4. Adminbereich unter `/admin`: Datenbank (Neon) verbinden und `ADMIN_EMAIL` setzen — `docs/betrieb.md`, Abschnitt 2b.
+2. Server bei Hetzner einrichten (`deploy/einrichten.sh`), Variablen in `prod.env`/`staging.env` eintragen, GitHub-Secrets für das Ausrollen setzen — `docs/betrieb.md`, Abschnitt 2.
+3. Die Adressen des Dienstes als Repository-Variablen `ZIFFERNLOTSE_DIENST` und `ZIFFERNLOTSE_DIENST_STAGING` eintragen und den Bau anstoßen.
+4. Adminbereich unter `/admin`: `ADMIN_EMAIL` setzen, die Datenbank läuft auf dem Server mit — `docs/betrieb.md`, Abschnitt 2b.
 5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro`.
 
 ## Entwickeln

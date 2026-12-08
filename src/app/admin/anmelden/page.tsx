@@ -30,7 +30,7 @@ export default async function Anmelden({ searchParams }: { searchParams: Suche }
           <DatenbankFehlt />
         ) : !offen ? (
           <p className="meldung hinweis">
-            Der Adminbereich ist noch zu: Die Variable <code>ADMIN_EMAIL</code> fehlt. Bei Vercel unter Settings → Environment Variables eintragen und neu ausrollen.
+            Der Adminbereich ist noch zu: Die Variable <code>ADMIN_EMAIL</code> fehlt. Auf dem Server in <code>prod.env</code> (bzw. <code>staging.env</code>) eintragen und den Dienst neu starten: <code>docker compose up -d prod</code>.
           </p>
         ) : (
           <form action={anmelden} className="formular">

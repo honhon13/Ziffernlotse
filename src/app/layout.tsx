@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import { connection } from 'next/server'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { anbieter } from '@/lib/anbieter'
 import './globals.css'
@@ -14,8 +15,16 @@ export function generateMetadata(): Metadata {
   }
 }
 
-/** Der äußerste Rahmen. Kopf und Fuß der Website stehen in `(seite)/layout.tsx`, der Adminbereich hat seinen eigenen. */
-export default function Wurzel({ children }: { children: ReactNode }) {
+/**
+ * Der äußerste Rahmen. Kopf und Fuß der Website stehen in `(seite)/layout.tsx`, der Adminbereich hat seinen eigenen.
+ *
+ * Jede Seite wird beim Aufruf erzeugt, nicht beim Bau: Anbieter, Kasse und
+ * „Vorschau" kommen aus der Umgebung, und auf dem Server laufen Prod und
+ * Staging aus DEMSELBEN Bild mit verschiedenen Variablen. Beim Bau sind die
+ * Variablen gar nicht da.
+ */
+export default async function Wurzel({ children }: { children: ReactNode }) {
+  await connection()
   return (
     <html lang="de">
       <body>{children}</body>

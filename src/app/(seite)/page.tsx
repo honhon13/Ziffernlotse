@@ -9,10 +9,9 @@ import { ladeKasse } from '@/lib/paddle'
 import { Kaufknopf } from './kaufknopf'
 import { Testfehler } from './testfehler'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
-import { PLATTFORMEN, ladeProgrammstand, type Plattform } from '@/lib/programmstand'
+import { PLATTFORMEN, ladeProgrammstandGemerkt, type Plattform } from '@/lib/programmstand'
 
-// Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt.
-export const revalidate = 600
+// Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt (`ladeProgrammstandGemerkt`).
 
 const ARTEN = [
   { farbe: 'var(--rot)', titel: 'Streichen', text: 'Ziffern, die sich ausschließen, zu oft stehen oder deren Voraussetzung fehlt.' },
@@ -24,7 +23,7 @@ const ARTEN = [
 export default async function Startseite() {
   const a = anbieter()
   const kasse = ladeKasse()
-  const auskunft = await ladeProgrammstand()
+  const auskunft = await ladeProgrammstandGemerkt()
   const stand = auskunft.ok ? auskunft.stand : null
   const regeln = REGELN.filter((r) => giltFuer(r.id, STANDARDPROFIL)).length
   const bezirk = REGIONEN.find((r) => r.id === STANDARDPROFIL.region)!

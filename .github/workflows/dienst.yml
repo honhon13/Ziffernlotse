@@ -1,0 +1,108 @@
+# Baut den Produktdienst als Container und rollt ihn auf den eigenen Server aus.
+#
+# ── Ablauf ──────────────────────────────────────────────────────────────────
+#   · Push auf `main`, der den Dienst betrifft → Tests, Bild bauen
+#     (ghcr.io/<besitzer>/ziffernlotse-dienst:sha-<commit>) → auf STAGING.
+#   · Prod nur auf Knopfdruck: Actions → „Dienst ausrollen" → Run workflow,
+#     Ziel „prod", Branch/Commit wählen. Es wird NICHT neu gebaut, sondern genau
+#     das Bild ausgerollt, das für diesen Commit gebaut wurde und auf Staging lief.
+#   · Ein Zurück auf Prod: dasselbe mit einem älteren Commit.
+#
+# ── Was dafür eingerichtet sein muss (docs/betrieb.md, Abschnitt 2) ─────────
+#   Environments „staging" und „prod" (Settings → Environments; bei „prod" am
+#   besten „Required reviewers"), darin oder im Repository die Secrets:
+#     HETZNER_HOST          Adresse des Servers
+#     HETZNER_SSH_KEY       privater Schlüssel, beim Benutzer deploy mit command=… hinterlegt
+#     HETZNER_KNOWN_HOSTS   Zeile(n) aus `ssh-keyscan <server>`
+#
+# Das Programm für die Praxen baut ein anderer Lauf (programm.yml).
+
+name: Dienst ausrollen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'kern/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'tsconfig.json'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/dienst.yml'
+  workflow_dispatch:
+    inputs:
+      ziel:
+        description: 'Wohin'
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: dienst-${{ inputs.ziel || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  bauen:
+    # Für Prod wird nicht gebaut — dort kommt das Bild, das schon auf Staging lief.
+    if: inputs.ziel != 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests und Typprüfung
+        run: |
+          npx vitest run
+          npx tsc --noEmit
+      - name: Bildname
+        id: bild
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ziffernlotse-dienst" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.bild.outputs.name }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  ausrollen:
+    needs: bauen
+    if: always() && (needs.bauen.result == 'success' || (needs.bauen.result == 'skipped' && inputs.ziel == 'prod'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.ziel || 'staging' }}
+    env:
+      ZIEL: ${{ inputs.ziel || 'staging' }}
+    steps:
+      - name: Auf den Server
+        env:
+          HOST: ${{ secrets.HETZNER_HOST }}
+          SCHLUESSEL: ${{ secrets.HETZNER_SSH_KEY }}
+          BEKANNT: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+        run: |
+          test -n "$HOST" && test -n "$SCHLUESSEL" && test -n "$BEKANNT" || { echo "HETZNER_HOST, HETZNER_SSH_KEY oder HETZNER_KNOWN_HOSTS fehlt."; exit 1; }
+          bild="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ziffernlotse-dienst:sha-$GITHUB_SHA"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SCHLUESSEL" > ~/.ssh/ausrollen && chmod 600 ~/.ssh/ausrollen
+          printf '%s\n' "$BEKANNT" > ~/.ssh/known_hosts
+          # Der Schlüssel darf auf dem Server nur ausrollen.sh starten; das hier sind seine Argumente.
+          ssh -i ~/.ssh/ausrollen -o BatchMode=yes -o StrictHostKeyChecking=yes "deploy@$HOST" "$ZIEL $bild"

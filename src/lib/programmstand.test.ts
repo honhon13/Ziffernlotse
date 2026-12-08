@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const { AKTUALISIERUNGSDATEIEN, PLATTFORMEN, hindernisVon, istPlattform, lesePruefsummen, leseProgrammstand } = await import('./programmstand')
+const { AKTUALISIERUNGSDATEIEN, PLATTFORMEN, hindernisVon, istPlattform, kanal, lesePruefsummen, leseProgrammstand } = await import('./programmstand')
 
 describe('Programm „KV-Prüfung": jüngste Veröffentlichung', () => {
   const datei = (id: number, name: string) => ({ id, name, size: 90_000_000 })
@@ -28,6 +28,18 @@ describe('Programm „KV-Prüfung": jüngste Veröffentlichung', () => {
     expect(leseProgrammstand([antwort[0]])).toBeNull()
     expect(leseProgrammstand({ message: 'Not Found' })).toBeNull()
     expect(leseProgrammstand(null)).toBeNull()
+  })
+
+  it('trennt die Kanäle: Prod nie Staging-Bauten, Staging nur Staging-Bauten', () => {
+    const beta = { tag_name: 'programm-beta-v1.2612.9', published_at: '2026-12-02T09:00:00Z', prerelease: true, assets: [datei(31, PLATTFORMEN.windows.datei)] }
+    const vorab = { tag_name: 'programm-v1.2612.8', published_at: '2026-12-01T09:00:00Z', prerelease: true, assets: [] }
+    const liste = [...antwort, beta, vorab]
+    expect(leseProgrammstand(liste, 'stabil')?.version).toBe('1.2611.3')
+    expect(leseProgrammstand(liste, 'beta')?.version).toBe('1.2612.9')
+    expect(leseProgrammstand(antwort, 'beta')).toBeNull()
+    expect(kanal({ PROGRAMM_KANAL: 'beta' })).toBe('beta')
+    expect(kanal({ PROGRAMM_KANAL: 'irgendwas' })).toBe('stabil')
+    expect(kanal({})).toBe('stabil')
   })
 
   it('kennt genau zwei Plattformen', () => {

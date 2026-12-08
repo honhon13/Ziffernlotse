@@ -10,7 +10,8 @@
  *       Sitzungen. Danach gilt wieder das Startpasswort (ADMIN_PASSWORT_HASH
  *       oder das im Code hinterlegte). Braucht DATABASE_URL in der Umgebung,
  *       etwa: DATABASE_URL="postgres://…" npm run admin -- zuruecksetzen
- *       (Wert aus Vercel → Storage → Neon → .env.local).
+ *       Auf dem Server ist die Datenbank nicht nach außen offen — dort
+ *       stattdessen das SQL aus docs/betrieb.md, Abschnitt 2b.
  */
 
 import { createInterface } from 'node:readline/promises'

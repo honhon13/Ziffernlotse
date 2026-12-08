@@ -1,5 +1,5 @@
 import 'server-only'
-import { DATEINAME, VEROEFFENTLICHUNG } from '@kern/produkt/marke'
+import { DATEINAME, VEROEFFENTLICHUNG, VEROEFFENTLICHUNG_BETA } from '@kern/produkt/marke'
 
 /**
  * Das Programm zum Herunterladen und Aktualisieren.
@@ -14,10 +14,21 @@ import { DATEINAME, VEROEFFENTLICHUNG } from '@kern/produkt/marke'
  * `PROGRAMM_GITHUB_TOKEN`: ein Schlüssel, der in diesem einen Repository
  * „Contents: Read" darf (fein abgestufter Zugangsschlüssel von GitHub).
  * `PROGRAMM_GITHUB_REPO`: nur nötig, wenn das Repository anders heißt.
+ * `PROGRAMM_KANAL`: `beta` beim Staging-Dienst — er bietet dann nur die
+ * Staging-Bauten an (`programm-beta-v…`, Vorabversionen). Sonst, und in Prod
+ * immer: nur die regulären Veröffentlichungen (`programm-v…`).
+ *
+ * Die Kanäle sind streng getrennt: Ein Staging-Programm hat die Adresse des
+ * Staging-Dienstes eingebaut. Bekäme es eine Prod-Fassung als Update, zeigte
+ * es danach auf Prod — und umgekehrt landete ein Staging-Bau in den Praxen.
  */
 
 const REPOSITORY = process.env.PROGRAMM_GITHUB_REPO?.trim() || 'honhon13/Ziffernlotse'
-const MARKE = VEROEFFENTLICHUNG
+
+export type Kanal = 'stabil' | 'beta'
+export function kanal(umgebung: Record<string, string | undefined> = process.env): Kanal {
+  return umgebung.PROGRAMM_KANAL?.trim() === 'beta' ? 'beta' : 'stabil'
+}
 
 export const PLATTFORMEN = {
   windows: { datei: `${DATEINAME}-Setup.exe`, titel: 'Windows', system: 'Windows 10 und 11 (64 Bit)' },
@@ -87,15 +98,19 @@ interface Veroeffentlichung {
   body?: unknown
   tag_name?: unknown
   draft?: unknown
+  prerelease?: unknown
   published_at?: unknown
   assets?: unknown
 }
 
-/** Liest aus der Antwort von GitHub die jüngste Veröffentlichung des Programms. */
-export function leseProgrammstand(roh: unknown): Programmstand | null {
+/** Liest aus der Antwort von GitHub die jüngste Veröffentlichung des Programms im gewählten Kanal. */
+export function leseProgrammstand(roh: unknown, gewaehlt: Kanal = kanal()): Programmstand | null {
   if (!Array.isArray(roh)) return null
+  const MARKE = gewaehlt === 'beta' ? VEROEFFENTLICHUNG_BETA : VEROEFFENTLICHUNG
   const passend = (roh as Veroeffentlichung[])
     .filter((v) => typeof v.tag_name === 'string' && v.tag_name.startsWith(MARKE) && v.draft !== true && typeof v.published_at === 'string')
+    // Doppelt gesichert: Im stabilen Kanal nie eine Vorabversion, auch wenn sie den richtigen Vorsatz trägt.
+    .filter((v) => gewaehlt === 'beta' || v.prerelease !== true)
     .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))[0]
   if (!passend) return null
 
@@ -180,6 +195,19 @@ export async function ladeProgrammstand(): Promise<Programmauskunft> {
     console.warn(`[programm] GitHub ist nicht erreichbar (Schlüssel aus ${quelle}).`)
     return { ok: false, grund: 'NICHT_ERREICHBAR', quelle }
   }
+}
+
+/**
+ * Wie `ladeProgrammstand`, aber zehn Minuten gemerkt — für die Website, die
+ * bei jedem Aufruf erzeugt wird. Ein Fehlschlag nur eine Minute, damit ein
+ * eben gesetzter Schlüssel bald gilt.
+ */
+let gemerkt: { bis: number; auskunft: Programmauskunft } | null = null
+export async function ladeProgrammstandGemerkt(jetzt: number = Date.now()): Promise<Programmauskunft> {
+  if (gemerkt && gemerkt.bis > jetzt) return gemerkt.auskunft
+  const auskunft = await ladeProgrammstand()
+  gemerkt = { bis: jetzt + (auskunft.ok ? 10 : 1) * 60 * 1000, auskunft }
+  return auskunft
 }
 
 /** Die kurzlebige Adresse, unter der GitHub die Datei ohne Schlüssel ausliefert. */
