@@ -160,4 +160,16 @@ CREATE TABLE IF NOT EXISTS meldungen (
   abgeschlossen timestamptz
 );
 CREATE INDEX IF NOT EXISTS meldungen_status ON meldungen (status, angelegt DESC);
+
+-- Rechtstexte (AGB, Datenschutz), im Adminbereich bearbeitet (2026-12-08).
+-- Jede Speicherung ist eine neue Fassung; die Website zeigt die jüngste veröffentlichte.
+CREATE TABLE IF NOT EXISTS rechtstexte (
+  id            serial PRIMARY KEY,
+  art           text NOT NULL,
+  inhalt        text NOT NULL,
+  veroeffentlicht boolean NOT NULL DEFAULT false,
+  von           text NOT NULL DEFAULT '',
+  angelegt      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rechtstexte_art ON rechtstexte (art, id DESC);
 `

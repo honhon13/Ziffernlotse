@@ -3,8 +3,12 @@ import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
 import { anbieter } from '@/lib/anbieter'
+import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
+import { Rechtstextseite } from '../rechtstextseite'
 
 export const metadata: Metadata = { title: 'AGB' }
+// Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
+export const dynamic = 'force-dynamic'
 
 const OFFEN = <span className="offen">vom Anbieter festzulegen</span>
 
@@ -13,7 +17,13 @@ const OFFEN = <span className="offen">vom Anbieter festzulegen</span>
  * Lizenz, Kulanzfrist) — das steht hier, damit Vertrag und Programm
  * übereinstimmen. Alles Rechtliche ist offen und gehört in anwaltliche Hand.
  */
-export default function Agb() {
+/** Im Adminbereich veröffentlichte Fassung — sonst der eingebaute Entwurf unten. */
+export default async function AgbSeite() {
+  const fassung = await veroeffentlichteFassung('agb')
+  return fassung ? <Rechtstextseite art="agb" fassung={fassung} /> : <Eingebaut />
+}
+
+function Eingebaut() {
   const a = anbieter()
   return (
     <div className="text">

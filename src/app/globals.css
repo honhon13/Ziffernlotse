@@ -140,3 +140,20 @@ button.knopf:disabled { opacity: 0.7; cursor: progress; }
 .neu li { display: grid; grid-template-columns: 6.5em 1fr; gap: 12px; color: var(--tinte-2); font-size: 16px; }
 .neu time { color: var(--marke); font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { .neu li { grid-template-columns: 1fr; gap: 0; } }
+
+/* Rechtstexte aus dem Adminbereich (AGB, Datenschutz) — auf der Website und im Editor gleich */
+.text .rechtstext { margin-top: 22px; }
+.rechtstext h2, .text-inhalt h2 { font-size: 21px; line-height: 1.3; margin: 30px 0 8px; }
+.rechtstext h3, .text-inhalt h3 { font-size: 18px; line-height: 1.35; margin: 22px 0 6px; }
+.rechtstext h4, .text-inhalt h4 { font-size: 16px; margin: 18px 0 4px; }
+.rechtstext > :first-child, .text-inhalt > :first-child { margin-top: 0; }
+.rechtstext p, .rechtstext li, .text-inhalt p, .text-inhalt li { color: #334155; }
+.rechtstext p, .text-inhalt p { margin: 0 0 10px; }
+.rechtstext ul, .rechtstext ol, .text-inhalt ul, .text-inhalt ol { padding-left: 24px; margin: 6px 0 12px; display: grid; gap: 6px; }
+.rechtstext blockquote, .text-inhalt blockquote { margin: 12px 0; padding: 10px 14px; border-left: 4px solid var(--marke-rand); background: var(--marke-hell); border-radius: 0 10px 10px 0; }
+.rechtstext hr, .text-inhalt hr { border: 0; border-top: 1px solid var(--linie); margin: 22px 0; }
+.rechtstext mark, .text-inhalt mark { background: var(--gelb-hell); outline: 1px dashed var(--gelb-rand); color: var(--gelb-tinte); border-radius: 4px; padding: 0 3px; }
+.rechtstext table, .text-inhalt table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 15px; }
+.rechtstext th, .rechtstext td, .text-inhalt th, .text-inhalt td { border: 1px solid var(--linie); padding: 6px 10px; text-align: left; vertical-align: top; }
+.rechtstext th, .text-inhalt th { background: var(--grund); }
+.text .fassung { margin-top: 28px; font-size: 14px; color: var(--tinte-3); }

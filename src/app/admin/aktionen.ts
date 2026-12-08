@@ -13,6 +13,8 @@ import { zeile, zeilen } from '@/lib/admin/db'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
 import { sendeSchluessel, signiere } from '@/lib/lizenzdienst'
+import { nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlicheErneut } from '@/lib/admin/rechtstexte'
+import { RECHTSTEXT_MAX, RECHTSTEXTE, hatInhalt, istRechtstextArt, saeubere, type RechtstextArt } from '@/lib/rechtstext'
 
 /**
  * Alles, was im Adminbereich etwas ändert. Jede Aktion prüft zuerst die
@@ -342,4 +344,52 @@ export async function meldungLoeschen(f: FormData): Promise<void> {
   await zeilen('DELETE FROM meldungen WHERE id = $1', [id])
   await protokolliere(admin.email, 'Meldung gelöscht', `meldung:${id}`, '')
   zurueck('/admin/meldungen', 'ok', `Meldung ${id} gelöscht.`)
+}
+
+// ── Rechtstexte (AGB, Datenschutz) ───────────────────────────────────────────
+
+const rechtstextArt = (f: FormData): RechtstextArt => {
+  const art = text(f, 'art', 20)
+  return istRechtstextArt(art) ? art : 'agb'
+}
+const rechtstextPfad = (art: RechtstextArt) => `/admin/rechtstexte?art=${art}`
+const websiteNeu = (art: RechtstextArt) => revalidatePath(RECHTSTEXTE[art].pfad)
+
+export async function rechtstextSpeichern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const art = rechtstextArt(f)
+  const roh = String(f.get('inhalt') ?? '')
+  const veroeffentlichen = text(f, 'aktion', 20) === 'veroeffentlichen'
+  const t = RECHTSTEXTE[art]
+  if (roh.length > RECHTSTEXT_MAX * 2) zurueck(rechtstextPfad(art), 'fehler', 'Der Text ist zu lang.')
+  if (!hatInhalt(roh)) zurueck(rechtstextPfad(art), 'fehler', 'Der Text ist leer — nichts gespeichert.')
+  let id = 0
+  try {
+    id = await speichereFassung(art, roh, veroeffentlichen, admin.email)
+  } catch (fehler) {
+    zurueck(rechtstextPfad(art), 'fehler', `Nicht gespeichert: ${fehlertext(fehler)}`)
+  }
+  await protokolliere(admin.email, veroeffentlichen ? `${t.kurz} veröffentlicht` : `${t.kurz} als Entwurf gespeichert`, `rechtstext:${id}`, `${saeubere(roh).length} Zeichen`)
+  if (veroeffentlichen) websiteNeu(art)
+  zurueck(rechtstextPfad(art), 'ok', veroeffentlichen ? `Fassung ${id} gespeichert und auf der Website veröffentlicht.` : `Fassung ${id} als Entwurf gespeichert. Die Website zeigt weiter die bisherige Fassung.`)
+}
+
+export async function rechtstextErneutVeroeffentlichen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const art = rechtstextArt(f)
+  const alt = Number(text(f, 'id', 12))
+  const id = await veroeffentlicheErneut(art, alt, admin.email)
+  if (!id) zurueck(rechtstextPfad(art), 'fehler', 'Diese Fassung gibt es nicht.')
+  await protokolliere(admin.email, `${RECHTSTEXTE[art].kurz} veröffentlicht`, `rechtstext:${id}`, `aus Fassung ${alt}`)
+  websiteNeu(art)
+  zurueck(rechtstextPfad(art), 'ok', `Fassung ${alt} ist wieder online (als neue Fassung ${id}).`)
+}
+
+export async function rechtstextZuruecknehmen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const art = rechtstextArt(f)
+  await nimmVeroeffentlichungZurueck(art)
+  await protokolliere(admin.email, `${RECHTSTEXTE[art].kurz}: Veröffentlichung zurückgenommen`, `rechtstext:${art}`, 'Website zeigt den eingebauten Text')
+  websiteNeu(art)
+  zurueck(rechtstextPfad(art), 'ok', 'Die Website zeigt wieder den eingebauten Text.')
 }
