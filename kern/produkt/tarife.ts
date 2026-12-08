@@ -32,7 +32,10 @@ export interface Tarif {
 
 const GEMEINSAM = [
   'Prüfung der Probeabrechnung (.CON) mit allen Regeln',
-  'Zifferneingabe mit Zeitprofil nach den Prüfzeiten des EBM',
+  'CON-Pakete in Versionen: hochladen, aktivieren und vergleichen',
+  'Vorhaltepauschale: die zehn Kriterien je Quartal (KV Westfalen-Lippe)',
+  'Prüfzeiten GKV: Tages- und Quartalsprofil je Arzt',
+  'Zifferneingabe mit Tagesprofil aus den CON-Dateien',
   'Alle Updates — neue EBM-Fassungen und neue Regeln',
   'Arbeitet ohne Verbindung: Abrechnungsdaten bleiben auf dem Rechner',
 ] as const

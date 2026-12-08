@@ -4,6 +4,7 @@ import { PRODUKTNAME } from '@kern/produkt/marke'
 import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
 import { REGIONEN, STANDARDPROFIL, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
+import { NEUERUNGEN } from '@kern/produkt/neuerungen'
 import { anbieter } from '@/lib/anbieter'
 import { ladeKasse } from '@/lib/paddle'
 import { Kaufknopf } from './kaufknopf'
@@ -21,6 +22,58 @@ const ARTEN = [
   { farbe: 'var(--lila)', titel: 'Potenzial', text: 'Leistungen, die bei diesen Patienten möglich wären — etwa Vorsorgen und Impfungen.' },
 ]
 
+/**
+ * Die Reiter des Programms, je mit einem Bild aus einer erfundenen Praxis.
+ * Die Bilder entstehen im echten Programmfenster (Testdaten aus `testhilfe.ts`)
+ * und liegen in `public/bilder/` — 2560 × 1746 Pixel, WebP.
+ */
+const REITER = [
+  {
+    id: 'reiter-pruefung',
+    bild: 'pruefung',
+    titel: 'Prüfung',
+    text: 'Das jüngste Quartal gegen alle Regeln, die drei Quartale davor als Vorgeschichte. Jeder Hinweis nennt Patient, Datum, Ziffer und die Fundstelle im EBM.',
+    punkte: ['Nach Regel oder nach Patient sortiert, mit Betrag je Hinweis', 'Erledigtes abhaken, filtern, als CSV speichern oder drucken', 'Auch die DMP-Ziffern der KV Westfalen-Lippe, etwa für Diabetes'],
+  },
+  {
+    id: 'reiter-dateiupload',
+    bild: 'dateiupload',
+    titel: 'Dateiupload mit Versionen',
+    text: 'Die vier CON-Dateien der letzten vier Quartale bilden ein Paket. Jede neue Probeabrechnung wird eine eigene Version — ältere bleiben erhalten, geprüft wird genau eine, die aktive.',
+    punkte: ['Zwei Versionen vergleichen: behoben, weiterhin offen, neu', 'Erledigt-Haken wandern mit, wenn ein Hinweis bleibt', 'Kommentar je Version, z. B. „nach Korrektur“'],
+  },
+  {
+    id: 'reiter-vorhaltepauschale',
+    bild: 'vorhaltepauschale',
+    titel: 'Vorhaltepauschale',
+    text: 'Die zehn Kriterien der Vorhaltepauschale nach den Vorgaben der KV Westfalen-Lippe, für jedes Quartal der aktiven Version: welche erfüllt sind, welche knapp, und was bis zum Zuschlag 03041 oder 03042 noch fehlt.',
+    punkte: ['Je Kriterium: aktueller Anteil, Ziel und fehlende Leistungen', 'Im laufenden Quartal: wie viele Leistungen bis zum Quartalsende noch nötig sind', 'Zahl der Hausärzte, Zusammenarbeit und Sprechzeiten aus den Einstellungen'],
+  },
+  {
+    id: 'reiter-pruefzeiten',
+    bild: 'pruefzeiten',
+    titel: 'Prüfzeiten GKV',
+    text: 'Tages- und Quartalsprofil je Arzt, gerechnet wie bei der Plausibilitätsprüfung der KV mit den Prüfzeiten aus Anhang 3 des EBM. So sehen Sie früh, ob Tage über 12 Stunden oder das Quartal über 780 Stunden liegt.',
+    punkte: ['Je LANR, für die ganze Praxis oder einen einzelnen Monat', 'Vergleich mit Vorquartal und Vorjahr', 'Auffällige Tage rot, mit den Leistungen, die die Zeit ausmachen'],
+  },
+  {
+    id: 'reiter-ziffern',
+    bild: 'ziffern',
+    titel: 'Zifferneingabe mit Tagesprofil',
+    text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
+    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Hochrechnung bis Quartalsende', 'Im Tarif Pro: die KI-Frage für unklare Fälle'],
+  },
+] as const
+
+const ALLTAG = [
+  { titel: 'Ärzte und LANR an einer Stelle', text: 'Ärztinnen und Ärzte mit LANR und Versorgungsauftrag tragen Sie einmal in den Einstellungen ein. Die Prüfziffer wird geprüft, und alle Reiter übernehmen jede Änderung sofort.' },
+  { titel: 'Immer der aktuelle EBM', text: 'Gibt die KBV eine neue Fassung heraus, bringt das nächste Update sie mit. Das Programm lädt es beim Start von selbst.' },
+  { titel: 'Was ist neu?', text: 'Nach einem Update zeigt das Programm in zwei Sätzen, was sich geändert hat. Neue Funktionen stellt eine kurze Tour vor, die Sie jederzeit überspringen können.' },
+  { titel: 'Fehler und Wünsche', text: 'Über den Käfer unten rechts schicken Sie uns einen Fehler oder Wunsch, auf Wunsch mit Bild des Fensters. Namen und Nummern deckt das Programm vorher ab.' },
+] as const
+
+const tagesdatum = (iso: string) => iso.split('-').reverse().join('.')
+
 export default async function Startseite() {
   const a = anbieter()
   const kasse = ladeKasse()
@@ -30,6 +83,9 @@ export default async function Startseite() {
   const bezirk = REGIONEN.find((r) => r.id === STANDARDPROFIL.region)!
   const bestellen = (name: string) =>
     a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
+  // Nur, was die herunterladbare Fassung schon kann: Einträge bis zu ihrem Tag.
+  const fassungstag = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
+  const neu = fassungstag ? NEUERUNGEN.filter((n) => n.art !== 'fehlerbehebung' && n.datum <= fassungstag).slice(-4).reverse() : []
   const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
 
   return (
@@ -39,7 +95,7 @@ export default async function Startseite() {
           <div>
             <h1>Die Probeabrechnung prüfen, bevor die KV es tut.</h1>
             <p className="unter">
-              {PRODUKTNAME} liest die Probeabrechnung Ihrer Praxis und zeigt je Patient, was zu streichen, nachzutragen oder zu prüfen ist — auf Ihrem Rechner. Die Abrechnungsdaten verlassen ihn nicht.
+              {PRODUKTNAME} liest die Probeabrechnung Ihrer Praxis und zeigt je Patient, was zu streichen, nachzutragen oder zu prüfen ist. Dazu sehen Sie, wie es um Vorhaltepauschale und Prüfzeiten steht — alles auf Ihrem Rechner. Die Abrechnungsdaten verlassen ihn nicht.
             </p>
             <div className="knoepfe">
               <a className="knopf haupt" href="#laden">
@@ -86,7 +142,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Was {PRODUKTNAME} für Sie tut</h2>
           <p className="einleitung">
-            {regeln} Regeln aus dem EBM {EBM_STAND} und dem Symbolnummernverzeichnis der KV {bezirk.name} — von Hand abgeleitet, jede mit Fundstelle. Geprüft wird das jüngste Quartal; die Vorquartale dienen als Vorgeschichte.
+            {regeln} Regeln aus dem EBM {EBM_STAND} und dem Symbolnummernverzeichnis der KV {bezirk.name} — von Hand abgeleitet, jede mit Fundstelle. Dazu die Vorhaltepauschale und die Prüfzeiten, gerechnet aus derselben Probeabrechnung.
           </p>
           <div className="arten">
             {ARTEN.map((art) => (
@@ -96,20 +152,49 @@ export default async function Startseite() {
               </div>
             ))}
           </div>
-          <div className="spalten">
-            <div className="kachel">
-              <h3>Prüfung</h3>
-              <p>Probeabrechnung (.CON) laden, Ergebnis je Patient mit Datum und Ziffer. Erledigtes abhaken, nach Art, Datum oder Namen filtern, Ziffer per Klick kopieren.</p>
-            </div>
-            <div className="kachel">
-              <h3>Zifferneingabe</h3>
-              <p>Ziffern eintragen und das Zeitprofil im Blick behalten: Tages- und Quartalsgrenzen nach den Prüfzeiten des EBM. Unzulässige Kombinationen werden gleich abgewiesen — mit Begründung.</p>
-            </div>
-            <div className="kachel">
-              <h3>Immer der aktuelle EBM</h3>
-              <p>Gibt die KBV eine neue Fassung heraus, bringt das nächste Update sie mit. Das Programm lädt es beim Start von selbst und meldet die neue Fassung.</p>
-            </div>
+          <div className="zeigen">
+            {REITER.map((r, i) => (
+              <article className={i % 2 ? 'zeile umgekehrt' : 'zeile'} id={r.id} key={r.id}>
+                <div className="zeiletext">
+                  <h3>{r.titel}</h3>
+                  <p>{r.text}</p>
+                  <ul>
+                    {r.punkte.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+                <figure className="fenster">
+                  <a href={`/bilder/${r.bild}.webp`} target="_blank" rel="noopener" aria-label={`Bild „${r.titel}“ groß öffnen`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/bilder/${r.bild}.webp`} width={2560} height={1746} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" alt={`Reiter „${r.titel}“ im Programm, mit einer erfundenen Praxis`} />
+                  </a>
+                </figure>
+              </article>
+            ))}
           </div>
+          <p className="anmerkung-bild">Alle Bilder zeigen eine erfundene Praxis mit erfundenen Patienten.</p>
+          <div className="spalten vier">
+            {ALLTAG.map((k) => (
+              <div className="kachel" key={k.titel}>
+                <h3>{k.titel}</h3>
+                <p>{k.text}</p>
+              </div>
+            ))}
+          </div>
+          {neu.length ? (
+            <div className="neu" id="neu">
+              <h3>Zuletzt hinzugekommen</h3>
+              <ul>
+                {neu.map((n) => (
+                  <li key={n.kennung}>
+                    <time dateTime={n.datum}>{tagesdatum(n.datum)}</time>
+                    <span>{n.kurz}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <p className="hinweis">
             Ein Hinweis ist ein Prüfauftrag, kein Befund: Ob eine Ziffer gestrichen oder nachgetragen wird, entscheiden Sie anhand der Akte. Die Verantwortung für die Abrechnung bleibt bei der Praxis.
           </p>
@@ -135,13 +220,14 @@ export default async function Startseite() {
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
                 <li>Nur im Tarif Pro und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
+                <li>Nur wenn Sie einen Fehler oder Wunsch senden: Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem Namen, Patientennummern und Geburtsdaten abgedeckt sind. Sie sehen es vor dem Senden.</li>
               </ul>
             </div>
             <div className="kachel">
               <h3>Was auf dem Rechner bleibt</h3>
               <ul>
-                <li>Die Probeabrechnungen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
-                <li>Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
+                <li>Die Probeabrechnungen als CON-Pakete mit allen Versionen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
+                <li>Ärzte mit LANR, die Angaben der Praxis für die Vorhaltepauschale, Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
               </ul>
             </div>
           </div>

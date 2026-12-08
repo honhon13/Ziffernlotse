@@ -119,3 +119,24 @@ button.knopf:disabled { opacity: 0.7; cursor: progress; }
 .testangaben .klein { grid-column: 1 / -1; font-size: 14px; color: var(--tinte-3); }
 .testangaben .falle { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .testformular .warnung { margin: 0 0 14px; }
+
+.zeigen { display: grid; gap: 56px; margin-top: 44px; }
+.zeile { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 40px; align-items: center; }
+.zeile.umgekehrt { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); }
+.zeile.umgekehrt .zeiletext { order: 2; }
+.zeile h3 { font-size: 24px; line-height: 1.25; margin-bottom: 8px; }
+.zeile p { color: var(--tinte-2); }
+.zeile ul { padding-left: 20px; display: grid; gap: 6px; margin-top: 12px; color: var(--tinte-2); font-size: 16px; }
+.fenster { margin: 0; border: 1px solid var(--linie); border-radius: 14px; overflow: hidden; background: var(--grund); box-shadow: 0 22px 50px rgba(15, 23, 42, 0.14); }
+.fenster a { display: block; cursor: zoom-in; }
+.fenster img { display: block; width: 100%; height: auto; }
+@media (max-width: 860px) { .zeigen { gap: 44px; } .zeile, .zeile.umgekehrt { grid-template-columns: 1fr; gap: 18px; } .zeile.umgekehrt .zeiletext { order: 0; } }
+.anmerkung-bild { margin-top: 22px; font-size: 13px; color: var(--tinte-3); }
+.spalten.vier { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 40px; }
+@media (max-width: 640px) { .spalten.vier { grid-template-columns: 1fr; } }
+.neu { margin-top: 28px; background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: 16px; padding: 22px; }
+.neu h3 { font-size: 18px; margin-bottom: 10px; }
+.neu ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+.neu li { display: grid; grid-template-columns: 6.5em 1fr; gap: 12px; color: var(--tinte-2); font-size: 16px; }
+.neu time { color: var(--marke); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .neu li { grid-template-columns: 1fr; gap: 0; } }
