@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hatInhalt, offeneStellen, saeubere, sichereAdresse } from './rechtstext'
-import { VORLAGEN } from './rechtstext-vorlagen'
+import { VORLAGEN, impressumVorlage } from './rechtstext-vorlagen'
 import { eingebaut, setzeDatenbank } from './admin/db'
 import { juengsteFassung, ladeFassungen, nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlichteFassung, veroeffentlicheErneut } from './admin/rechtstexte'
 
@@ -72,6 +72,18 @@ describe('Vorlagen', () => {
     expect(VORLAGEN.agb.startsWith('<h2>§ 1')).toBe(true)
     expect(VORLAGEN.datenschutz.startsWith('<h2>1. Auf einen Blick')).toBe(true)
     expect(offeneStellen(VORLAGEN.agb)).toBeGreaterThan(5)
+    expect(VORLAGEN.impressum).toBe(saeubere(VORLAGEN.impressum))
+    expect(VORLAGEN.impressum.startsWith('<h2>Angaben gemäß § 5 DDG</h2>')).toBe(true)
+  })
+
+  it('setzt im Impressum die Anbieterangaben ein und maskiert sie', () => {
+    const html = impressumVorlage({ name: 'Muster <b>GmbH</b>', anschrift: ['Weg 1', '12345 Ort'], vertretung: 'Max Muster', register: ['HRB 1, AG Ort'], email: 'info@example.de' })
+    expect(html).toContain('Muster &lt;b&gt;GmbH&lt;/b&gt;<br>Weg 1<br>12345 Ort')
+    expect(html).toContain('<a href="mailto:info@example.de">info@example.de</a>')
+    expect(html).toContain('Vertreten durch: Max Muster')
+    expect(html).toContain('HRB 1, AG Ort')
+    expect(offeneStellen(html)).toBe(2)
+    expect(offeneStellen(VORLAGEN.impressum)).toBeGreaterThan(offeneStellen(html))
   })
 })
 

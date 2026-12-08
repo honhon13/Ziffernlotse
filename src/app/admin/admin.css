@@ -176,7 +176,7 @@ details.aufklapp > *:last-child { margin-bottom: 14px; }
 .statuswahl input { accent-color: var(--marke); width: 16px; height: 16px; }
 .statuswahl label:has(input:checked) { border-color: var(--marke); background: var(--marke-hell); color: var(--marke); font-weight: 650; }
 
-/* AGB und Datenschutz: Editor */
+/* Rechtstexte: Editor */
 .rechtsstand { display: grid; gap: 6px; font-size: 15px; }
 .editor { display: grid; gap: 0; }
 .editor .werkzeuge { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px; background: var(--grund); border: 1px solid var(--linie); border-radius: 12px 12px 0 0; }

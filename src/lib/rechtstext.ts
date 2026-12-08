@@ -1,5 +1,5 @@
 /**
- * Rechtstexte (AGB, Datenschutzerklärung), die im Adminbereich bearbeitet
+ * Rechtstexte (AGB, Datenschutzerklärung, Impressum), die im Adminbereich bearbeitet
  * und auf der Website gezeigt werden.
  *
  * Der Editor liefert HTML. Bevor es gespeichert und bevor es auf der Website
@@ -10,11 +10,12 @@
  * weg. Läuft im Browser (Einfügen aus Word) wie auf dem Server.
  */
 
-export type RechtstextArt = 'agb' | 'datenschutz'
+export type RechtstextArt = 'agb' | 'datenschutz' | 'impressum'
 
 export const RECHTSTEXTE: Record<RechtstextArt, { titel: string; kurz: string; pfad: string }> = {
   agb: { titel: 'Allgemeine Geschäftsbedingungen', kurz: 'AGB', pfad: '/agb' },
   datenschutz: { titel: 'Datenschutzerklärung', kurz: 'Datenschutz', pfad: '/datenschutz' },
+  impressum: { titel: 'Impressum', kurz: 'Impressum', pfad: '/impressum' },
 }
 
 export const RECHTSTEXT_ARTEN = Object.keys(RECHTSTEXTE) as RechtstextArt[]

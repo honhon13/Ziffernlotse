@@ -46,7 +46,7 @@ export const GRUPPEN: Gruppe[] = [
   },
   {
     titel: 'Website',
-    reiter: [{ pfad: '/admin/rechtstexte', titel: 'AGB und Datenschutz', symbol: 'rechtstexte' }],
+    reiter: [{ pfad: '/admin/rechtstexte', titel: 'Rechtstexte', symbol: 'rechtstexte' }],
   },
   {
     titel: 'System',

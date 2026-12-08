@@ -3,13 +3,14 @@ import { juengsteFassung, ladeFassung, ladeFassungen, veroeffentlichteFassung } 
 import { zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { RECHTSTEXTE, RECHTSTEXT_ARTEN, istRechtstextArt, offeneStellen, type RechtstextArt } from '@/lib/rechtstext'
-import { VORLAGEN, VORLAGE_STAND } from '@/lib/rechtstext-vorlagen'
+import { anbieter } from '@/lib/anbieter'
+import { VORLAGEN, VORLAGE_STAND, impressumVorlage } from '@/lib/rechtstext-vorlagen'
 import { rechtstextErneutVeroeffentlichen, rechtstextZuruecknehmen } from '../../aktionen'
 import { Rechtstexteditor } from '../../rechtstexteditor'
 import { Meldung, Seitenkopf, eins, type Suche } from '../../teile'
 import { Bestaetigen } from '../../werkzeuge'
 
-export const metadata: Metadata = { title: 'AGB und Datenschutz' }
+export const metadata: Metadata = { title: 'Rechtstexte' }
 
 export default async function Rechtstexte({ searchParams }: { searchParams: Suche }) {
   await brauchtAdmin()
@@ -25,12 +26,14 @@ export default async function Rechtstexte({ searchParams }: { searchParams: Such
     gewuenscht ? ladeFassung(art, gewuenscht) : Promise.resolve(null),
   ])
   const imEditor = gewaehlt ?? juengste
-  const anfang = imEditor?.inhalt ?? VORLAGEN[art]
+  // Impressum: was in der Einrichtung des Dienstes steht, gleich einsetzen.
+  const vorlage = art === 'impressum' ? impressumVorlage(anbieter()) : VORLAGEN[art]
+  const anfang = imEditor?.inhalt ?? vorlage
   const offen = offeneStellen(anfang)
 
   return (
     <>
-      <Seitenkopf titel="AGB und Datenschutz" text="Die Texte der Seiten AGB und Datenschutz auf der Website. Jede Speicherung ist eine eigene Fassung; auf die Website kommt nur, was Sie veröffentlichen.">
+      <Seitenkopf titel="Rechtstexte" text="AGB, Datenschutzerklärung und Impressum auf der Website. Jede Speicherung ist eine eigene Fassung; auf die Website kommt nur, was Sie veröffentlichen.">
         <a className="knopf klein" href={t.pfad} target="_blank" rel="noopener">
           {t.kurz} auf der Website ansehen ↗
         </a>
@@ -69,14 +72,14 @@ export default async function Rechtstexte({ searchParams }: { searchParams: Such
           </div>
         ) : (
           <div>
-            Im Editor: die Vorlage aus dem Entwurf für die anwaltliche Prüfung ({VORLAGE_STAND}). Gelb markiert ist, was noch einzusetzen oder zu entscheiden ist.
+            {art === 'impressum' ? 'Im Editor: eine Vorlage nach § 5 DDG mit den Anbieterangaben aus der Einrichtung des Dienstes.' : `Im Editor: die Vorlage aus dem Entwurf für die anwaltliche Prüfung (${VORLAGE_STAND}).`} Gelb markiert ist, was noch einzusetzen oder zu entscheiden ist.
           </div>
         )}
         {offen ? <p className="meldung hinweis" style={{ margin: '4px 0 0' }}>Der Text im Editor enthält {offen === 1 ? 'eine gelb markierte offene Stelle' : `${offen} gelb markierte offene Stellen`}. Sie erscheinen auf der Website ebenfalls gelb.</p> : null}
       </div>
 
       <div className="karte">
-        <Rechtstexteditor key={`${art}-${imEditor?.id ?? 'vorlage'}`} art={art} titel={t.titel} anfang={anfang} vorlage={VORLAGEN[art]} vorlageStand={VORLAGE_STAND} />
+        <Rechtstexteditor key={`${art}-${imEditor?.id ?? 'vorlage'}`} art={art} titel={t.titel} anfang={anfang} vorlage={vorlage} />
       </div>
 
       <div className="karte">

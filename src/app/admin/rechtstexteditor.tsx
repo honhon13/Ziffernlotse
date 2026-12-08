@@ -5,7 +5,7 @@ import { offeneStellen, saeubere, sichereAdresse } from '@/lib/rechtstext'
 import { rechtstextSpeichern } from './aktionen'
 
 /**
- * Editor für AGB und Datenschutz: ein bearbeitbares Feld mit Werkzeugleiste
+ * Editor für AGB, Datenschutz und Impressum: ein bearbeitbares Feld mit Werkzeugleiste
  * (Absatzformat, fett, kursiv, unterstrichen, durchgestrichen, Listen,
  * Einrücken, Link, „offen" markieren, Trennlinie, Format entfernen,
  * Rückgängig/Wiederholen) und einer HTML-Ansicht.
@@ -65,7 +65,7 @@ const Linie = ({ d }: { d: string }) => (
   </svg>
 )
 
-export function Rechtstexteditor({ art, titel, anfang, vorlage, vorlageStand }: { art: string; titel: string; anfang: string; vorlage: string; vorlageStand: string }) {
+export function Rechtstexteditor({ art, titel, anfang, vorlage }: { art: string; titel: string; anfang: string; vorlage: string }) {
   const feld = useRef<HTMLDivElement>(null)
   const formular = useRef<HTMLFormElement>(null)
   const inhalt = useRef<HTMLInputElement>(null)
@@ -207,7 +207,7 @@ export function Rechtstexteditor({ art, titel, anfang, vorlage, vorlageStand }: 
   }
 
   const vorlageLaden = () => {
-    if (!window.confirm(`Den Text im Editor durch die Vorlage (Entwurf vom ${vorlageStand}) ersetzen? Gespeichert wird erst, wenn Sie „Als Entwurf speichern" oder „Veröffentlichen" wählen.`)) return
+    if (!window.confirm(`Den Text im Editor durch die Vorlage ersetzen? Gespeichert wird erst, wenn Sie „Als Entwurf speichern" oder „Veröffentlichen" wählen.`)) return
     setQuelle(null)
     requestAnimationFrame(() => {
       if (feld.current) feld.current.innerHTML = vorlage
