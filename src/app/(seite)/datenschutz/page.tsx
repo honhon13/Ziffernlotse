@@ -6,8 +6,12 @@ import { ANFRAGEN_JE_FENSTER, FENSTER_MS } from '@kern/ziffernvorschlag/begrenzu
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { BILD_AUFBEWAHRUNG_TAGE } from '@/lib/meldung'
 import { anbieter } from '@/lib/anbieter'
+import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
+import { Rechtstextseite } from '../rechtstextseite'
 
 export const metadata: Metadata = { title: 'Datenschutz' }
+// Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
+export const dynamic = 'force-dynamic'
 
 const OFFEN = <span className="offen">noch nicht eingetragen</span>
 const STAND = 'November 2026'
@@ -19,7 +23,13 @@ const STAND = 'November 2026'
  * zum Verantwortlichen und zu den Auftragsverarbeitern sind vor der
  * Veröffentlichung rechtlich zu prüfen; Offenes ist gelb markiert.
  */
-export default function Datenschutz() {
+/** Im Adminbereich veröffentlichte Fassung — sonst der eingebaute Entwurf unten. */
+export default async function DatenschutzSeite() {
+  const fassung = await veroeffentlichteFassung('datenschutz')
+  return fassung ? <Rechtstextseite art="datenschutz" fassung={fassung} /> : <Eingebaut />
+}
+
+function Eingebaut() {
   const a = anbieter()
   const basis = tarif('basis').name
   const pro = tarif('pro').name

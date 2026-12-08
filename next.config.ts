@@ -6,6 +6,8 @@ const konfiguration: NextConfig = {
   output: 'standalone',
   // Die eingebaute Entwicklungsdatenbank lädt WebAssembly-Dateien neben sich — nicht bündeln.
   serverExternalPackages: ['@electric-sql/pglite'],
+  // Rechtstexte aus dem Editor im Adminbereich (bis 300 000 Zeichen HTML) kommen über eine Server Action.
+  experimental: { serverActions: { bodySizeLimit: '2mb' } },
   async headers() {
     return [
       {
