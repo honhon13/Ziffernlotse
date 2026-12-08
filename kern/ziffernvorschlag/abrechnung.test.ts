@@ -85,6 +85,21 @@ describe('verbinde', () => {
     expect(bewerte(v.posten, Q4.beginn, Q4.ende, '2026-10-07').tage.find((t) => t.tag === '2026-10-05')?.tagesprofil).toBe(300)
   })
 
+  it('führt einen Tag der Datei weiter: Einträge nach dem Stand der Datei zählen obendrauf, ältere nicht doppelt', () => {
+    const mit = (tag: string, id: string, eingetragenAm?: string) => ({ ...eigener(tag, id), ...(eingetragenAm ? { eingetragenAm } : {}) })
+    const v = verbinde(
+      gezaehlt,
+      zeiten,
+      [mit('2026-10-05', 'vorher', '2026-10-05T09:00:00Z'), mit('2026-10-05', 'ohne'), mit('2026-10-05', 'danach', '2026-10-06T19:00:00Z'), mit('2026-10-07', 'spaeter')],
+      '2026-10-06T18:00:00Z'
+    )
+    expect(v.ueberdeckt).toBe(2)
+    expect(v.weitergefuehrt).toBe(1)
+    expect(v.posten.filter((p) => p.herkunft === 'eigen').map((p) => p.id)).toEqual(['danach', 'spaeter'])
+    // 30 Gespräche aus der Datei plus 2 von Hand.
+    expect(bewerte(v.posten, Q4.beginn, Q4.ende, '2026-10-07').tage.find((t) => t.tag === '2026-10-05')?.tagesprofil).toBe(320)
+  })
+
   it('nimmt ohne Probeabrechnung alle eigenen Einträge', () => {
     const v = verbinde([], zeiten, [eigener('2026-10-05', 'a')])
     expect(v.abgedecktBis).toBeNull()

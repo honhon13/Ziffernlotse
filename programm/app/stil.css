@@ -227,6 +227,13 @@ input.minuten { width: 84px; min-height: 40px; border: 1px solid #cbd5e1; border
 .tagesziffern { border-top: 1px solid #f1f5f9; }
 .tagesziffern li { display: flex; gap: 12px; align-items: center; padding: 7px 12px; border-top: 1px solid #f1f5f9; }
 .tagesziffern li:first-child { border-top: 0; }
+.tageskopf { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; }
+.tageskopf .balken { flex: 1 1 180px; }
+.tageskopf .dauer { flex: none; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.tageskopf .dauer.gelb { color: #92400e; }
+.tageskopf .dauer.rot { color: #b91c1c; }
+#tagesprofil .tagesziffern { margin-top: 10px; border: 1px solid var(--linie); border-radius: 12px; max-height: 360px; overflow: auto; }
+.tagwahl { padding: 6px 12px 10px; margin: 0; }
 table.monate tr.summe td { border-top: 2px solid #cbd5e1; font-weight: 700; }
 .sicher.eng { margin-bottom: 12px; font-size: 13px; }
 .karte.ki textarea { display: block; width: 100%; min-height: 84px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; background: #fff; resize: vertical; }
