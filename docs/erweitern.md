@@ -2,14 +2,24 @@
 
 ## Ein weiterer KV-Bezirk
 
-Verfügbar sind Westfalen-Lippe (KVWL) und Bayern (KVB). Grundsatz: Die Regeln des EBM gelten bundesweit und damit in jedem Bezirk gleich; was eine KV darüber hinaus regelt, gilt nur in ihrem Bezirk. Eine regionale Regel gehört genau einem Bezirk (`REGIONSREGELN`), ein Test (`kern/kvabrechnung/bayern.test.ts`) hält das fest.
+Verfügbar sind Westfalen-Lippe (KVWL), Nordrhein (KVNO), Niedersachsen (KVN), Hessen (KV Hessen) und Bayern (KVB). Grundsatz: Die Regeln des EBM gelten bundesweit und damit in jedem Bezirk gleich; was eine KV darüber hinaus regelt, gilt nur in ihrem Bezirk. Eine regionale Regel gehört genau einem Bezirk (`REGIONSREGELN`), ein Test (`kern/kvabrechnung/bayern.test.ts`) hält das fest.
 
 1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`. `kontaktkennzeichen` (Nummer für einen Arzt-Patienten-Kontakt ohne abrechenbare Leistung) und `chronikerkennzeichen` (Buchstaben über das bundesweite „H“ hinaus) nur mit Fundstelle der KV eintragen.
-2. Regionale Ziffern (Impfungen) als `kern/ziffernvorschlag/regional.<bezirk>.ts` anlegen und in `regional.ts` eintragen. Gibt es kein verlässliches, aktuelles Verzeichnis, bleibt es leer — dann bietet die Suche keine Impfziffern an, und die KI nennt keine.
+2. Regionale Ziffern (Impfungen) als `kern/ziffernvorschlag/regional.<bezirk>.ts` anlegen (Bausteine in `regional.impfung.ts`) und in `regional.ts` eintragen. DMP-Ziffern mit eigener Quelle hängen am Verzeichnis (so die KVWL: `regional.dmp.ts`). Gibt es kein verlässliches, aktuelles Verzeichnis, bleibt es leer — dann bietet die Suche keine Impfziffern an, und die KI nennt keine.
 3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Die Regeln der KVWL (Impfungen nach ihrem Verzeichnis, DMP-Dokumentation 90241 ff.) gelten nirgends sonst.
 4. Der aktive Bezirk: Das Programm setzt ihn nach dem Profil (`setzeRegion`), die Prüfung für ihre Dauer (`mitRegion`). Auf dem Server (KI-Frage) wird er aus der Lizenz gelesen und ausdrücklich übergeben.
 5. Lizenzen gelten je Bezirk: im Adminbereich und im Werkzeug (`--region`) ist der Bezirk Pflicht, beim Kauf auf der Website wird er vor dem Öffnen der Kasse gewählt.
 6. `programm/probe-ziffern.cjs` prüft, welche Bezirke wählbar sind, und zählt die als „nur …“ markierten Regeln.
+
+### Stand Nordrhein, Niedersachsen, Hessen
+
+- Alle bundeseinheitlichen Regeln gelten. Die Regeln der KVWL (Impfprüfungen nach ihrem Verzeichnis, DMP) gelten dort nicht.
+- Impfziffern mit Vergütung, von Hand übertragen (COVID-19 ausgenommen):
+  - Nordrhein: Anlage 2 zur Impfvereinbarung, Version 1.0 vom 01.07.2026; Impfberatung 89090 und Reiseaufschlag 89080 aus der „Übersicht der Einzelleistungen“ (Stand 26.10.2026).
+  - Niedersachsen: „KV-interne GOP“ 3/2026, Stand 21.10.2026 (die KVN stellt sie je Quartal neu ein).
+  - Hessen: „Hessenspezifische GOP“ 3/2026, Stand 30.09.2026 (je Quartal neu).
+- Kontaktkennzeichen: In keinem der drei Verzeichnisse steht eine Nummer wie 91215 (KVWL) oder 99215 (KVB). Hessen 99980 gilt nur in HZV-Verträgen und belegt hier nichts.
+- Noch nicht im Regelwerk: die DMP-Ziffern dieser KVen (Nordrhein z. B. 90324/90325, Hessen 92131/92132, Niedersachsen Kennzeichnung 99097/99098) und Prüfregeln zu den Impfziffern. Beides braucht je KV eigene Fundstellen.
 
 ### Stand Bayern (KVB)
 

@@ -33,7 +33,7 @@ Die Schritte stehen in `docs/betrieb.md`. Kurz:
 2. Server bei Hetzner einrichten (`deploy/einrichten.sh`), Variablen in `prod.env`/`staging.env` eintragen, GitHub-Secrets für das Ausrollen setzen — `docs/betrieb.md`, Abschnitt 2.
 3. Die Adressen des Dienstes als Repository-Variablen `ZIFFERNLOTSE_DIENST` und `ZIFFERNLOTSE_DIENST_STAGING` eintragen und den Bau anstoßen.
 4. Adminbereich unter `/admin`: `ADMIN_EMAIL` setzen, die Datenbank läuft auf dem Server mit — `docs/betrieb.md`, Abschnitt 2b.
-5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro --region kvwl|…`.
+5. Lizenzen ausstellen: im Adminbereich oder `npm run lizenz -- ausstellen --nr … --kunde … --bis … --tarif basis|pro --region kvwl|kvno|kvn|kvhessen|kvb`.
 
 ## Entwickeln
 

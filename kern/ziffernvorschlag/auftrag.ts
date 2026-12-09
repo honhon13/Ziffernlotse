@@ -68,7 +68,7 @@ function impfsatz(region: string): string {
 
 /** Führt der Bezirk DMP-Ziffern (bisher nur Westfalen-Lippe)? */
 function hatDmp(region: string): boolean {
-  return regionalziffern(region).some((z) => !z.gop.startsWith('89'))
+  return regionalziffern(region).some((z) => z.quelle !== undefined)
 }
 
 function dmpsatz(region: string): string {

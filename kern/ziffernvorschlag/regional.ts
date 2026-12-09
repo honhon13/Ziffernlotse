@@ -1,5 +1,8 @@
 import { aktiveRegion } from '../produkt/regionen'
 import { KVB_VERZEICHNIS } from './regional.kvb'
+import { KVHESSEN_VERZEICHNIS } from './regional.kvhessen'
+import { KVN_VERZEICHNIS } from './regional.kvn'
+import { KVNO_VERZEICHNIS } from './regional.kvno'
 import { KVWL_VERZEICHNIS } from './regional.kvwl'
 import type { Regionalquelle, Regionalverzeichnis, Regionalziffer } from './regionaltypen'
 
@@ -22,6 +25,9 @@ const LEER: Regionalverzeichnis = { region: '', quelle: '', kurzquelle: '', numm
 const VERZEICHNISSE: Readonly<Record<string, Regionalverzeichnis>> = {
   kvwl: KVWL_VERZEICHNIS,
   kvb: KVB_VERZEICHNIS,
+  kvno: KVNO_VERZEICHNIS,
+  kvn: KVN_VERZEICHNIS,
+  kvhessen: KVHESSEN_VERZEICHNIS,
 }
 
 interface Nachschlag {

@@ -207,7 +207,7 @@ dienst.listen(0, '127.0.0.1', () => {
         // ── Erster Start: Einrichtung ──
         await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
         pruefe(await js(`document.getElementById('einrichtung-fertig').disabled`), '„Loslegen" geht erst nach der Bestätigung')
-        pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvb', 'wählbar sind die KV-Bezirke Westfalen-Lippe und Bayern; die anderen stehen als „in Vorbereitung" da')
+        pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvno,kvb,kvhessen,kvn', 'wählbar sind Westfalen-Lippe, Nordrhein, Bayern, Hessen und Niedersachsen; die anderen stehen als „in Vorbereitung" da')
         await bild('einrichtung')
         await tippe('#einrichtung-praxis', 'Praxis Probe am Markt')
         await js(`(() => { const s = document.getElementById('einrichtung-software'); s.value = 'andere'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)

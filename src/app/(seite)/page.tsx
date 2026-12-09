@@ -80,7 +80,7 @@ export default async function Startseite() {
   const stand = auskunft.ok ? auskunft.stand : null
   const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
   const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
-  const bezirksnamen = bezirke.map((r) => r.name).join(' und ')
+  const bezirksnamen = new Intl.ListFormat('de', { type: 'conjunction' }).format(bezirke.map((r) => r.name))
   const bestellen = (name: string) =>
     a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
   // Nur, was die herunterladbare Fassung schon kann: Einträge bis zu ihrem Tag.

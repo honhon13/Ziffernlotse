@@ -2480,7 +2480,7 @@ export const REGELN: readonly Regel[] = [
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"',
     beschreibung:
-      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Einen zweiten Kontakt ohne abrechenbare Leistung belegt das Kontaktkennzeichen der KV (Westfalen-Lippe 91215, Bayern 99215) — jeweils nur im eigenen Bezirk. Leistungen ohne Arzt-Patienten-Kontakt (Briefe, Bescheinigungen, Besuche der NäPA, Langzeit-EKG, Fallkonferenzen) zählen nicht. Zwei Kontakte am selben Tag zählen, wenn die Datei dafür verschiedene Uhrzeiten (Feld 5006) führt. Bei einem Kassenwechsel im Quartal schweigt die Regel.',
+      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Einen zweiten Kontakt ohne abrechenbare Leistung belegt das Kontaktkennzeichen der KV (Westfalen-Lippe 91215, Bayern 99215) — jeweils nur im eigenen Bezirk; in Nordrhein, Niedersachsen und Hessen führen die Verzeichnisse der KV keine solche Nummer. Leistungen ohne Arzt-Patienten-Kontakt (Briefe, Bescheinigungen, Besuche der NäPA, Langzeit-EKG, Fallkonferenzen) zählen nicht. Zwei Kontakte am selben Tag zählen, wenn die Datei dafür verschiedene Uhrzeiten (Feld 5006) führt. Bei einem Kassenwechsel im Quartal schweigt die Regel.',
     pruefe: (fall) => {
       if (!hat(fall, CHRONIKER_INTENSIV) || kassenwechsel(fall)) return []
       const tage = persoenlicheKontakte(fall).length
