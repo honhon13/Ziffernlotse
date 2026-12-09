@@ -4,6 +4,7 @@ import {
   leererStand,
   leseLokalenStand,
   loescheEintrag,
+  personenfall,
   quartalsbild,
   quartalsgrenzen,
   setzeZurueck,
@@ -126,5 +127,29 @@ describe('Lokaler Stand der Zifferneingabe', () => {
     expect(bestandVon(setzeZurueck(stand, true))).toEqual({ eintraege: 0, abrechnungen: 0, zeiten: 1 })
     // Der alte Stand bleibt unberührt.
     expect(stand.eintraege).toHaveLength(2)
+  })
+})
+
+describe('Einträge für eine gewählte Person', () => {
+  const posten = { gop: '03220', bezeichnung: 'Chroniker', anzahl: 1, pruefzeitMinuten: 0, eignung: 'NUR_QUARTAL' as const }
+  const datei = { patientennummer: '4711', quartal: '2026-4' as const, geburtsdatum: null, geschlecht: null, kostentraeger: ['1'], scheine: 1, diagnosen: [], leistungen: [{ datum: '2026-10-06', gop: '03000', anzahl: 1 }] }
+
+  it('merkt sich die Patientennummer am Eintrag und liest sie wieder', () => {
+    const stand = trageEin(leererStand(), '2026-11-20', [posten], zaehler(), new Date('2026-11-20T10:00:00Z'), '4711')
+    expect(stand.eintraege[0].patient).toBe('4711')
+    expect(leseLokalenStand(JSON.parse(JSON.stringify(stand))).eintraege[0].patient).toBe('4711')
+    expect(trageEin(leererStand(), '2026-11-20', [posten], zaehler()).eintraege[0].patient).toBeUndefined()
+    expect(leseLokalenStand({ eintraege: [{ ...stand.eintraege[0], patient: '<b>' }] }).eintraege[0].patient).toBeUndefined()
+  })
+
+  it('ergänzt den Fall aus der Datei um Einträge, die noch nicht in ihr stehen', () => {
+    let stand = trageEin(leererStand(), '2026-11-02', [posten], zaehler(), new Date('2026-11-02T10:00:00Z'), '4711') // vor dem Stand, steht in der Datei
+    stand = trageEin(stand, '2026-11-25', [posten], zaehler(), new Date('2026-11-25T10:00:00Z'), '4711') // nach dem letzten Tag der Datei
+    stand = trageEin(stand, '2026-11-25', [posten], zaehler(), new Date('2026-11-25T10:00:00Z'), '0815') // andere Person
+    const fall = personenfall(stand, '4711', '2026-4', datei, { abgedecktBis: '2026-11-20', stand: '2026-11-21T08:00:00Z' })
+    expect(fall?.leistungen.map((l) => `${l.datum} ${l.gop}`)).toEqual(['2026-10-06 03000', '2026-11-25 03220'])
+    // Ohne Datei zählt jeder eigene Eintrag; ohne alles gibt es keinen Fall.
+    expect(personenfall(stand, '4711', '2026-4', undefined, null)?.leistungen).toHaveLength(2)
+    expect(personenfall(stand, '9999', '2026-4', undefined, null)).toBeUndefined()
   })
 })

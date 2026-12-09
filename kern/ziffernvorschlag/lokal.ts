@@ -1,6 +1,7 @@
 import { quartalsbeginn, quartalVonDatum, verschiebeQuartal, istQuartal } from '../kvabrechnung/quartal'
 import type { Quartal } from '../kvabrechnung/typen'
-import { verbinde, type Tagesziffer, type Verbund } from './abrechnung'
+import type { Fall } from '../kvabrechnung/typen'
+import { verbinde, zaehltObendrauf, type Tagesziffer, type Verbund } from './abrechnung'
 import { ebmZeit, istEbmZiffer } from './ebmzeiten'
 import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignung, type Uebernahmeposten, type Vorschaubasis, type Zeitstand } from './zeitprofil'
 
@@ -14,7 +15,11 @@ import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignu
  *   zeiten      Prüfzeiten der Praxis für Ziffern außerhalb des EBM
  *   abrechnung  je Quartal die Zählwerte einer geladenen Probeabrechnung:
  *               wie oft jede Ziffer an jedem Tag steht
- * Nirgends ein Patient, ein Name oder eine Diagnose.
+ * Kein Name und keine Diagnose. Wählt die Praxis beim Eintragen eine Person
+ * aus der CON-Datei, steht an den Einträgen ihre Patientennummer aus dem
+ * Praxisprogramm (`patient`) — nur in dieser Datei auf diesem Rechner, damit
+ * die Höchstzahlen im Quartal auch Einträge zählen, die noch in keiner
+ * CON-Datei stehen.
  *
  * ── Tolerant lesen, streng schreiben ────────────────────────────────────────
  * `leseLokalenStand` wirft nie: Was an einer Datei nicht passt, fällt weg, der
@@ -39,6 +44,8 @@ export interface LokalerEintrag {
    * Einträgen älterer Fassungen.
    */
   eingetragenAm?: string
+  /** Patientennummer aus der CON-Datei, wenn beim Eintragen eine Person gewählt war. */
+  patient?: string
 }
 
 export interface LokaleZeit {
@@ -65,6 +72,7 @@ export const leererStand = (): LokalerStand => ({ fassung: 1, eintraege: [], zei
 const istTag = (wert: unknown): wert is string => typeof wert === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(wert) && !Number.isNaN(Date.parse(wert))
 const ganz = (wert: unknown, von: number, bis: number): wert is number => typeof wert === 'number' && Number.isInteger(wert) && wert >= von && wert <= bis
 const istEignung = (wert: unknown): wert is Eignung => EIGNUNGEN.includes(wert as Eignung)
+const istPatientennummer = (wert: unknown): wert is string => typeof wert === 'string' && /^[\w.\/-]{1,40}$/.test(wert)
 const text = (wert: unknown, laenge: number) => (typeof wert === 'string' ? wert.trim().slice(0, laenge) : '')
 
 function leseZeit(roh: unknown): LokaleZeit | null {
@@ -85,7 +93,8 @@ export function leseLokalenStand(roh: unknown): LokalerStand {
     if (!istTag(e.tag) || typeof e.gop !== 'string' || !/^\d{5}[A-Z]?$/.test(e.gop) || !ganz(e.anzahl, 1, 200) || !zeit) continue
     gesehen.add(e.id)
     const eingetragenAm = typeof e.eingetragenAm === 'string' && !Number.isNaN(Date.parse(e.eingetragenAm)) ? { eingetragenAm: e.eingetragenAm } : {}
-    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit, ...eingetragenAm })
+    const patient = istPatientennummer(e.patient) ? { patient: e.patient } : {}
+    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit, ...eingetragenAm, ...patient })
   }
 
   for (const [gop, roheZeit] of Object.entries(r.zeiten && typeof r.zeiten === 'object' ? (r.zeiten as Record<string, unknown>) : {})) {
@@ -218,12 +227,35 @@ export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, a
 }
 
 /** Trägt die Posten für einen Tag ein; Zeiten für Ziffern außerhalb des EBM merkt sich die Praxis dabei. */
-export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date()): LokalerStand {
+export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date(), patient: string | null = null): LokalerStand {
   const zeiten = { ...stand.zeiten }
   for (const p of posten) {
     if (!istEbmZiffer(p.gop)) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
   }
-  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p, eingetragenAm: jetzt.toISOString() }))] }
+  const person = patient !== null && istPatientennummer(patient) ? { patient } : {}
+  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p, eingetragenAm: jetzt.toISOString(), ...person }))] }
+}
+
+/**
+ * Der Fall einer Person in einem Quartal, wie ihn die Höchstzahlen zählen:
+ * die Leistungen aus der CON-Datei (`ausDatei`) und die eigenen Einträge für
+ * sie, die noch nicht in der Datei stehen können — nach derselben Regel wie
+ * das Tagesprofil (`zaehltObendrauf`). Ohne Datei für das Quartal zählt jeder
+ * eigene Eintrag. `undefined`: Es steht nichts bei ihr.
+ */
+export function personenfall(
+  stand: LokalerStand,
+  patient: string,
+  quartal: Quartal,
+  ausDatei: Fall | undefined,
+  /** Die Datei des Quartals: letzter Leistungstag und Stand. `null`: keine. */
+  datei: { abgedecktBis: string | null; stand: string | null } | null
+): Fall | undefined {
+  const { beginn, ende } = quartalsgrenzen(quartal)
+  const eigene = stand.eintraege.filter((e) => e.patient === patient && e.tag >= beginn && e.tag <= ende && zaehltObendrauf(e, datei?.abgedecktBis ?? null, datei?.stand ?? null))
+  if (!ausDatei && eigene.length === 0) return undefined
+  const basis: Fall = ausDatei ?? { patientennummer: patient, quartal, geburtsdatum: null, geschlecht: null, kostentraeger: [], scheine: 0, leistungen: [], diagnosen: [] }
+  return { ...basis, leistungen: [...basis.leistungen, ...eigene.map((e) => ({ datum: e.tag, gop: e.gop, anzahl: e.anzahl }))] }
 }
 
 export function loescheEintrag(stand: LokalerStand, id: string): LokalerStand {

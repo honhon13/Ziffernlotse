@@ -332,6 +332,24 @@ dienst.listen(0, '127.0.0.1', () => {
           pruefe(mit.eintraege.every((e) => typeof e.eingetragenAm === 'string'), 'jeder Eintrag trägt seinen Zeitpunkt')
           await js(`document.querySelector('#tagesprofil button[aria-label^="03230"]').click()`)
           await bis(`document.getElementById('tagesprofil').innerText.includes('1 Std. 40 Min. von 12 Std.')`, 'Löschen nimmt den Eintrag wieder heraus')
+
+          // Höchstzahlen mit gewählter Person: Erfunden1 hat die Versichertenpauschale am Ersten schon in der CON-Datei.
+          await tippe('#patientensuche', 'Erfunden1')
+          await bis(`[...document.querySelectorAll('.treffer .trefferknopf')].some((b) => b.innerText.includes('Erfunden1'))`, 'die Personensuche findet den Patienten aus der CON-Datei')
+          await js(`[...document.querySelectorAll('.treffer .trefferknopf')].find((b) => b.innerText.includes('Erfunden1')).click()`)
+          await bis(`document.getElementById('wurzel').innerText.includes('ohne Patient')`, 'der Patient ist gewählt')
+          await tippe('#ziffernsuche', '03000')
+          await taste('#ziffernsuche', 'Enter')
+          await bis(`document.getElementById('wurzel').innerText.includes('Höchstzahl erreicht')`, 'eine zweite Versichertenpauschale im Quartal wird mit Meldung gesperrt')
+          pruefe((await js(`document.querySelectorAll('.auswahl li').length`)) === 0, 'die gesperrte Ziffer kommt nicht in die Auswahl')
+          await bild('hoechstzahl-gesperrt')
+          await tippe('#ziffernsuche', '03230')
+          await taste('#ziffernsuche', 'Enter')
+          await knopf('Eintragen')
+          await bis(`document.getElementById('wurzel').innerText.includes('(Erfunden1, Probe) eingetragen')`, 'der Eintrag nennt den Patienten')
+          await warte(300)
+          pruefe(datei().eintraege.some((e) => e.gop === '03230' && e.patient === '1'), 'der Eintrag trägt die Patientennummer')
+          await js(`document.querySelector('#tagesprofil button[aria-label^="03230"]').click()`)
           await knopf('Heute')
         }
 

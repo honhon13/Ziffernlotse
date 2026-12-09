@@ -102,3 +102,33 @@ export function suchePersonen({
   }
   return treffer.sort((a, b) => (a.name || '~').localeCompare(b.name || '~', 'de') || a.nummer.localeCompare(b.nummer, 'de', { numeric: true }))
 }
+
+export interface Personentreffer {
+  nummer: string
+  /** „Nachname, Vorname" — leer, wenn die Datei keinen Namen nennt. */
+  name: string
+  /** Hat die Person einen Schein im gefragten Quartal? */
+  imQuartal: boolean
+}
+
+/**
+ * Personen der geladenen Dateien nach Name oder Patientennummer — für die
+ * Wahl in der Zifferneingabe. Wer im gefragten Quartal einen Schein hat, steht
+ * vorn; dann nach Name.
+ */
+export function findePersonen(bestand: Pick<Gesamtbestand, 'namen' | 'quartale' | 'faelleIm' | 'fall'>, suche: string, quartal: Quartal | null, hoechstens = 8): Personentreffer[] {
+  const gesucht = suche.trim().toLowerCase()
+  if (gesucht.length < SUCHE_AB) return []
+  const nummern = new Set<string>(bestand.namen.keys())
+  for (const q of bestand.quartale) for (const fall of bestand.faelleIm(q)) nummern.add(fall.patientennummer)
+  const treffer: Personentreffer[] = []
+  for (const nummer of nummern) {
+    const n = bestand.namen.get(nummer)
+    const name = n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''
+    if (!nummer.toLowerCase().includes(gesucht) && !name.toLowerCase().includes(gesucht)) continue
+    treffer.push({ nummer, name, imQuartal: quartal !== null && bestand.fall(nummer, quartal) !== undefined })
+  }
+  return treffer
+    .sort((a, b) => Number(b.imQuartal) - Number(a.imQuartal) || (a.name || '~').localeCompare(b.name || '~', 'de') || a.nummer.localeCompare(b.nummer))
+    .slice(0, hoechstens)
+}
