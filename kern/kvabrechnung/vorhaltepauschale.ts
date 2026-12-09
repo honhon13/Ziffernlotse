@@ -79,6 +79,8 @@ export interface Kriterium {
   nummer: number
   schluessel: Zaehlwert
   titel: string
+  /** Wie die gezählten Leistungen heißen — Einzahl, Mehrzahl —, für „es fehlen noch 3 Impfungen". */
+  einheit: readonly [string, string]
   /** Was zählt — für die Anzeige. */
   ziffern: string
   /** Mindestanteil an den Behandlungsfällen; im 4. Quartal bei Impfungen höher. */
@@ -122,6 +124,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 1,
     schluessel: 'besuche',
     titel: 'Haus- und Pflegeheimbesuche',
+    einheit: ['Besuch', 'Besuche'],
     ziffern: '01410–01413, 01415, 01721, 03062, 03063, 38100, 38105; Palliativvertrag Anlage 7 Ziffer 1–3 (91512–91514, 91518, 91519)',
     schwelle: () => 0.05,
     zaehlt: eine('01410', '01411', '01412', '01413', '01415', '01721', '03062', '03063', '38100', '38105', ...PALLIATIV_HAUSBESUCHE),
@@ -130,6 +133,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 2,
     schluessel: 'geriatrie',
     titel: 'Geriatrische und palliativmedizinische Versorgung',
+    einheit: ['Leistung', 'Leistungen'],
     ziffern: 'Abschnitte 3.2.4, 3.2.5 und 37.3; 30980, 30984; Palliativvertrag Anlage 6 Ziffer 1–6 (91501–91505) und Anlage 7 (ohne Wegegeld)',
     schwelle: () => 0.12,
     zaehlt: (gop) =>
@@ -139,6 +143,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 3,
     schluessel: 'pflegeheim',
     titel: 'Kooperation mit Pflegeheimen',
+    einheit: ['Leistung', 'Leistungen'],
     ziffern: 'Abschnitt 37.2',
     schwelle: () => 0.01,
     zaehlt: (gop) => gop.startsWith('371'),
@@ -147,6 +152,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 4,
     schluessel: 'impfungen',
     titel: 'Schutzimpfungen',
+    einheit: ['Impfung', 'Impfungen'],
     ziffern: 'Impfziffern 89… und COVID-19 883… nach Anlage 1 der Schutzimpfungs-Richtlinie, berufliche Indikation eingeschlossen (je Impfdosis; ohne Satzungsimpfungen wie private Reiseimpfungen 89801–89814)',
     schwelle: (quartal) => (quartal.endsWith('-4') ? 0.25 : 0.07),
     zaehlt: istSchutzimpfung,
@@ -155,6 +161,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 5,
     schluessel: 'kleinchirurgie',
     titel: 'Kleinchirurgie, Wundversorgung, postoperative Behandlung',
+    einheit: ['Leistung', 'Leistungen'],
     ziffern: '02300–02302, 02310–02313, 31600',
     schwelle: () => 0.03,
     zaehlt: eine('02300', '02301', '02302', '02310', '02311', '02312', '02313', '31600'),
@@ -163,6 +170,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 6,
     schluessel: 'ultraschall',
     titel: 'Ultraschall Abdomen oder Schilddrüse',
+    einheit: ['Ultraschall', 'Ultraschalle'],
     ziffern: '33012, 33042',
     schwelle: () => 0.02,
     zaehlt: eine('33012', '33042'),
@@ -171,6 +179,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 7,
     schluessel: 'basisdiagnostik',
     titel: 'Hausärztliche Basisdiagnostik',
+    einheit: ['Leistung', 'Leistungen'],
     ziffern: '03241, 03321, 03322, 03324, 03330',
     schwelle: () => 0.03,
     zaehlt: eine('03241', '03321', '03322', '03324', '03330'),
@@ -179,6 +188,7 @@ export const KRITERIEN: readonly Kriterium[] = [
     nummer: 8,
     schluessel: 'video',
     titel: 'Videosprechstunde',
+    einheit: ['Videosprechstunde', 'Videosprechstunden'],
     ziffern: '01450',
     schwelle: () => 0.01,
     zaehlt: eine('01450'),
@@ -265,13 +275,35 @@ export function praxisgroesse(faelle: number, hausaerzte: number): { jeArzt: num
   return { jeArzt, punkte: jeArzt > 1200 ? 9 : jeArzt < 400 ? -13 : 0 }
 }
 
+/**
+ * Wie viele Behandlungsfälle bis zur nächsten Stufe des Praxisgrößenfaktors
+ * fehlen: unter 400 je Hausarzt bis zum Ende des Abschlags, sonst bis zum
+ * Zuschlag über 1.200. `null` mit Zuschlag — höher geht es nicht.
+ */
+export function faelleBisNaechsterGroesse(faelle: number, hausaerzte: number): { fehlen: number; punkte: number } | null {
+  const jetzt = praxisgroesse(faelle, hausaerzte).punkte
+  if (jetzt > 0) return null
+  const ziel = jetzt < 0 ? 0 : 9
+  const grenze = jetzt < 0 ? 399.5 : 1200.5
+  // Erste Schätzung aus der Rundung in `praxisgroesse`, dann genau an deren Grenze.
+  let n = Math.max(faelle + 1, Math.ceil(grenze * Math.max(hausaerzte, 1)))
+  while (n > faelle + 1 && praxisgroesse(n - 1, hausaerzte).punkte === ziel) n--
+  while (praxisgroesse(n, hausaerzte).punkte !== ziel) n++
+  return { fehlen: n - faelle, punkte: ziel }
+}
+
 export interface Kriteriumsstand {
   nummer: number
   titel: string
   ziffern: string
+  einheit: readonly [string, string]
   anzahl: number
   /** Leistungen, die für die Schwelle nötig sind. */
   noetig: number
+  /** Was bei der heutigen Fallzahl noch fehlt; 0, wenn erfüllt. */
+  fehlt: number
+  /** Was über das Ziel hinaus erbracht ist; 0, wenn nicht erfüllt. */
+  ueber: number
   anteil: number
   schwelle: number
   erfuellt: boolean
@@ -305,8 +337,12 @@ export function bewerteVorhaltepauschale(
       nummer: kriterium.nummer,
       titel: kriterium.titel,
       ziffern: kriterium.ziffern,
+      einheit: kriterium.einheit,
       anzahl,
       noetig,
+      // Ohne Behandlungsfälle ist nichts erfüllt; dann fehlt mindestens eine.
+      fehlt: k.faelle > 0 && anzahl >= noetig ? 0 : Math.max(1, noetig - anzahl),
+      ueber: k.faelle > 0 && anzahl >= noetig ? anzahl - noetig : 0,
       anteil: k.faelle > 0 ? anzahl / k.faelle : 0,
       schwelle,
       erfuellt: k.faelle > 0 && anzahl >= noetig,
