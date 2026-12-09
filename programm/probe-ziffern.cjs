@@ -160,8 +160,10 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet') && !document.getElementById('ziffernsuche')`, 'auch die Zifferneingabe ist gesperrt')
         await knopf('Regelwerk')
         await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
-        // So viele Einträge hat REGIONSREGELN in kern/produkt/regionen.ts — bei neuen KVWL-Regeln mitziehen.
-        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 23, 'dreiundzwanzig Regeln sind als „nur KVWL" gekennzeichnet')
+        // Gekennzeichnet sind genau die Einträge von REGIONSREGELN für die KVWL — aus der Quelle gezählt, damit die Zahl nicht veraltet.
+        const regionsquelle = fs.readFileSync(path.join(__dirname, '..', 'kern', 'produkt', 'regionen.ts'), 'utf8')
+        const nurKvwl = (regionsquelle.match(/export const REGIONSREGELN[^=]*=\s*\{([^}]*)\}/)?.[1].match(/:\s*'kvwl'/g) ?? []).length
+        pruefe(nurKvwl > 0 && (await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === nurKvwl, `${nurKvwl} Regeln sind als „nur KVWL" gekennzeichnet`)
         await bild('regelwerk')
         await knopf('Prüfung')
         await knopf('Lizenz eintragen')
