@@ -1,5 +1,13 @@
 import { aktiveRegion } from '../produkt/regionen'
 import { KVB_VERZEICHNIS } from './regional.kvb'
+import { KVBW_VERZEICHNIS } from './regional.kvbw'
+import { KVBERLIN_VERZEICHNIS } from './regional.kvberlin'
+import { KVHB_VERZEICHNIS } from './regional.kvhb'
+import { KVHH_VERZEICHNIS } from './regional.kvhh'
+import { KVS_VERZEICHNIS } from './regional.kvs'
+import { KVSA_VERZEICHNIS } from './regional.kvsa'
+import { KVSH_VERZEICHNIS } from './regional.kvsh'
+import { KVT_VERZEICHNIS } from './regional.kvt'
 import { KVHESSEN_VERZEICHNIS } from './regional.kvhessen'
 import { KVN_VERZEICHNIS } from './regional.kvn'
 import { KVNO_VERZEICHNIS } from './regional.kvno'
@@ -28,6 +36,14 @@ const VERZEICHNISSE: Readonly<Record<string, Regionalverzeichnis>> = {
   kvno: KVNO_VERZEICHNIS,
   kvn: KVN_VERZEICHNIS,
   kvhessen: KVHESSEN_VERZEICHNIS,
+  kvbw: KVBW_VERZEICHNIS,
+  kvberlin: KVBERLIN_VERZEICHNIS,
+  kvhb: KVHB_VERZEICHNIS,
+  kvhh: KVHH_VERZEICHNIS,
+  kvs: KVS_VERZEICHNIS,
+  kvsa: KVSA_VERZEICHNIS,
+  kvsh: KVSH_VERZEICHNIS,
+  kvt: KVT_VERZEICHNIS,
 }
 
 interface Nachschlag {

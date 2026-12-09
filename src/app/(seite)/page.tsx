@@ -106,7 +106,7 @@ export default async function Startseite() {
               </a>
             </div>
             <p className="klein">
-              Für hausärztliche Praxen in {bezirksnamen} · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
+              Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
             </p>
           </div>
           <div className="muster" aria-hidden="true">
@@ -347,7 +347,7 @@ export default async function Startseite() {
                 <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
                 <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
-                <li>Regeln für die KV-Bezirke {bezirksnamen}; weitere Bezirke sind in Vorbereitung.</li>
+                <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
               </ul>
             </div>

@@ -127,10 +127,10 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     kurz: 'Genauere Hinweise zu Geriatrie (zweites Basisassessment, mehr geriatrische Diagnosen), Versorgungspauschale und 03221; neu ist der Hinweis auf fehlendes Labor 32880 bis 32882 bei der Gesundheitsuntersuchung.',
   },
   {
-    kennung: '2026-12-09-nachbar-kven',
+    kennung: '2026-12-09-alle-kven',
     datum: '2026-12-09',
     art: 'regeln',
-    kurz: 'Neben Westfalen-Lippe stehen jetzt Nordrhein, Niedersachsen, Hessen und Bayern als KV-Bezirk zur Wahl: Es gelten alle bundeseinheitlichen Regeln, dazu die Impfziffern und Vergütungen der jeweiligen KV (für Bayern noch nicht hinterlegt).',
+    kurz: 'Alle 17 KV-Bezirke stehen jetzt zur Wahl: Es gelten überall die bundeseinheitlichen Regeln, dazu die Impfziffern der jeweiligen KV, wo sie öffentlich vorliegen — meist mit Vergütung.',
   },
 ]
 

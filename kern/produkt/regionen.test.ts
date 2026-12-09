@@ -36,8 +36,9 @@ describe('Regionen und Geltung', () => {
     expect(giltFuer('DMP_DOKU_MEHRFACH', anderswo)).toBe(false)
   })
 
-  it('Westfalen-Lippe, die Nachbar-KVen und Bayern sind verfügbar, Profile für Bayern bleiben erhalten', () => {
-    expect(VERFUEGBARE_REGIONEN.map((r) => r.id)).toEqual(['kvwl', 'kvno', 'kvb', 'kvhessen', 'kvn'])
+  it('alle 17 KVen sind verfügbar, Profile für Bayern bleiben erhalten', () => {
+    expect(VERFUEGBARE_REGIONEN.map((r) => r.id)).toEqual(REGIONEN.map((r) => r.id))
+    expect(VERFUEGBARE_REGIONEN).toHaveLength(17)
     expect(leseProfil({ region: 'kvb', fachgruppe: 'hausarzt', praxissoftware: 'interarzt' }).region).toBe('kvb')
   })
 
@@ -50,7 +51,8 @@ describe('Regionen und Geltung', () => {
   it('setzeRegion nimmt nur verfügbare Bezirke, mitRegion stellt zurück', () => {
     const vorher = aktiveRegion()
     expect(mitRegion('kvb', () => aktiveRegion())).toBe('kvb')
-    expect(mitRegion('kvsh', () => aktiveRegion())).toBe(STANDARDPROFIL.region)
+    expect(mitRegion('kvsh', () => aktiveRegion())).toBe('kvsh')
+    expect(mitRegion('kvxx', () => aktiveRegion())).toBe(STANDARDPROFIL.region)
     expect(aktiveRegion()).toBe(vorher)
   })
 
@@ -58,8 +60,8 @@ describe('Regionen und Geltung', () => {
     expect(giltFuer('VP_MEHRFACH', { ...STANDARDPROFIL, fachgruppe: 'facharzt' })).toBe(false)
   })
 
-  it('liest Profile tolerant: Unbekanntes und noch nicht Verfügbares fällt auf den Standard', () => {
+  it('liest Profile tolerant: Unbekanntes fällt auf den Standard', () => {
     expect(leseProfil(null)).toEqual(STANDARDPROFIL)
-    expect(leseProfil({ region: 'kvsh', fachgruppe: 'x', praxissoftware: 'andere' })).toEqual({ ...STANDARDPROFIL, praxissoftware: 'andere' })
+    expect(leseProfil({ region: 'kvxx', fachgruppe: 'x', praxissoftware: 'andere' })).toEqual({ ...STANDARDPROFIL, praxissoftware: 'andere' })
   })
 })

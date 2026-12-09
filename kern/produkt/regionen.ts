@@ -41,7 +41,7 @@ export interface Region {
   chronikerkennzeichen?: { buchstaben: string; quelle: string }
 }
 
-/** Die 17 Kassenärztlichen Vereinigungen. */
+/** Die 17 Kassenärztlichen Vereinigungen — alle wählbar; was regional hinterlegt ist, steht in docs/erweitern.md. */
 export const REGIONEN: readonly Region[] = [
   {
     id: 'kvwl',
@@ -52,7 +52,7 @@ export const REGIONEN: readonly Region[] = [
     chronikerkennzeichen: { buchstaben: 'B', quelle: 'KVWL, Chronikerpauschale: Suffix „B“ bei Wechsel der Betriebsstättennummer' },
   },
   { id: 'kvno', name: 'Nordrhein', kurz: 'KVNO', verfuegbar: true },
-  { id: 'kvbw', name: 'Baden-Württemberg', kurz: 'KVBW', verfuegbar: false },
+  { id: 'kvbw', name: 'Baden-Württemberg', kurz: 'KVBW', verfuegbar: true },
   {
     id: 'kvb',
     name: 'Bayern',
@@ -63,19 +63,19 @@ export const REGIONEN: readonly Region[] = [
       quelle: 'KVB, Übersicht Kennzeichnungsnummern / Pseudo-Nummern (Stand 28.10.2026): 99215 „Kennzeichnung zur Dokumentation von Arzt-Patientenkontakten in einem ambulanten kurativen Fall“',
     },
   },
-  { id: 'kvberlin', name: 'Berlin', kurz: 'KV Berlin', verfuegbar: false },
-  { id: 'kvbb', name: 'Brandenburg', kurz: 'KVBB', verfuegbar: false },
-  { id: 'kvhb', name: 'Bremen', kurz: 'KVHB', verfuegbar: false },
-  { id: 'kvhh', name: 'Hamburg', kurz: 'KVH', verfuegbar: false },
+  { id: 'kvberlin', name: 'Berlin', kurz: 'KV Berlin', verfuegbar: true },
+  { id: 'kvbb', name: 'Brandenburg', kurz: 'KVBB', verfuegbar: true },
+  { id: 'kvhb', name: 'Bremen', kurz: 'KVHB', verfuegbar: true },
+  { id: 'kvhh', name: 'Hamburg', kurz: 'KVH', verfuegbar: true },
   { id: 'kvhessen', name: 'Hessen', kurz: 'KV Hessen', verfuegbar: true },
-  { id: 'kvmv', name: 'Mecklenburg-Vorpommern', kurz: 'KVMV', verfuegbar: false },
+  { id: 'kvmv', name: 'Mecklenburg-Vorpommern', kurz: 'KVMV', verfuegbar: true },
   { id: 'kvn', name: 'Niedersachsen', kurz: 'KVN', verfuegbar: true },
-  { id: 'kvrlp', name: 'Rheinland-Pfalz', kurz: 'KV RLP', verfuegbar: false },
-  { id: 'kvsaarland', name: 'Saarland', kurz: 'KV Saarland', verfuegbar: false },
-  { id: 'kvs', name: 'Sachsen', kurz: 'KVS', verfuegbar: false },
-  { id: 'kvsa', name: 'Sachsen-Anhalt', kurz: 'KVSA', verfuegbar: false },
-  { id: 'kvsh', name: 'Schleswig-Holstein', kurz: 'KVSH', verfuegbar: false },
-  { id: 'kvt', name: 'Thüringen', kurz: 'KVT', verfuegbar: false },
+  { id: 'kvrlp', name: 'Rheinland-Pfalz', kurz: 'KV RLP', verfuegbar: true },
+  { id: 'kvsaarland', name: 'Saarland', kurz: 'KV Saarland', verfuegbar: true },
+  { id: 'kvs', name: 'Sachsen', kurz: 'KVS', verfuegbar: true },
+  { id: 'kvsa', name: 'Sachsen-Anhalt', kurz: 'KVSA', verfuegbar: true },
+  { id: 'kvsh', name: 'Schleswig-Holstein', kurz: 'KVSH', verfuegbar: true },
+  { id: 'kvt', name: 'Thüringen', kurz: 'KVT', verfuegbar: true },
 ]
 
 export interface Fachgruppe {

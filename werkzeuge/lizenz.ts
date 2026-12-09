@@ -10,7 +10,7 @@
  *       committen und pushen — ab dem nächsten Bau nimmt das Programm
  *       Lizenzen an.
  *
- *   npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis|pro --region kvwl|kvno|kvn|kvhessen|kvb
+ *   npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis|pro --region kvwl|kvno|…  (Kennungen in kern/produkt/regionen.ts)
  *       Gibt den Lizenzschlüssel aus, den die Praxis im Programm einträgt.
  *       Der Tarif bestimmt die Zusätze (Pro = mit KI-Frage, `kern/produkt/tarife.ts`).
  *       Einzelne Zusätze lassen sich statt --tarif auch als Schalter setzen (--ki).
@@ -79,7 +79,7 @@ if (befehl === 'schluesselpaar') {
   const nr = wert('nr')
   const kunde = wert('kunde')
   const bis = wert('bis')
-  if (!nr || !kunde || !bis || !wert('region')) ende('Aufruf: npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis|pro --region kvwl|kvno|kvn|kvhessen|kvb')
+  if (!nr || !kunde || !bis || !wert('region')) ende(`Aufruf: npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis|pro --region ${VERFUEGBARE_REGIONEN.map((r) => r.id).join('|')}`)
   // Der Bezirk ist Pflicht: Eine Lizenz gilt in genau einem Bundesland (KV-Bezirk).
   const bezirk = wert('region')!
   if (!VERFUEGBARE_REGIONEN.some((r) => r.id === bezirk))
