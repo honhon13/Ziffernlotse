@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { leseKvdt } from './kvdt'
-import { suchePersonen } from './personensuche'
+import { findePersonen, suchePersonen } from './personensuche'
 import { baueBestand, pruefe } from './pruefung'
 import { baueTestdatei, type Testschein } from './testhilfe'
 import type { Hinweis } from './typen'
@@ -70,5 +70,17 @@ describe('Suche nach Personen ohne Zeile in der Liste', () => {
     expect(suche('')).toEqual([])
     expect(suche('s')).toEqual([])
     expect(suche('gibtesnicht')).toEqual([])
+  })
+})
+
+describe('Personenwahl der Zifferneingabe', () => {
+  it('findet nach Name und Nummer, mit Schein im Quartal zuerst', () => {
+    expect(findePersonen(bestand, 'probe', '2026-4').map((p) => [p.nummer, p.imQuartal])).toEqual([
+      ['20', true],
+      ['10', true],
+      ['30', false],
+    ])
+    expect(findePersonen(bestand, '30', '2026-4')).toEqual([{ nummer: '30', name: 'Altfall, Probe', imQuartal: false }])
+    expect(findePersonen(bestand, 'a', '2026-4')).toEqual([])
   })
 })

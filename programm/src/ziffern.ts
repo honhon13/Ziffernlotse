@@ -1,4 +1,5 @@
-import { pruefeAuswahl, pruefeZiffer } from '../../kern/kvabrechnung/auswahlpruefung'
+import { pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
+import { findePersonen } from '../../kern/kvabrechnung/personensuche'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
@@ -14,6 +15,7 @@ import {
   leererStand,
   leseLokalenStand,
   loescheEintrag,
+  personenfall,
   quartalsbild,
   quartalsgrenzen,
   setzeZurueck,
@@ -108,6 +110,9 @@ const z = {
   kiMeldung: null as string | null,
   zuruecksetzen: false,
   mitAbrechnung: false,
+  /** Patientennummer der gewählten Person aus der CON-Datei — `null`: ohne Person, wie bisher. */
+  patient: null as string | null,
+  patientensuche: '',
 }
 
 let neuZeichnen: (fokus?: string) => void = () => {}
@@ -142,6 +147,31 @@ function ausPaket(q: Quartal): Grundlage | null {
   const datei = paket.dateien.find((d) => d.quartal === q)?.geaendert
   const stand = datei && Number.isFinite(datei) && datei > 0 && !(datei > hochgeladen) ? datei : hochgeladen
   return { art: 'paket', bezeichnung: paket.bezeichnung, stand: new Date(Number.isFinite(stand) ? stand : 0).toISOString(), ziffern }
+}
+
+/** „Müller, Anna" — oder die Nummer, wenn die Datei keinen Namen nennt. */
+function personenname(nummer: string): string {
+  const n = quelle.bestand?.namen.get(nummer)
+  const name = n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''
+  return name || `Nr. ${nummer}`
+}
+
+/**
+ * Die gewählte Person, wie die Auswahlprüfung sie zählt: ihre Leistungen aus
+ * dem aktiven CON-Paket und die eigenen Einträge für sie, die noch nicht in der
+ * Datei stehen können.
+ */
+function gewaehltePerson(): Person | null {
+  const nummer = z.patient
+  if (!nummer) return null
+  return {
+    bezeichnung: personenname(nummer),
+    fall: (q) => {
+      const g = ausPaket(q)
+      const abgedecktBis = g ? g.ziffern.reduce<string | null>((max, x) => (max === null || x.tag > max ? x.tag : max), null) : null
+      return personenfall(z.stand, nummer, q, quelle.bestand?.fall(nummer, q), g ? { abgedecktBis, stand: g.stand } : null)
+    },
+  }
 }
 
 /** Wählt einen Tag — und das Quartal, in dem er liegt. */
@@ -227,9 +257,10 @@ const alsPosten = (auswahl: readonly Auswahlzeile[]) => auswahl.map((a) => ({ go
  * Meldung sagt, warum.
  */
 function nurZulaessig(neu: Auswahlzeile[], betrifft: string): boolean {
-  const urteil = pruefeAuswahl(alsPosten(neu), z.tag)
+  const person = gewaehltePerson()
+  const urteil = pruefeAuswahl(alsPosten(neu), z.tag, person)
   // Was schon vorher gesperrt gewesen wäre (etwa nach einem Wechsel des EBM), hindert nicht am Aufräumen.
-  const vorher = new Set(pruefeAuswahl(alsPosten(z.auswahl), z.tag).sperren.map((s) => s.text))
+  const vorher = new Set(pruefeAuswahl(alsPosten(z.auswahl), z.tag, person).sperren.map((s) => s.text))
   const neueSperren = urteil.sperren.filter((s) => !vorher.has(s.text))
   if (neueSperren.length === 0) return true
   z.meldung = { gut: false, text: `${betrifft} nicht übernommen — ${neueSperren.map((s) => s.text).join(' ')}` }
@@ -278,7 +309,7 @@ function trageAuswahlEin(): void {
     posten.push(p.posten)
   }
   // Letzte Kontrolle: Der Tag kann sich seit der Auswahl geändert haben.
-  const urteil = pruefeAuswahl(alsPosten(z.auswahl), z.tag)
+  const urteil = pruefeAuswahl(alsPosten(z.auswahl), z.tag, gewaehltePerson())
   if (urteil.sperren.length > 0) {
     z.meldung = { gut: false, text: `Nicht eingetragen — ${urteil.sperren.map((s) => s.text).join(' ')}` }
     return neuZeichnen()
@@ -288,11 +319,15 @@ function trageAuswahlEin(): void {
     z.meldung = { gut: false, text: gelesen.meldung }
     return neuZeichnen()
   }
-  aendereStand(trageEin(z.stand, gelesen.tag, gelesen.posten, () => crypto.randomUUID()))
+  const fuer = z.patient ? ` (${personenname(z.patient)})` : ''
+  aendereStand(trageEin(z.stand, gelesen.tag, gelesen.posten, () => crypto.randomUUID(), new Date(), z.patient))
   z.quartal = quartalVonDatum(gelesen.tag) ?? z.quartal
   z.auswahl = []
   z.suchtext = ''
-  z.meldung = { gut: true, text: `${gelesen.posten.length === 1 ? '1 Ziffer' : `${gelesen.posten.length} Ziffern`} für ${datum(gelesen.tag, true)} eingetragen.` }
+  // Der nächste Kontakt ist meist eine andere Person — die Wahl gilt für eine Eintragung.
+  z.patient = null
+  z.patientensuche = ''
+  z.meldung = { gut: true, text: `${gelesen.posten.length === 1 ? '1 Ziffer' : `${gelesen.posten.length} Ziffern`} für ${datum(gelesen.tag, true)}${fuer} eingetragen.` }
   neuZeichnen('ziffernsuche')
 }
 
@@ -520,6 +555,83 @@ function auswahlliste(): HTMLElement | null {
   return liste
 }
 
+/** Die Wahl der Person: aus dem aktiven CON-Paket, freiwillig. */
+function patientenzeile(): HTMLElement {
+  const zeile = h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Patient'))
+  if (z.patient) {
+    const nummer = z.patient
+    const name = personenname(nummer)
+    zeile.append(h('b', {}, name))
+    if (!name.startsWith('Nr. ')) zeile.append(h('span', { class: 'fuss' }, `Nr. ${nummer}`))
+    zeile.append(
+      h(
+        'button',
+        {
+          class: 'knopf klein',
+          'aria-label': 'Ohne Patient eintragen',
+          click: () => {
+            z.patient = null
+            z.patientensuche = ''
+            z.meldung = null
+            neuZeichnen('patientensuche')
+          },
+        },
+        '✕ ohne Patient'
+      )
+    )
+    return zeile
+  }
+  const bestand = quelle.bestand
+  if (!bestand) {
+    zeile.append(h('span', { class: 'fuss' }, 'Mit einer hochgeladenen CON-Datei (Reiter Dateiupload) lässt sich hier ein Patient wählen — dann zählt die Eingabe die Höchstzahlen im Quartal.'))
+    return zeile
+  }
+  zeile.append(
+    h('input', {
+      id: 'patientensuche',
+      type: 'search',
+      placeholder: 'Name oder Patientennummer (freiwillig)',
+      'aria-label': 'Patient suchen',
+      autocomplete: 'off',
+      value: z.patientensuche,
+      input: (e) => {
+        z.patientensuche = (e.target as HTMLInputElement).value
+        neuZeichnen('patientensuche')
+      },
+    })
+  )
+  const treffer = findePersonen(bestand, z.patientensuche, quartalVonDatum(z.tag))
+  if (treffer.length === 0) {
+    if (z.patientensuche.trim().length >= 2) return h('div', {}, zeile, h('p', { class: 'fuss oben' }, 'Niemand in der aktiven CON-Datei gefunden.'))
+    return zeile
+  }
+  const liste = h('ul', { class: 'treffer', 'aria-label': 'Gefundene Patienten' })
+  for (const t of treffer) {
+    liste.append(
+      h(
+        'li',
+        {},
+        h(
+          'button',
+          {
+            class: 'trefferknopf',
+            click: () => {
+              z.patient = t.nummer
+              z.patientensuche = ''
+              z.meldung = null
+              neuZeichnen('ziffernsuche')
+            },
+          },
+          h('span', { class: 'ziffer neutral' }, t.nummer),
+          h('span', { class: 'was' }, h('b', {}, t.name || 'ohne Namen in der Datei'), h('span', {}, t.imQuartal ? `Schein im Quartal ${quartalAlsText(quartalVonDatum(z.tag)!)}` : 'kein Schein in diesem Quartal')),
+          h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
+        )
+      )
+    )
+  }
+  return h('div', {}, zeile, liste)
+}
+
 function eintragskarte(heute: string): HTMLElement {
   const suche = h('input', {
     id: 'ziffernsuche',
@@ -590,8 +702,9 @@ function eintragskarte(heute: string): HTMLElement {
     'section',
     { class: 'karte eintragen' },
     h('h2', {}, 'Ziffern eintragen'),
-    h('p', { class: 'hinweis' }, `Kein Patient — nur Ziffer, Tag und Anzahl. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und KVWL zusammen zulassen.`),
+    h('p', { class: 'hinweis' }, `Ziffer, Tag und Anzahl — der Patient ist freiwillig. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Mit gewähltem Patienten zählt die Eingabe auch, wie oft Ziffern mit Höchstzahl im Quartal schon stehen.`),
     h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), schritt(-1, 'Vortag', '‹'), tagfeld, schritt(1, 'Folgetag', '›'), tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
+    patientenzeile(),
     h('div', { class: 'leiste' }, suche),
     suchtreffer(),
     auswahlliste()
@@ -610,6 +723,14 @@ function eintragskarte(heute: string): HTMLElement {
     for (const w of v.warnungen) karte.append(h('p', { class: w.stufe === 'ueber' ? 'fehler' : 'warnung' }, w.text))
   }
   for (const hinweis of pruefeAuswahl(alsPosten(z.auswahl), z.tag).hinweise) karte.append(h('p', { class: 'warnung' }, hinweis.text))
+  // Mit Person: wie oft die Ziffern mit Höchstzahl bei ihr schon stehen.
+  const person = gewaehltePerson()
+  if (person && tagesquartal) {
+    for (const zaehlung of zaehleBeiPerson(alsPosten(z.auswahl), z.tag, tagesquartal, person)) {
+      if (zaehlung.bisher.length === 0) continue
+      karte.append(h('p', { class: zaehlung.danach > zaehlung.grenze.hoechstens ? 'fehler' : 'warnung' }, zaehlung.text))
+    }
+  }
   if (z.meldung) karte.append(h('p', { class: z.meldung.gut ? 'erfolg' : 'fehler', role: z.meldung.gut ? 'status' : 'alert' }, z.meldung.text))
   if (z.speicherfehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, `${z.speicherfehler} Die Einträge gelten nur, bis das Programm schließt.`))
 

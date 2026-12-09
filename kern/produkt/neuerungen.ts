@@ -132,6 +132,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'regeln',
     kurz: 'Alle 17 KV-Bezirke stehen jetzt zur Wahl: Es gelten überall die bundeseinheitlichen Regeln, dazu die Impfziffern der jeweiligen KV, wo sie öffentlich vorliegen — meist mit Vergütung.',
   },
+  {
+    kennung: '2026-12-09-hoechstzahlen-patient',
+    datum: '2026-12-09',
+    art: 'funktion',
+    kurz: 'In der Zifferneingabe können Sie jetzt freiwillig einen Patienten aus der CON-Datei wählen. Dann zählt sie, wie oft Ziffern mit Höchstzahl bei ihm im Quartal schon stehen, und sperrt, was darüber hinausginge.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#patientensuche',
+        titel: 'Patient wählen',
+        text: 'Name oder Patientennummer eintippen und wählen: Die Eingabe zeigt dann, wie oft eine Ziffer mit Höchstzahl schon steht, und lässt eine Ziffer über der Grenze nicht mehr zu.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

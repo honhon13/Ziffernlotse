@@ -166,6 +166,17 @@ export interface Verbund {
 }
 
 /**
+ * Zählt ein eigener Eintrag zu den Leistungen der Datei hinzu? Ja, wenn er
+ * einen Tag nach ihrem letzten Leistungstag betrifft oder nach ihrem Stand
+ * eingetragen wurde (siehe oben). Ohne Datei (`abgedecktBis` `null`) zählt jeder.
+ */
+export function zaehltObendrauf(e: { tag: string; eingetragenAm?: string }, abgedecktBis: string | null, standDerDatei: string | null): boolean {
+  if (abgedecktBis === null || e.tag > abgedecktBis) return true
+  const stand = standDerDatei === null ? NaN : Date.parse(standDerDatei)
+  return e.eingetragenAm !== undefined && !Number.isNaN(stand) && Date.parse(e.eingetragenAm) > stand
+}
+
+/**
  * Verbindet Probeabrechnung, hinterlegte Prüfzeiten und eigene Einträge zu den
  * Posten, aus denen das Profil gerechnet wird.
  */
@@ -196,11 +207,9 @@ export function verbinde(
 
   let ueberdeckt = 0
   let weitergefuehrt = 0
-  const stand = standDerDatei === null ? NaN : Date.parse(standDerDatei)
   for (const e of eigene) {
     if (abgedecktBis !== null && e.tag <= abgedecktBis) {
-      const danach = e.eingetragenAm !== undefined && !Number.isNaN(stand) && Date.parse(e.eingetragenAm) > stand
-      if (!danach) {
+      if (!zaehltObendrauf(e, abgedecktBis, standDerDatei)) {
         ueberdeckt++
         continue
       }
