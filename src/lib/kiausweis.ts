@@ -1,4 +1,5 @@
 import { alsTag, bewerte, pruefeSchluessel } from '@kern/produkt/lizenz'
+import { STANDARDPROFIL, region as bezirk } from '@kern/produkt/regionen'
 
 /**
  * Wer darf die KI-Frage stellen?
@@ -16,7 +17,8 @@ import { alsTag, bewerte, pruefeSchluessel } from '@kern/produkt/lizenz'
  * Eine Kundendatenbank braucht es dafür nicht. Diese Datei rechnet nur.
  */
 
-export type Ausweis = { ok: true; nr: string } | { ok: false; status: 401 | 403; fehler: string }
+/** `region`: der KV-Bezirk der Lizenz — danach richten sich Auftrag und Impfziffern der KI-Frage. */
+export type Ausweis = { ok: true; nr: string; region: string } | { ok: false; status: 401 | 403; fehler: string }
 
 export function leseSperrliste(roh: string | undefined): string[] {
   return (roh ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -31,5 +33,7 @@ export function pruefeKiAusweis(kopfzeile: string | null, oeffentlich: readonly 
   const stand = bewerte({ lizenz, ersterStart: heute, heute })
   if (stand.zustand !== 'aktiv') return { ok: false, status: 403, fehler: 'Die Lizenz ist abgelaufen. Die KI-Frage steht nach der Verlängerung wieder bereit.' }
   if (!stand.ki) return { ok: false, status: 403, fehler: 'Die KI-Frage gehört zum Tarif Pro. Diese Lizenz ist eine Basis-Lizenz.' }
-  return { ok: true, nr: lizenz.nr }
+  // Eine Lizenz gilt für genau einen Bezirk; ältere ohne Angabe für Westfalen-Lippe.
+  const region = lizenz.regionen.find((r) => bezirk(r)?.verfuegbar) ?? STANDARDPROFIL.region
+  return { ok: true, nr: lizenz.nr, region }
 }

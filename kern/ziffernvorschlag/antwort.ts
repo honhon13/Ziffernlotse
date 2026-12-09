@@ -20,6 +20,7 @@ export async function beantworteZiffernfrage({
   gruendlich,
   signal,
   istAdmin,
+  region,
 }: {
   einrichtung: { schluessel: string; modell: string; modellGruendlich: string; adresse: string }
   verlauf: Beitrag[]
@@ -28,11 +29,13 @@ export async function beantworteZiffernfrage({
   signal: AbortSignal
   /** Den Wortlaut eines API-Fehlers und den Verbrauch sieht nur, wer ihn beheben bzw. bezahlen muss. */
   istAdmin: boolean
+  /** Der KV-Bezirk der Lizenz: Auftrag, Suche und Fundstellen nur mit dessen regionalen Ziffern. */
+  region?: string
 }): Promise<Response> {
   const modell = gruendlich ? einrichtung.modellGruendlich : einrichtung.modell
   /** Was das Modell bisher nachgeschlagen hat — lebt so lange wie diese Anfrage. */
   const runden: Runde[] = []
-  const werkzeuge = neueWerkzeugbank()
+  const werkzeuge = neueWerkzeugbank(region)
 
   const frage = () =>
     fetch(einrichtung.adresse, {
@@ -42,7 +45,7 @@ export async function beantworteZiffernfrage({
         'x-api-key': einrichtung.schluessel,
         'anthropic-version': API_FASSUNG,
       },
-      body: JSON.stringify(baueAnfrage(verlauf, { modell, gruendlich }, runden)),
+      body: JSON.stringify(baueAnfrage(verlauf, { modell, gruendlich, region }, runden)),
       // Bricht die Ärztin ab oder schließt den Tab, endet auch die Anfrage an Anthropic.
       signal,
       cache: 'no-store',
@@ -100,7 +103,7 @@ export async function beantworteZiffernfrage({
         `[ziffernvorschlag] verbrauch modell=${modell} runden=${anzahl} eingabe=${verbrauch.eingabe} ` +
           `cache_gelesen=${verbrauch.cacheGelesen} cache_geschrieben=${verbrauch.cacheGeschrieben} ausgabe=${verbrauch.ausgabe}`
       )
-      const quellen = fundstellenZu(text)
+      const quellen = fundstellenZu(text, region)
       return [
         ...(quellen.length > 0 ? [{ art: 'quellen' as const, quellen }] : []),
         // Den Verbrauch sieht nur, wer die Rechnung bezahlt.

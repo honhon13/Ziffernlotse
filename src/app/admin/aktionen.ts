@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
 import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
-import { REGIONEN } from '@kern/produkt/regionen'
+import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
 import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
 import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
@@ -119,7 +119,9 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
   if (!TARIFE.some((t) => t.id === tarifId)) zurueck(zurueckPfad, 'fehler', 'Bitte einen Tarif wählen.')
   const bis = text(f, 'bis', 10)
   if (!TAG.test(bis) || bis <= alsTag(Date.now())) zurueck(zurueckPfad, 'fehler', 'Das Datum „gültig bis" muss in der Zukunft liegen.')
-  const region = text(f, 'region', 20) || kunde.region
+  // Der Bezirk wird ausdrücklich gewählt — kein Rückgriff auf den Kunden oder Westfalen-Lippe.
+  const region = text(f, 'region', 20)
+  if (!bezirk(region)?.verfuegbar) zurueck(zurueckPfad, 'fehler', 'Bitte das Bundesland (KV-Bezirk) wählen, für das die Lizenz gilt.')
   const preisEingabe = text(f, 'preis', 12).replace(',', '.')
   const preisMonat = preisEingabe === '' ? tarif(tarifId).preisMonat : Number(preisEingabe)
   if (!Number.isFinite(preisMonat) || preisMonat < 0 || preisMonat > 100_000) zurueck(zurueckPfad, 'fehler', 'Der Preis je Monat ist keine gültige Zahl.')

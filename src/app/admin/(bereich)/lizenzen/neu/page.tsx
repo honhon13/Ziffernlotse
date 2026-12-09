@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { alsTag } from '@kern/produkt/lizenzstand'
-import { REGIONEN } from '@kern/produkt/regionen'
+import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
 import { TARIFE, preistext } from '@kern/produkt/tarife'
 import { kundenAuswahl, naechsteNummer } from '@/lib/admin/daten'
 import { brauchtAdmin } from '@/lib/admin/zugang'
@@ -36,6 +36,18 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
           </p>
         ) : (
           <form action={lizenzAnlegen} className="formular">
+            <label className="feld">
+              Bundesland (KV-Bezirk)
+              <small>Zuerst wählen: Die Lizenz gilt nur dort. Das Programm prüft dann nur die Regeln dieses Bezirks und die bundeseinheitlichen des EBM.</small>
+              <select name="region" defaultValue="" required>
+                <option value="">Bitte wählen …</option>
+                {VERFUEGBARE_REGIONEN.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.kurz})
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="reihe">
               <label className="feld">
                 Kunde
@@ -55,7 +67,7 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
                 <input type="text" name="nr" placeholder={nr} pattern="[A-Z0-9\-]{4,40}" />
               </label>
             </div>
-            <div className="reihe drei">
+            <div className="reihe">
               <label className="feld">
                 Tarif
                 <select name="tarif" defaultValue="basis">
@@ -69,16 +81,6 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
               <label className="feld">
                 Gültig bis
                 <input type="date" name="bis" defaultValue={inEinemJahr} required />
-              </label>
-              <label className="feld">
-                KV-Bezirk
-                <select name="region" defaultValue="kvwl">
-                  {REGIONEN.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
               </label>
             </div>
             <div className="reihe">

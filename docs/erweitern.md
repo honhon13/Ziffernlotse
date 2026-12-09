@@ -2,12 +2,21 @@
 
 ## Ein weiterer KV-Bezirk
 
-1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`.
-2. Regionale Ziffern hinterlegen. Vorbild ist `kern/ziffernvorschlag/regional.ts` (Impfziffern der KVWL) mit `regional.dmp.ts` (DMP-Ziffern der KVWL; in Bayern gibt es keine, die KVB vergibt die DMP-Nummern selbst). **Diese Datei wird heute noch direkt benutzt** — von der Ziffernsuche, der Auswahlprüfung und den Impfregeln. Für den zweiten Bezirk ist sie hinter eine Auswahl nach `profil.region` zu legen; das ist die eigentliche Arbeit.
-3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Ein Test hält die Zuordnung für die KVWL gegen die Fundstellen.
-4. Bundesweite Regeln prüfen, die eine Nummer der KVWL kennen: `KONTAKTKENNZEICHEN` (91215) in `regeln.ts` zählt als Beleg für einen weiteren Kontakt.
-5. Der KI-Auftrag (`kern/ziffernvorschlag/auftrag.ts`) nennt Westfalen-Lippe.
-6. Lizenzen gelten je Bezirk (`--region`).
+Verfügbar sind Westfalen-Lippe (KVWL) und Bayern (KVB). Grundsatz: Die Regeln des EBM gelten bundesweit und damit in jedem Bezirk gleich; was eine KV darüber hinaus regelt, gilt nur in ihrem Bezirk. Eine regionale Regel gehört genau einem Bezirk (`REGIONSREGELN`), ein Test (`kern/kvabrechnung/bayern.test.ts`) hält das fest.
+
+1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`. `kontaktkennzeichen` (Nummer für einen Arzt-Patienten-Kontakt ohne abrechenbare Leistung) und `chronikerkennzeichen` (Buchstaben über das bundesweite „H“ hinaus) nur mit Fundstelle der KV eintragen.
+2. Regionale Ziffern (Impfungen) als `kern/ziffernvorschlag/regional.<bezirk>.ts` anlegen und in `regional.ts` eintragen. Gibt es kein verlässliches, aktuelles Verzeichnis, bleibt es leer — dann bietet die Suche keine Impfziffern an, und die KI nennt keine.
+3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Die Regeln der KVWL (Impfungen nach ihrem Verzeichnis, DMP-Dokumentation 90241 ff.) gelten nirgends sonst.
+4. Der aktive Bezirk: Das Programm setzt ihn nach dem Profil (`setzeRegion`), die Prüfung für ihre Dauer (`mitRegion`). Auf dem Server (KI-Frage) wird er aus der Lizenz gelesen und ausdrücklich übergeben.
+5. Lizenzen gelten je Bezirk: im Adminbereich und im Werkzeug (`--region`) ist der Bezirk Pflicht, beim Kauf auf der Website wird er vor dem Öffnen der Kasse gewählt.
+6. `programm/probe-ziffern.cjs` prüft, welche Bezirke wählbar sind, und zählt die als „nur …“ markierten Regeln.
+
+### Stand Bayern (KVB)
+
+- Alle bundeseinheitlichen Regeln gelten.
+- Kontaktkennzeichen 99215 (KVB, Übersicht Kennzeichnungsnummern / Pseudo-Nummern, Stand 28.10.2026). Das „B“ an der Chronikerpauschale gibt es nur in Westfalen-Lippe.
+- DMP: Die KVB erzeugt die Dokumentationsnummern selbst (DMP-Plattformvertrag, Anlage 11) — sie stehen nicht in der Probeabrechnung, deshalb keine DMP-Regeln.
+- Impfungen: Die aktuelle Liste „Abrechnungsnummern Schutzimpfungen“ der KVB liegt nur im Mitgliederbereich. Bis sie übertragen ist, ist `regional.kvb.ts` leer und es gibt keine Impfregeln für Bayern.
 
 ## Eine weitere Fachgruppe
 
