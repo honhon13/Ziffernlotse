@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 
 /**
  * Öffnet die Kasse von Paddle. Paddle.js wird erst beim Klick geladen — bis
@@ -38,11 +38,42 @@ function ladePaddle(): Promise<PaddleGlobal> {
   return bereit
 }
 
-export function Kaufknopf({ preis, token, sandbox, region, klasse, children }: { preis: string; token: string; sandbox: boolean; region: string; klasse: string; children: React.ReactNode }) {
+/** Das Bundesland (KV-Bezirk), für das gekauft wird — gewählt über den Tarifen, bevor die Kasse aufgeht. */
+const Bezirk = createContext<{ region: string; setze: (region: string) => void }>({ region: '', setze: () => {} })
+
+export function Bezirkswahl({ zeigen, regionen, children }: { zeigen: boolean; regionen: readonly { id: string; name: string; kurz: string }[]; children: React.ReactNode }) {
+  const [region, setze] = useState('')
+  return (
+    <Bezirk.Provider value={{ region, setze }}>
+      {zeigen ? (
+        <label className="feld bezirkswahl">
+          Bundesland (KV-Bezirk) Ihrer Praxis
+          <select value={region} onChange={(e) => setze(e.target.value)} required>
+            <option value="">Bitte zuerst wählen …</option>
+            {regionen.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.kurz})
+              </option>
+            ))}
+          </select>
+          <small>Die Lizenz gilt nur in diesem Bezirk. Geprüft werden die bundeseinheitlichen Regeln des EBM und die Regeln dieser KV.</small>
+        </label>
+      ) : null}
+      {children}
+    </Bezirk.Provider>
+  )
+}
+
+export function Kaufknopf({ preis, token, sandbox, klasse, children }: { preis: string; token: string; sandbox: boolean; klasse: string; children: React.ReactNode }) {
+  const { region } = useContext(Bezirk)
   const [laeuft, setLaeuft] = useState(false)
   const [fehler, setFehler] = useState<string | null>(null)
 
   const kaufe = async () => {
+    if (!region) {
+      setFehler('Bitte zuerst das Bundesland Ihrer Praxis wählen.')
+      return
+    }
     setLaeuft(true)
     setFehler(null)
     try {
@@ -73,7 +104,7 @@ export function Kaufknopf({ preis, token, sandbox, region, klasse, children }: {
 
   return (
     <>
-      <button type="button" className={klasse} onClick={kaufe} disabled={laeuft}>
+      <button type="button" className={klasse} onClick={kaufe} disabled={laeuft || !region} title={region ? undefined : 'Bitte zuerst das Bundesland wählen'}>
         {laeuft ? 'Kasse öffnet …' : children}
       </button>
       {fehler ? <p className="warnung">{fehler}</p> : null}

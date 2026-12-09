@@ -161,7 +161,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await knopf('Regelwerk')
         await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
         // So viele Einträge hat REGIONSREGELN in kern/produkt/regionen.ts — bei neuen KVWL-Regeln mitziehen.
-        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 21, 'einundzwanzig Regeln sind als „nur KVWL" gekennzeichnet')
+        pruefe((await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === 23, 'dreiundzwanzig Regeln sind als „nur KVWL" gekennzeichnet')
         await bild('regelwerk')
         await knopf('Prüfung')
         await knopf('Lizenz eintragen')
@@ -207,7 +207,7 @@ dienst.listen(0, '127.0.0.1', () => {
         // ── Erster Start: Einrichtung ──
         await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
         pruefe(await js(`document.getElementById('einrichtung-fertig').disabled`), '„Loslegen" geht erst nach der Bestätigung')
-        pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl', 'wählbar ist nur der KV-Bezirk Westfalen-Lippe; die anderen stehen als „in Vorbereitung" da')
+        pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvno,kvbw,kvb,kvberlin,kvbb,kvhb,kvhh,kvhessen,kvmv,kvn,kvrlp,kvsaarland,kvs,kvsa,kvsh,kvt', 'wählbar sind alle 17 KV-Bezirke')
         await bild('einrichtung')
         await tippe('#einrichtung-praxis', 'Praxis Probe am Markt')
         await js(`(() => { const s = document.getElementById('einrichtung-software'); s.value = 'andere'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)

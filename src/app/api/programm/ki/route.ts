@@ -60,14 +60,14 @@ export async function POST(anfrage: Request): Promise<Response> {
 
   const gruendlich = (koerper as { gruendlich?: unknown } | null)?.gruendlich === true
   // Der Wortlaut von API-Fehlern und der Verbrauch bleiben auf dem Server.
-  return beantworteZiffernfrage({ einrichtung, verlauf: gelesen.verlauf, gruendlich, signal: anfrage.signal, istAdmin: false })
+  return beantworteZiffernfrage({ einrichtung, verlauf: gelesen.verlauf, gruendlich, signal: anfrage.signal, istAdmin: false, region: ausweis.region })
 }
 
-async function pruefe(anfrage: Request): Promise<{ nr: string } | Response> {
+async function pruefe(anfrage: Request): Promise<{ nr: string; region: string } | Response> {
   // Gesperrt ist, was in LIZENZ_GESPERRT steht oder im Adminbereich gesperrt wurde.
   const gesperrt = [...leseSperrliste(process.env.LIZENZ_GESPERRT), ...(await gesperrteLizenzen())]
   const ausweis = pruefeKiAusweis(anfrage.headers.get('authorization'), LIZENZ_OEFFENTLICH, gesperrt)
-  if (ausweis.ok) return { nr: ausweis.nr }
+  if (ausweis.ok) return { nr: ausweis.nr, region: ausweis.region }
   // Fehlversuche je Absender bremsen. Ein gültiger Ausweis geht immer durch und zählt nicht mit.
   const absender = `fehlversuch:${anfrage.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unbekannt'}`
   if (!darfAnfragen(absender)) return NextResponse.json({ fehler: 'Zu viele Fehlversuche. Bitte ein paar Minuten warten.' }, { status: 429 })

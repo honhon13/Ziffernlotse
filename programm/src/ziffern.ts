@@ -6,6 +6,7 @@ import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { ALTERSKLASSEN, ALTERSZIFFERN, zaehleLeistungen, type Tagesziffer } from '../../kern/ziffernvorschlag/abrechnung'
 import { ebmPreisCent } from '../../kern/ziffernvorschlag/ebmpreise'
 import { sucheEbm } from '../../kern/ziffernvorschlag/ebmsuche'
+import { aktiveRegion, region } from '../../kern/produkt/regionen'
 import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { MAX_ZEICHEN, pruefeEingabe } from '../../kern/ziffernvorschlag/eingabe'
 import {
@@ -406,7 +407,7 @@ function suchtreffer(): HTMLElement | null {
             },
           },
           h('span', { class: 'ziffer neutral' }, l.gop),
-          h('span', { class: 'was' }, h('b', {}, l.titel), h('span', {}, [zeit ? `${zeit.pruefzeitMinuten} Min. · ${EIGNUNG_TITEL[zeit.eignung]}` : istAltersziffer(l.gop) ? 'Prüfzeit nach Alter' : 'ohne Prüfzeit', cent !== null ? alsEuro(cent) : null, l.regional ? 'KVWL' : null].filter(Boolean).join(' · '))),
+          h('span', { class: 'was' }, h('b', {}, l.titel), h('span', {}, [zeit ? `${zeit.pruefzeitMinuten} Min. · ${EIGNUNG_TITEL[zeit.eignung]}` : istAltersziffer(l.gop) ? 'Prüfzeit nach Alter' : 'ohne Prüfzeit', cent !== null ? alsEuro(cent) : null, l.regional ? (region(l.region ?? '')?.kurz ?? null) : null].filter(Boolean).join(' · '))),
           h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
         )
       )
@@ -431,7 +432,7 @@ function suchtreffer(): HTMLElement | null {
             },
           },
           h('span', { class: 'ziffer neutral' }, direkt),
-          h('span', { class: 'was' }, h('b', {}, 'Regionale Nummer, nicht im hinterlegten KVWL-Verzeichnis'), h('span', {}, 'Eintragen — Prüfzeit und Profil dann von Hand')),
+          h('span', { class: 'was' }, h('b', {}, `Regionale Nummer, nicht im hinterlegten Verzeichnis der ${region(aktiveRegion())?.kurz ?? 'KV'}`), h('span', {}, 'Eintragen — Prüfzeit und Profil dann von Hand')),
           h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
         )
       )

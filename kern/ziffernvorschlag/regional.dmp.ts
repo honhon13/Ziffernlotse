@@ -1,4 +1,4 @@
-import type { Regionalquelle, Regionalziffer } from './regional'
+import type { Regionalquelle, Regionalziffer } from './regionaltypen'
 
 /**
  * Die DMP-Ziffern der KV Westfalen-Lippe.

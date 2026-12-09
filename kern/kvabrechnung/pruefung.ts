@@ -1,7 +1,7 @@
 import { leistungstage } from './leistungstage'
 import { verschiebeQuartal } from './quartal'
 import { REGELN, giltIm, type Bestand, type Treffer } from './regeln'
-import { STANDARDPROFIL, giltFuer, type Profil } from '../produkt/regionen'
+import { STANDARDPROFIL, giltFuer, mitRegion, type Profil } from '../produkt/regionen'
 import type { Dateiinhalt, Fall, Hinweis, Personenname, Quartal } from './typen'
 
 /**
@@ -92,6 +92,11 @@ export function hinweisschluessel(regel: string, patientennummer: string, quarta
  * Hinweise, die niemand mehr umsetzen kann.
  */
 export function pruefe(bestand: Bestand, pruefquartale: readonly Quartal[], profil: Profil = STANDARDPROFIL): Hinweis[] {
+  // Regionale Daten (Impfziffern, Kontaktkennzeichen) gelten für den Bezirk des Profils.
+  return mitRegion(profil.region, () => pruefeImBezirk(bestand, pruefquartale, profil))
+}
+
+function pruefeImBezirk(bestand: Bestand, pruefquartale: readonly Quartal[], profil: Profil): Hinweis[] {
   const hinweise = new Map<string, Hinweis>()
 
   const merke = (regelId: string, patientennummer: string, quartal: Quartal, t: Treffer, fall?: Fall) => {

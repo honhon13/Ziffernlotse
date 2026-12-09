@@ -126,6 +126,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'regeln',
     kurz: 'Genauere Hinweise zu Geriatrie (zweites Basisassessment, mehr geriatrische Diagnosen), Versorgungspauschale und 03221; neu ist der Hinweis auf fehlendes Labor 32880 bis 32882 bei der Gesundheitsuntersuchung.',
   },
+  {
+    kennung: '2026-12-09-alle-kven',
+    datum: '2026-12-09',
+    art: 'regeln',
+    kurz: 'Alle 17 KV-Bezirke stehen jetzt zur Wahl: Es gelten überall die bundeseinheitlichen Regeln, dazu die Impfziffern der jeweiligen KV, wo sie öffentlich vorliegen — meist mit Vergütung.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

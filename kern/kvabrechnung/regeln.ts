@@ -15,6 +15,7 @@ import {
 import { alterAm, verschiebeQuartal } from './quartal'
 import { regionalvarianten, regionalziffer } from '../ziffernvorschlag/regional'
 import { AUTOMATISCH, BGAT_HYPOS, CGM_SCHULUNGEN, DMP_PROGRAMME, DMP_SCHULUNGEN, FREMDE_DMP_LEISTUNGEN, MATERIALPAUSCHALEN, schulungsrecht, type Dmp, type Dmpprogramm } from '../ziffernvorschlag/regional.dmp'
+import { aktiveRegion, region } from '../produkt/regionen'
 import { EBM_REGELN } from './ebmregeln.daten'
 import { ebmPreisCent } from '../ziffernvorschlag/ebmpreise'
 import type { Diagnose, Fall, Hinweisangaben, Hinweiskategorie, Leistung, Quartal } from './typen'
@@ -110,12 +111,15 @@ function hat(fall: Fall, gop: string | readonly string[]): boolean {
 
 /**
  * Steht die Chronikerpauschale mit einer Kennzeichnung im Fall, die die
- * Kontakte in der eigenen Praxis ersetzt? H: Hausarztwechsel, Ende der HZV,
- * Wechsel von PKV zu GKV, neue oder übernommene Praxis. B (KVWL): neue
- * Betriebsstättennummer, die Person folgt ihrem Arzt.
+ * Kontakte in der eigenen Praxis ersetzt? H (bundesweit, KBV): Hausarztwechsel,
+ * Ende der HZV, Wechsel von PKV zu GKV, neue oder übernommene Praxis. Dazu,
+ * was die KV des eingestellten Bezirks zusätzlich vorsieht
+ * (`chronikerkennzeichen` in `kern/produkt/regionen.ts`) — in Westfalen-Lippe
+ * B: neue Betriebsstättennummer, die Person folgt ihrem Arzt.
  */
 function hatHKennzeichen(fall: Fall): boolean {
-  return fall.leistungen.some((l) => (grundziffer(l.gop) === CHRONIKER || grundziffer(l.gop) === CHRONIKER_INTENSIV) && /[HB]$/.test(l.gop))
+  const buchstaben = `H${region(aktiveRegion())?.chronikerkennzeichen?.buchstaben ?? ''}`
+  return fall.leistungen.some((l) => (grundziffer(l.gop) === CHRONIKER || grundziffer(l.gop) === CHRONIKER_INTENSIV) && l.gop.length === 6 && buchstaben.includes(l.gop[5]))
 }
 
 function hatGesicherteDiagnose(fall: Fall): boolean {
@@ -134,9 +138,10 @@ export function belegtKontakt(gop: string): boolean {
   // Die Chronikerpauschalen verlangen selbst persönliche Kontakte — als Beleg dafür
   // zählen sie nicht, sonst bestätigte eine 03221 auf einem Rezept- oder Telefontag sich selbst.
   if (g === CHRONIKER || g === CHRONIKER_INTENSIV) return false
-  // KVWL 91215 „weiterer Arzt-Patienten-Kontakt": Die Kennzeichnung gibt es genau dafür —
-  // einen Kontakt zu belegen, an dessen Tag sonst nichts abrechenbar ist.
-  if (g === KONTAKTKENNZEICHEN) return true
+  // Das Kontaktkennzeichen der KV des eingestellten Bezirks (KVWL 91215, KVB 99215):
+  // Es gibt es genau dafür — einen Kontakt zu belegen, an dessen Tag sonst nichts
+  // abrechenbar ist. Die Nummer einer anderen KV belegt nichts.
+  if (g === region(aktiveRegion())?.kontaktkennzeichen?.gop) return true
   // Andere regionale Kennziffern der KV (86…, 88…, 90…, 91…) sagen nichts über einen
   // Kontakt. Die Impfziffern 89… bleiben: Eine Impfung findet in der Praxis statt.
   if (/^(8[0-8]|9)/.test(g)) return false
@@ -167,9 +172,6 @@ const OHNE_ARZTKONTAKT = [
   '37105', '37120', '37314', '37317', '37318', '37320', '37400', '37530', ['37550', '37556'], '37570', '37630', ['37650', '37656'], '37714', '37720', '37804',
   ['38100', '38207'],
 ] as const
-
-/** KVWL-Symbolnummer „ohne Wert: weiterer Arzt-Patienten-Kontakt" (Symbolnummernverzeichnis der KVWL). */
-const KONTAKTKENNZEICHEN = '91215'
 
 /** Der früheste Leistungstag des Falls — der Tag der ersten Inanspruchnahme. */
 function ersterTag(fall: Fall): string | null {
@@ -1000,7 +1002,7 @@ export const REGELN: readonly Regel[] = [
     kategorie: 'ENTFERNEN',
     fundstelle: 'EBM 3.2.2, Voraussetzungen der GOP 03220 bis 03222',
     beschreibung:
-      'Die 03220 steht im Fall, aber in den letzten vier Quartalen gab es in weniger als drei einen Behandlungsfall (4-3-2-Regel: vier Quartale, drei mit Kontakt, zwei davon persönlich). Gemeldet wird nur, wenn alle drei Vorquartale geladen sind. Stand zwei Quartale zuvor die Versorgungspauschale 03100, gilt die Behandlung als kontinuierlich. Nach einem Hausarztwechsel gehört die Kennzeichnung H an die Ziffer, nach einem Wechsel der Betriebsstätte B — solche Fälle werden nicht gemeldet.',
+      'Die 03220 steht im Fall, aber in den letzten vier Quartalen gab es in weniger als drei einen Behandlungsfall (4-3-2-Regel: vier Quartale, drei mit Kontakt, zwei davon persönlich). Gemeldet wird nur, wenn alle drei Vorquartale geladen sind. Stand zwei Quartale zuvor die Versorgungspauschale 03100, gilt die Behandlung als kontinuierlich. Nach einem Hausarztwechsel gehört die Kennzeichnung H an die Ziffer, in Westfalen-Lippe nach einem Wechsel der Betriebsstätte B — solche Fälle werden nicht gemeldet.',
     pruefe: (fall, bestand) => {
       if (!hat(fall, CHRONIKER) || hatHKennzeichen(fall)) return []
       const { quartale, vollstaendig, durchVersorgungspauschale } = kontinuitaet(fall, bestand)
@@ -2478,7 +2480,7 @@ export const REGELN: readonly Regel[] = [
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.2, GOP 03221: obligater Leistungsinhalt „Mindestens zwei persönliche Arzt-Patienten-Kontakte"',
     beschreibung:
-      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Ein zweiter Kontakt ohne abrechenbare Leistung lässt sich in Westfalen-Lippe mit der 91215 kennzeichnen. Leistungen ohne Arzt-Patienten-Kontakt (Briefe, Bescheinigungen, Besuche der NäPA, Langzeit-EKG, Fallkonferenzen) zählen nicht. Zwei Kontakte am selben Tag zählen, wenn die Datei dafür verschiedene Uhrzeiten (Feld 5006) führt. Bei einem Kassenwechsel im Quartal schweigt die Regel.',
+      'Der Zuschlag 03221 steht im Fall, aber die Datei zeigt weniger als zwei Tage mit persönlichem Kontakt im Quartal. Videosprechstunden (01450), Telefon und Wiederholungsrezepte zählen hier nicht. Einen zweiten Kontakt ohne abrechenbare Leistung belegt das Kontaktkennzeichen der KV (Westfalen-Lippe 91215, Bayern 99215) — jeweils nur im eigenen Bezirk; in Nordrhein, Niedersachsen und Hessen führen die Verzeichnisse der KV keine solche Nummer. Leistungen ohne Arzt-Patienten-Kontakt (Briefe, Bescheinigungen, Besuche der NäPA, Langzeit-EKG, Fallkonferenzen) zählen nicht. Zwei Kontakte am selben Tag zählen, wenn die Datei dafür verschiedene Uhrzeiten (Feld 5006) führt. Bei einem Kassenwechsel im Quartal schweigt die Regel.',
     pruefe: (fall) => {
       if (!hat(fall, CHRONIKER_INTENSIV) || kassenwechsel(fall)) return []
       const tage = persoenlicheKontakte(fall).length
