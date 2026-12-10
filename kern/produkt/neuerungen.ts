@@ -174,6 +174,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-10-vorschlaege-patient',
+    datum: '2026-12-10',
+    art: 'funktion',
+    kurz: 'Ist in der Zifferneingabe ein Patient gewählt, schlägt das Programm aus seinen letzten Quartalen vor, was heute zusätzlich in Frage kommt: fällige Impfungen, Vorsorge wie die Gesundheitsuntersuchung und Pauschalen. Ein Klick übernimmt die Ziffer in die Auswahl.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#patientensuche',
+        titel: 'Vorschläge zum Patienten',
+        text: 'Nach der Wahl des Patienten erscheinen unter der Auswahl Vorschläge aus der aktiven CON-Datei. Sie sind Hinweise: Was andernorts geimpft oder untersucht wurde, kennt die Datei nicht.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
