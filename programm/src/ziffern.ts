@@ -11,10 +11,14 @@ import { aktiveRegion, region } from '../../kern/produkt/regionen'
 import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { MAX_ZEICHEN, pruefeEingabe } from '../../kern/ziffernvorschlag/eingabe'
 import {
+  anonymePatienten,
+  anonymerName,
   bestandVon,
+  istAnonymerPatient,
   leererStand,
   leseLokalenStand,
   loescheEintrag,
+  neueAnonymeKennung,
   personenfall,
   quartalsbild,
   quartalsgrenzen,
@@ -110,7 +114,10 @@ const z = {
   kiMeldung: null as string | null,
   zuruecksetzen: false,
   mitAbrechnung: false,
-  /** Patientennummer der gewählten Person aus der CON-Datei — `null`: ohne Person, wie bisher. */
+  /**
+   * Der gewählte Patient: seine Nummer aus der CON-Datei oder eine anonyme
+   * Kennung (`neu-3`). Pflicht zum Eintragen — `null`: noch keiner gewählt.
+   */
   patient: null as string | null,
   patientensuche: '',
 }
@@ -149,8 +156,9 @@ function ausPaket(q: Quartal): Grundlage | null {
   return { art: 'paket', bezeichnung: paket.bezeichnung, stand: new Date(Number.isFinite(stand) ? stand : 0).toISOString(), ziffern }
 }
 
-/** „Müller, Anna" — oder die Nummer, wenn die Datei keinen Namen nennt. */
+/** „Müller, Anna" — oder die Nummer, wenn die Datei keinen Namen nennt; „Neuer Patient 3" bei anonym angelegten. */
 function personenname(nummer: string): string {
+  if (istAnonymerPatient(nummer)) return anonymerName(nummer)
   const n = quelle.bestand?.namen.get(nummer)
   const name = n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''
   return name || `Nr. ${nummer}`
@@ -299,6 +307,10 @@ function fuegeHinzu(gop: string, bezeichnung = ''): boolean {
 
 function trageAuswahlEin(): void {
   const heute = heuteInBerlin()
+  if (!z.patient) {
+    z.meldung = { gut: false, text: 'Nicht eingetragen — bitte zuerst den Patienten wählen oder „+ Neuer Patient“ anlegen.' }
+    return neuZeichnen('patientensuche')
+  }
   const posten: Uebernahmeposten[] = []
   for (const a of z.auswahl) {
     const p = postenVon(a)
@@ -563,20 +575,48 @@ function auswahlliste(): HTMLElement | null {
   return liste
 }
 
-/** Die Wahl der Person: aus dem aktiven CON-Paket, freiwillig. */
+/** Wählt einen Patienten für die nächste Eintragung. */
+function waehlePatient(nummer: string): void {
+  z.patient = nummer
+  z.patientensuche = ''
+  z.meldung = null
+  neuZeichnen('ziffernsuche')
+}
+
+/** Ein Treffer der Patientensuche: Kennung, Name, Zusatz. */
+function patiententreffer(nummer: string, name: string, zusatz: string): HTMLElement {
+  return h(
+    'li',
+    {},
+    h(
+      'button',
+      { class: 'trefferknopf', click: () => waehlePatient(nummer) },
+      h('span', { class: 'ziffer neutral' }, istAnonymerPatient(nummer) ? 'neu' : nummer),
+      h('span', { class: 'was' }, h('b', {}, name), h('span', {}, zusatz)),
+      h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
+    )
+  )
+}
+
+/**
+ * Die Wahl des Patienten — Pflicht vor dem Eintragen: aus dem aktiven
+ * CON-Paket, oder als „Neuer Patient" anonym angelegt (nur eine laufende
+ * Kennung, kein Name, keine Daten).
+ */
 function patientenzeile(): HTMLElement {
   const zeile = h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Patient'))
   if (z.patient) {
     const nummer = z.patient
     const name = personenname(nummer)
     zeile.append(h('b', {}, name))
-    if (!name.startsWith('Nr. ')) zeile.append(h('span', { class: 'fuss' }, `Nr. ${nummer}`))
+    if (istAnonymerPatient(nummer)) zeile.append(h('span', { class: 'fuss' }, 'anonym — nur auf diesem Rechner'))
+    else if (!name.startsWith('Nr. ')) zeile.append(h('span', { class: 'fuss' }, `Nr. ${nummer}`))
     zeile.append(
       h(
         'button',
         {
           class: 'knopf klein',
-          'aria-label': 'Ohne Patient eintragen',
+          'aria-label': 'Anderen Patienten wählen',
           click: () => {
             z.patient = null
             z.patientensuche = ''
@@ -584,21 +624,18 @@ function patientenzeile(): HTMLElement {
             neuZeichnen('patientensuche')
           },
         },
-        '✕ ohne Patient'
+        '✕ anderen wählen'
       )
     )
     return zeile
   }
   const bestand = quelle.bestand
-  if (!bestand) {
-    zeile.append(h('span', { class: 'fuss' }, 'Mit einer hochgeladenen CON-Datei (Reiter Dateiupload) lässt sich hier ein Patient wählen — dann zählt die Eingabe die Höchstzahlen im Quartal.'))
-    return zeile
-  }
+  const quartal = quartalVonDatum(z.tag)
   zeile.append(
     h('input', {
       id: 'patientensuche',
       type: 'search',
-      placeholder: 'Name oder Patientennummer (freiwillig)',
+      placeholder: bestand ? 'Name oder Patientennummer aus der CON-Datei' : 'Neuer Patient 1, 2 …',
       'aria-label': 'Patient suchen',
       autocomplete: 'off',
       value: z.patientensuche,
@@ -606,38 +643,37 @@ function patientenzeile(): HTMLElement {
         z.patientensuche = (e.target as HTMLInputElement).value
         neuZeichnen('patientensuche')
       },
-    })
+    }),
+    h(
+      'button',
+      {
+        class: 'knopf klein',
+        title: 'Für jemanden, der noch in keiner CON-Datei steht — ohne Name und ohne weitere Angaben.',
+        click: () => waehlePatient(neueAnonymeKennung(z.stand)),
+      },
+      '+ Neuer Patient'
+    )
   )
-  const treffer = findePersonen(bestand, z.patientensuche, quartalVonDatum(z.tag))
-  if (treffer.length === 0) {
-    if (z.patientensuche.trim().length >= 2) return h('div', {}, zeile, h('p', { class: 'fuss oben' }, 'Niemand in der aktiven CON-Datei gefunden.'))
-    return zeile
+
+  const gesucht = z.patientensuche.trim().toLowerCase()
+  const anonyme = anonymePatienten(z.stand, quartal)
+  // Ohne Suche: die zuletzt neu angelegten — für den nächsten Kontakt derselben Person.
+  const anonymeTreffer = gesucht ? anonyme.filter((k) => anonymerName(k).toLowerCase().includes(gesucht) || k.slice(4) === gesucht) : anonyme.slice(0, 3)
+  const treffer = bestand ? findePersonen(bestand, z.patientensuche, quartal) : []
+
+  const teile: HTMLElement[] = [zeile]
+  if (!bestand) teile.push(h('p', { class: 'fuss oben' }, 'Keine CON-Datei aktiv (Reiter Dateiupload) — Patienten lassen sich nur als „Neuer Patient“ anlegen.'))
+  if (treffer.length === 0 && anonymeTreffer.length === 0) {
+    if (gesucht.length >= 2) teile.push(h('p', { class: 'fuss oben' }, bestand ? 'Niemand in der aktiven CON-Datei gefunden — sonst „+ Neuer Patient“.' : 'Niemand gefunden — sonst „+ Neuer Patient“.'))
+    return teile.length === 1 ? zeile : h('div', {}, ...teile)
   }
   const liste = h('ul', { class: 'treffer', 'aria-label': 'Gefundene Patienten' })
   for (const t of treffer) {
-    liste.append(
-      h(
-        'li',
-        {},
-        h(
-          'button',
-          {
-            class: 'trefferknopf',
-            click: () => {
-              z.patient = t.nummer
-              z.patientensuche = ''
-              z.meldung = null
-              neuZeichnen('ziffernsuche')
-            },
-          },
-          h('span', { class: 'ziffer neutral' }, t.nummer),
-          h('span', { class: 'was' }, h('b', {}, t.name || 'ohne Namen in der Datei'), h('span', {}, t.imQuartal ? `Schein im Quartal ${quartalAlsText(quartalVonDatum(z.tag)!)}` : 'kein Schein in diesem Quartal')),
-          h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
-        )
-      )
-    )
+    liste.append(patiententreffer(t.nummer, t.name || 'ohne Namen in der Datei', t.imQuartal ? `Schein im Quartal ${quartalAlsText(quartal!)}` : 'kein Schein in diesem Quartal'))
   }
-  return h('div', {}, zeile, liste)
+  for (const k of anonymeTreffer) liste.append(patiententreffer(k, anonymerName(k), 'anonym angelegt, schon Einträge in diesem Quartal'))
+  teile.push(liste)
+  return h('div', {}, ...teile)
 }
 
 function eintragskarte(heute: string): HTMLElement {
@@ -710,7 +746,7 @@ function eintragskarte(heute: string): HTMLElement {
     'section',
     { class: 'karte eintragen' },
     h('h2', {}, 'Ziffern eintragen'),
-    h('p', { class: 'hinweis' }, `Ziffer, Tag und Anzahl — der Patient ist freiwillig. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Mit gewähltem Patienten zählt die Eingabe auch, wie oft Ziffern mit Höchstzahl im Quartal schon stehen.`),
+    h('p', { class: 'hinweis' }, `Tag, Patient und Ziffer — ohne Patient wird nichts eingetragen. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt auch, wie oft Ziffern mit Höchstzahl beim Patienten im Quartal schon stehen.`),
     h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), schritt(-1, 'Vortag', '‹'), tagfeld, schritt(1, 'Folgetag', '›'), tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
     patientenzeile(),
     h('div', { class: 'leiste' }, suche),
@@ -739,6 +775,7 @@ function eintragskarte(heute: string): HTMLElement {
       karte.append(h('p', { class: zaehlung.danach > zaehlung.grenze.hoechstens ? 'fehler' : 'warnung' }, zaehlung.text))
     }
   }
+  if (z.auswahl.length > 0 && !z.patient) karte.append(h('p', { class: 'warnung' }, 'Zum Eintragen fehlt noch der Patient — oben aus der CON-Datei wählen oder „+ Neuer Patient“ anlegen.'))
   if (z.meldung) karte.append(h('p', { class: z.meldung.gut ? 'erfolg' : 'fehler', role: z.meldung.gut ? 'status' : 'alert' }, z.meldung.text))
   if (z.speicherfehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, `${z.speicherfehler} Die Einträge gelten nur, bis das Programm schließt.`))
 
@@ -746,7 +783,7 @@ function eintragskarte(heute: string): HTMLElement {
     h(
       'div',
       { class: 'leiste unten' },
-      h('button', { class: 'knopf haupt gross', disabled: z.auswahl.length === 0, click: trageAuswahlEin }, z.auswahl.length > 1 ? `${z.auswahl.length} Ziffern eintragen` : 'Eintragen'),
+      h('button', { class: 'knopf haupt gross', disabled: z.auswahl.length === 0 || !z.patient, click: trageAuswahlEin }, z.auswahl.length > 1 ? `${z.auswahl.length} Ziffern eintragen` : 'Eintragen'),
       h(
         'button',
         {

@@ -19,7 +19,9 @@ import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignu
  * aus der CON-Datei, steht an den Einträgen ihre Patientennummer aus dem
  * Praxisprogramm (`patient`) — nur in dieser Datei auf diesem Rechner, damit
  * die Höchstzahlen im Quartal auch Einträge zählen, die noch in keiner
- * CON-Datei stehen.
+ * CON-Datei stehen. Wer noch in keiner CON-Datei steht, wird als „Neuer
+ * Patient" angelegt: anonym, nur eine laufende Kennung (`neu-1`, `neu-2` …),
+ * kein Name, kein Geburtsdatum.
  *
  * ── Tolerant lesen, streng schreiben ────────────────────────────────────────
  * `leseLokalenStand` wirft nie: Was an einer Datei nicht passt, fällt weg, der
@@ -241,7 +243,8 @@ export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebe
  * die Leistungen aus der CON-Datei (`ausDatei`) und die eigenen Einträge für
  * sie, die noch nicht in der Datei stehen können — nach derselben Regel wie
  * das Tagesprofil (`zaehltObendrauf`). Ohne Datei für das Quartal zählt jeder
- * eigene Eintrag. `undefined`: Es steht nichts bei ihr.
+ * eigene Eintrag, ebenso bei einem anonym angelegten Patienten.
+ * `undefined`: Es steht nichts bei ihr.
  */
 export function personenfall(
   stand: LokalerStand,
@@ -252,10 +255,47 @@ export function personenfall(
   datei: { abgedecktBis: string | null; stand: string | null } | null
 ): Fall | undefined {
   const { beginn, ende } = quartalsgrenzen(quartal)
-  const eigene = stand.eintraege.filter((e) => e.patient === patient && e.tag >= beginn && e.tag <= ende && zaehltObendrauf(e, datei?.abgedecktBis ?? null, datei?.stand ?? null))
+  // Einen anonym angelegten Patienten kennt keine CON-Datei: Seine Einträge zählen immer.
+  const anonym = istAnonymerPatient(patient)
+  const eigene = stand.eintraege.filter((e) => e.patient === patient && e.tag >= beginn && e.tag <= ende && (anonym || zaehltObendrauf(e, datei?.abgedecktBis ?? null, datei?.stand ?? null)))
   if (!ausDatei && eigene.length === 0) return undefined
   const basis: Fall = ausDatei ?? { patientennummer: patient, quartal, geburtsdatum: null, geschlecht: null, kostentraeger: [], scheine: 0, leistungen: [], diagnosen: [] }
   return { ...basis, leistungen: [...basis.leistungen, ...eigene.map((e) => ({ datum: e.tag, gop: e.gop, anzahl: e.anzahl }))] }
+}
+
+/** Kennungen anonym angelegter Patienten beginnen so — Nummern aus dem Praxisprogramm nie. */
+const ANONYM = /^neu-(\d{1,6})$/
+
+/** Ist das ein anonym angelegter „Neuer Patient" (statt einer Nummer aus der CON-Datei)? */
+export const istAnonymerPatient = (patient: string): boolean => ANONYM.test(patient)
+
+/** „Neuer Patient 3" — für die Anzeige einer anonymen Kennung. */
+export const anonymerName = (patient: string): string => `Neuer Patient ${ANONYM.exec(patient)?.[1] ?? '?'}`
+
+/**
+ * Die anonym angelegten Patienten mit Einträgen — die jüngste Kennung zuerst.
+ * Mit `quartal` nur die, die in diesem Quartal etwas eingetragen haben.
+ */
+export function anonymePatienten(stand: LokalerStand, quartal: Quartal | null = null): string[] {
+  const grenzen = quartal ? quartalsgrenzen(quartal) : null
+  const kennungen = new Set<string>()
+  for (const e of stand.eintraege) {
+    if (!e.patient || !istAnonymerPatient(e.patient)) continue
+    if (grenzen && (e.tag < grenzen.beginn || e.tag > grenzen.ende)) continue
+    kennungen.add(e.patient)
+  }
+  const nummer = (k: string) => Number(ANONYM.exec(k)![1])
+  return [...kennungen].sort((a, b) => nummer(b) - nummer(a))
+}
+
+/** Die nächste freie anonyme Kennung: eins über der höchsten, die schon vergeben ist. */
+export function neueAnonymeKennung(stand: LokalerStand, auchVergeben: readonly string[] = []): string {
+  let hoechste = 0
+  for (const k of [...stand.eintraege.map((e) => e.patient ?? ''), ...auchVergeben]) {
+    const n = ANONYM.exec(k)
+    if (n) hoechste = Math.max(hoechste, Number(n[1]))
+  }
+  return `neu-${hoechste + 1}`
 }
 
 export function loescheEintrag(stand: LokalerStand, id: string): LokalerStand {
