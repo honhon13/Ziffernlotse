@@ -144,6 +144,9 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(250)
         pruefe(await js(`!document.querySelector('.trefferknopf') && /Kapitel 13/.test(document.querySelector('.karte.eintragen').innerText)`), 'die Suche bietet eine gesperrte Ziffer nicht an und nennt den Grund')
         await tippe('#ziffernsuche', '')
+        // Ohne Patient wird nichts eingetragen: ein neuer, anonymer.
+        await knopf('+ Neuer Patient')
+        await bis(`document.getElementById('wurzel').innerText.includes('Neuer Patient 1')`, 'ein neuer Patient ist gewählt')
         await knopf('3 Ziffern eintragen')
         await bis(`document.getElementById('wurzel').innerText.includes('3 Ziffern für')`, 'die zulässige Auswahl lässt sich eintragen')
       }
