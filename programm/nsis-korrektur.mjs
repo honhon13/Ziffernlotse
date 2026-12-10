@@ -4,7 +4,7 @@
 // ── Der Fehler ──────────────────────────────────────────────────────────────
 // Bei einer ERSTEN Installation je Benutzer fragt die Einrichtung Windows nach dem
 // Ordner für Programme (SHGetKnownFolderPath). Die Vorlage liest dann von der kurzen
-// Antwort pauschal 8192 Zeichen — also weit über ihr Ende hinaus. Liegt dahinter kein
+// Antwort pauschal die größte Länge einer NSIS-Zeichenkette (mehrere tausend Zeichen) — also weit über ihr Ende hinaus. Liegt dahinter kein
 // lesbarer Speicher, stürzt die Einrichtung ab (Code -1073741819 = 0xC0000005,
 // Zugriffsverletzung in System.dll), bevor irgendetwas installiert ist. Ob das
 // geschieht, hängt vom Rechner ab: Im Bau trat es am 10.12.2026 mit einem neuen
@@ -20,7 +20,7 @@
 // Findet das Skript weder die fehlerhafte noch die korrigierte Stelle, bricht es ab:
 // Lieber kein Bau als eine Einrichtung, von der niemand weiß, ob sie abstürzt.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const vorlage = join(dirname(fileURLToPath(import.meta.url)), 'node_modules', 'app-builder-lib', 'templates', 'nsis', 'multiUser.nsh')
@@ -54,7 +54,7 @@ const KORRIGIERT = [
   '      Pop $1',
 ]
 
-/** Der Text mit einheitlichen Zeilenenden — und welche er hatte. */
+/** Setzt den korrigierten Block ein; die Zeilenenden bleiben, wie sie sind. `null`: Stelle nicht gefunden. */
 export function korrigiere(text) {
   const ende = text.includes('\r\n') ? '\r\n' : '\n'
   const zeilen = text.split(ende)
@@ -66,7 +66,9 @@ export function korrigiere(text) {
   return { text: zeilen.join(ende), geaendert: true }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Als Skript gestartet (nicht vom Test eingebunden). Nach dem Dateinamen entschieden: Ein Vergleich ganzer
+// Pfade scheitert unter Windows schon an der Schreibweise des Laufwerksbuchstabens.
+if (basename(process.argv[1] ?? '') === 'nsis-korrektur.mjs') {
   const ergebnis = korrigiere(readFileSync(vorlage, 'utf8'))
   if (!ergebnis) {
     console.error(`nsis-korrektur: Die Stelle in ${vorlage} sieht anders aus als erwartet (andere Fassung von electron-builder?). Bitte prüfen, ob die Korrektur noch nötig ist.`)
