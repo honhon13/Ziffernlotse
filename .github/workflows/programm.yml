@@ -95,6 +95,29 @@ jobs:
           erstellt="$(sed -n 's/^export const EBM_ERSTELLT = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
           test -n "$stand" && test -n "$erstellt"
           echo "ebm=$stand (erstellt $erstellt)" >> "$GITHUB_OUTPUT"
+      - name: Entwurf der Veröffentlichung anlegen
+        # Die Bau-Rechner laden ihre Installer direkt in diesen Entwurf — ohne den Umweg über
+        # Artefakte, deren Speicherkontingent (500 MB, alle 6 bis 12 Stunden neu berechnet) schon
+        # zwei Bauten am Tag füllen. Dateien an einem Release zählen nicht dagegen. Ein Entwurf
+        # ist nicht öffentlich; der Dienst und das Programm sehen ihn nicht.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.vorsatz }}${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          KANAL: ${{ inputs.kanal || 'stabil' }}
+        run: |
+          # Entwürfe früherer, gescheiterter Läufe wegräumen; den eigenen (Wiederholung des Laufs) behalten.
+          vorhanden=""
+          while read -r id tag; do
+            [ -n "$id" ] || continue
+            if [ "$tag" = "$TAG" ]; then vorhanden=1; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id" && echo "Alter Entwurf $tag gelöscht."
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("programm-"))) | "\(.id) \(.tag_name)"')
+          if [ -z "$vorhanden" ]; then
+            # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
+            if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab --title "$titel" --notes "Im Bau."
+          fi
 
   bauen:
     needs: pruefen
@@ -302,71 +325,58 @@ jobs:
           Get-Process -Name 'Ziffernlotse' -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host 'Stille Einrichtung und Update in Ordnung.'
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.ziel }}
-          if-no-files-found: error
-          # Nur die Übergabe an „veroeffentlichen“; die Dateien liegen danach im Release.
-          # Ein Tag genügt, sonst ist der Speicher für Artefakte nach wenigen Bauten voll.
-          retention-days: 1
-          path: |
-            programm/ausgabe/Ziffernlotse-Setup.exe
-            programm/ausgabe/Ziffernlotse-AppleSilicon.dmg
-            programm/ausgabe/Ziffernlotse-AppleSilicon.zip
-
-  veroeffentlichen:
-    needs: [pruefen, bauen]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # actions: write, damit der Lauf seine Artefakte nach dem Veröffentlichen selbst löscht.
-    permissions:
-      contents: write
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.pruefen.outputs.version }}
-      EBM: ${{ needs.pruefen.outputs.ebm }}
-      TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
-      KANAL: ${{ inputs.kanal || 'stabil' }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dateien
-          merge-multiple: true
-      - name: Veröffentlichung anlegen
+      - name: Installer in den Entwurf der Veröffentlichung laden
+        # Direkt ins Release statt als Artefakt (siehe „Entwurf der Veröffentlichung anlegen").
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
         run: |
-          ls -la dateien
-          # Prüfsummen der Dateien, mit denen sich das Programm selbst aktualisiert. Sie
-          # stehen im Text der Veröffentlichung; die Webanwendung reicht sie an das Programm weiter.
-          cd dateien
-          summen="$(sha256sum Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.zip | awk '{printf "%s\"%s\":\"%s\"", (NR>1?",":""), $2, $1}')"
-          cd ..
-          printf 'Programm zur lokalen Prüfung der Probeabrechnung. Gebaut aus %s.\nHerunterladen über die Website des Produkts.\n\nEBM-Stand: %s\nPrüfsummen: {%s}\n' "$GITHUB_SHA" "$EBM" "$summen" > notiz.md
-          cat notiz.md
-          # Erst als Entwurf, dann die Dateien (mit Wiederholung), zuletzt veröffentlichen:
-          # So ist nie eine Fassung sichtbar, der eine Datei fehlt.
-          # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
-          if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab \
-            --title "$titel" --notes-file notiz.md
-          for datei in dateien/Ziffernlotse-Setup.exe dateien/Ziffernlotse-AppleSilicon.dmg dateien/Ziffernlotse-AppleSilicon.zip; do
+          if [ "${{ matrix.ziel }}" = "win" ]; then dateien="Ziffernlotse-Setup.exe"; else dateien="Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip"; fi
+          for name in $dateien; do
+            datei="programm/ausgabe/$name"
+            test -f "$datei" || { echo "$datei fehlt."; exit 1; }
             for versuch in 1 2 3 4; do
               if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
               if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
               sleep 15
             done
           done
-          if [ "$KANAL" = "beta" ]; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
-          else
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          fi
-      - name: Artefakte dieses Laufs löschen
-        # Die Installer liegen jetzt im Release. Die Artefakte (zusammen rund 370 MB) belegen sonst
-        # bis zum Ablauf das Speicherkontingent für Actions (500 MB); schon zwei Bauten am Tag füllen es.
-        # Ein Fehler hier darf die fertige Veröffentlichung nicht als gescheitert markieren.
-        continue-on-error: true
+
+  veroeffentlichen:
+    needs: [pruefen, bauen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EBM: ${{ needs.pruefen.outputs.ebm }}
+      TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
+      KANAL: ${{ inputs.kanal || 'stabil' }}
+    steps:
+      - name: Veröffentlichen
         run: |
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id'); do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "Artefakt $id gelöscht."
+          # Beide Bau-Rechner sind fertig: Im Entwurf müssen alle drei Dateien liegen.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > vorhanden.txt
+          cat vorhanden.txt
+          for name in Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip; do
+            grep -qx "$name" vorhanden.txt || { echo "Im Entwurf fehlt $name."; exit 1; }
           done
+          # Prüfsummen der Dateien, mit denen sich das Programm selbst aktualisiert. Sie
+          # stehen im Text der Veröffentlichung; die Webanwendung reicht sie an das Programm weiter.
+          mkdir dateien
+          for versuch in 1 2 3 4; do
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dateien --clobber -p Ziffernlotse-Setup.exe -p Ziffernlotse-AppleSilicon.zip; then break; fi
+            if [ "$versuch" = 4 ]; then echo "Herunterladen der Dateien ist viermal gescheitert."; exit 1; fi
+            sleep 15
+          done
+          cd dateien
+          summen="$(sha256sum Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.zip | awk '{printf "%s\"%s\":\"%s\"", (NR>1?",":""), $2, $1}')"
+          cd ..
+          printf 'Programm zur lokalen Prüfung der Probeabrechnung. Gebaut aus %s.\nHerunterladen über die Website des Produkts.\n\nEBM-Stand: %s\nPrüfsummen: {%s}\n' "$GITHUB_SHA" "$EBM" "$summen" > notiz.md
+          cat notiz.md
+          # Erst jetzt wird aus dem Entwurf eine Veröffentlichung: So ist nie eine Fassung sichtbar, der eine Datei fehlt.
+          if [ "$KANAL" = "beta" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --prerelease
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --latest
+          fi
