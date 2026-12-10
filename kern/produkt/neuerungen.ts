@@ -146,6 +146,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-10-patient-pflicht',
+    datum: '2026-12-10',
+    art: 'funktion',
+    kurz: 'In der Zifferneingabe gehört jetzt zu jedem Eintrag ein Patient: aus der CON-Datei gewählt oder über „+ Neuer Patient“ anonym angelegt, ohne Namen und weitere Angaben.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#patientensuche',
+        titel: 'Erst den Patienten wählen',
+        text: 'Ohne Patient wird nichts eingetragen. Wer noch in keiner CON-Datei steht, kommt über „+ Neuer Patient“ dazu und bleibt anonym.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
