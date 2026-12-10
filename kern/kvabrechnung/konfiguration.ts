@@ -254,7 +254,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'IMPFUNG_SATZUNGSLEISTUNG':
       return `Die ${gop} ist eine Reiseimpfung, die nur einzelne Kassen tragen — Kasse der Person prüfen.`
     case 'IMPFSERIE_OFFEN':
-      return `Erste Dosis der Impfung ${gop} im Quartal, die abschließende Dosis steht noch aus.`
+      return `Erste Dosis der Impfung ${gop} ${a.bezug ? `in ${bezug}` : 'im Quartal'}, die abschließende Dosis steht noch aus.`
     case 'IMPFUNG_GRIPPE_MOEGLICH':
       return gop === '89111' ? `Ab 60 Jahren und in dieser Saison ohne Grippeimpfung — die ${gop} kommt in Betracht.` : `Chronische Erkrankung und in dieser Saison ohne Grippeimpfung — die ${gop} kommt in Betracht.`
     case 'EBM_AUSSCHLUSS':

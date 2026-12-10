@@ -1,5 +1,6 @@
 import { pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
 import { findePersonen } from '../../kern/kvabrechnung/personensuche'
+import { GRUPPENTITEL, vorschlaegeFuerPatient } from '../../kern/kvabrechnung/patientenvorschlag'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
@@ -7,7 +8,7 @@ import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { ALTERSKLASSEN, ALTERSZIFFERN, zaehleLeistungen, type Tagesziffer } from '../../kern/ziffernvorschlag/abrechnung'
 import { ebmPreisCent } from '../../kern/ziffernvorschlag/ebmpreise'
 import { sucheEbm } from '../../kern/ziffernvorschlag/ebmsuche'
-import { aktiveRegion, region } from '../../kern/produkt/regionen'
+import { STANDARDPROFIL, aktiveRegion, region, type Profil } from '../../kern/produkt/regionen'
 import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { MAX_ZEICHEN, pruefeEingabe } from '../../kern/ziffernvorschlag/eingabe'
 import {
@@ -125,7 +126,7 @@ const z = {
 let neuZeichnen: (fokus?: string) => void = () => {}
 
 /** Das aktive CON-Paket, wie es die Ansicht zuletzt bekam. */
-const quelle = { bestand: null as Gesamtbestand | null, paket: null as ConPaket | null }
+const quelle = { bestand: null as Gesamtbestand | null, paket: null as ConPaket | null, profil: STANDARDPROFIL as Profil }
 
 /** Gezählt wird je Bestand und Quartal einmal — nicht bei jedem Tastendruck. */
 const gezaehlt = new WeakMap<Gesamtbestand, Map<Quartal, Tagesziffer[]>>()
@@ -676,6 +677,51 @@ function patientenzeile(): HTMLElement {
   return h('div', {}, ...teile)
 }
 
+/**
+ * Vorschläge zum gewählten Patienten: was aus seiner Vorgeschichte im aktiven
+ * CON-Paket heute zusätzlich in Frage kommt — Impfungen, Vorsorge,
+ * Pauschalen (`patientenvorschlag.ts`, dieselben Regeln wie die Prüfung).
+ * Ein Klick nimmt die Ziffer in die Auswahl; die Auswahlprüfung gilt wie sonst.
+ */
+function vorschlagsliste(): HTMLElement | null {
+  const nummer = z.patient
+  const person = gewaehltePerson()
+  if (!nummer || !person) return null
+  const ergebnis = vorschlaegeFuerPatient(nummer, person, quelle.bestand, alsPosten(z.auswahl), z.tag, quelle.profil)
+  const kopf = h('h3', { class: 'vorschlagstitel' }, 'Vorschläge aus der Vorgeschichte')
+  if (ergebnis.ohneDaten) {
+    const warum = istAnonymerPatient(nummer) ? 'Für einen neu angelegten Patienten' : 'Ohne Geburtsdatum in der CON-Datei'
+    return h('div', { class: 'vorschlaege' }, kopf, h('p', { class: 'fuss' }, `${warum} gibt es keine Vorschläge — Alter und frühere Quartale sind nicht bekannt.`))
+  }
+  const quellen = ergebnis.seit ? `Grundlage: Quartale ${quartalAlsText(ergebnis.seit)} bis ${quartalAlsText(quartalVonDatum(z.tag)!)} der aktiven CON-Datei und Ihre Einträge.` : 'Grundlage: nur das laufende Quartal — frühere Quartale sind nicht geladen.'
+  const fuss = h('p', { class: 'fuss' }, `${quellen} Was andernorts erbracht wurde (Impfzentrum, Facharzt), steht nicht darin: Vorschläge sind Hinweise, keine Feststellung — die Akte entscheidet.`)
+  if (ergebnis.vorschlaege.length === 0) return h('div', { class: 'vorschlaege' }, kopf, h('p', { class: 'fuss' }, 'Nichts Zusätzliches gefunden.'), fuss)
+  const liste = h('ul', { class: 'treffer', 'aria-label': 'Vorschläge für den Patienten' })
+  for (const v of ergebnis.vorschlaege) {
+    liste.append(
+      h(
+        'li',
+        {},
+        h(
+          'button',
+          {
+            class: 'trefferknopf',
+            title: v.fundstelle,
+            click: () => {
+              fuegeHinzu(v.gop)
+              neuZeichnen('ziffernsuche')
+            },
+          },
+          h('span', { class: 'ziffer neutral' }, v.gop),
+          h('span', { class: 'was vorschlag' }, h('b', {}, `${GRUPPENTITEL[v.gruppe]} · ${v.titel}`), h('span', {}, v.text)),
+          h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
+        )
+      )
+    )
+  }
+  return h('div', { class: 'vorschlaege' }, kopf, liste, fuss)
+}
+
 function eintragskarte(heute: string): HTMLElement {
   const suche = h('input', {
     id: 'ziffernsuche',
@@ -746,12 +792,13 @@ function eintragskarte(heute: string): HTMLElement {
     'section',
     { class: 'karte eintragen' },
     h('h2', {}, 'Ziffern eintragen'),
-    h('p', { class: 'hinweis' }, `Tag, Patient und Ziffer — ohne Patient wird nichts eingetragen. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt auch, wie oft Ziffern mit Höchstzahl beim Patienten im Quartal schon stehen.`),
+    h('p', { class: 'hinweis' }, `Tag, Patient und Ziffer — ohne Patient wird nichts eingetragen. Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt auch, wie oft Ziffern mit Höchstzahl beim Patienten im Quartal schon stehen, und schlägt aus seinen letzten Quartalen vor, was zusätzlich in Frage kommt.`),
     h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), schritt(-1, 'Vortag', '‹'), tagfeld, schritt(1, 'Folgetag', '›'), tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
     patientenzeile(),
     h('div', { class: 'leiste' }, suche),
     suchtreffer(),
-    auswahlliste()
+    auswahlliste(),
+    vorschlagsliste()
   )
 
   // Vorschau: Was bewirkt die Auswahl, bevor sie eingetragen ist?
@@ -1217,9 +1264,10 @@ function ruecksetzfenster(): HTMLDialogElement | null {
 }
 
 /** Die Ansicht „Zifferneingabe": ihre Abschnitte und, wenn offen, das Fenster zum Zurücksetzen. */
-export function ziffernansicht(bestand: Gesamtbestand | null, paket: ConPaket | null): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
+export function ziffernansicht(bestand: Gesamtbestand | null, paket: ConPaket | null, profil: Profil = STANDARDPROFIL): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
   quelle.bestand = paket ? bestand : null
   quelle.paket = paket
+  quelle.profil = profil
   if (!z.bereit) return { abschnitte: [h('section', { class: 'karte' }, h('p', { class: 'hinweis ohne' }, 'Lade die gespeicherten Einträge …'))], fenster: null }
 
   const heute = heuteInBerlin()

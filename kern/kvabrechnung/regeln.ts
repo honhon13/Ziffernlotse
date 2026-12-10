@@ -2014,20 +2014,26 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'IMPFSERIE_OFFEN',
-    fassung: 1,
+    fassung: 2,
     titel: 'Impfserie begonnen — Folgedosis steht an',
     kategorie: 'POTENZIAL',
     fundstelle: 'Symbolnummernverzeichnis der KVWL: Buchstaben A/V (erste Dosen) und B/W (letzte Dosis)',
     beschreibung:
-      'Im Quartal steht eine erste Dosis (Buchstabe A oder V), aber keine abschließende Dosis (B oder W) derselben Impfung. Die Folgedosis ist fällig, sobald der Abstand des Impfschemas erreicht ist — die Person daran erinnern. Der Betrag ist die Vergütung der abschließenden Dosis.',
-    pruefe: (fall) => {
+      'Im Quartal oder in einem der zwei Vorquartale steht eine erste Dosis (Buchstabe A oder V), aber danach keine abschließende Dosis (B oder W) derselben Impfung. Die Folgedosis ist fällig, sobald der Abstand des Impfschemas erreicht ist — die Person daran erinnern. Gesucht wird nur in geladenen Quartalen; eine Dosis andernorts sieht die Datei nicht. Der Betrag ist die Vergütung der abschließenden Dosis.',
+    pruefe: (fall, bestand) => {
       const treffer = new Map<string, Treffer>()
-      for (const l of fall.leistungen) {
-        if (!istImpfziffer(l.gop) || !/[AV]$/.test(l.gop) || l.gop.startsWith('898')) continue
-        const g = grundziffer(l.gop)
-        const schluss = `${g}${l.gop.endsWith('A') ? 'B' : 'W'}`
-        if (!regionalziffer(schluss) || fall.leistungen.some((x) => x.gop === schluss)) continue
-        treffer.set(g, { gop: g, punkte: impfpunkte(schluss, fall.quartal) })
+      // Ältere zuerst: Eine Serie aus dem Vorquartal, die im Quartal abgeschlossen wurde, ist erledigt.
+      const faelle = [2, 1].flatMap((zurueck) => bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck)) ?? [])
+      faelle.push(fall)
+      const alle = faelle.flatMap((f) => f.leistungen)
+      for (const f of faelle) {
+        for (const l of f.leistungen) {
+          if (!istImpfziffer(l.gop) || !/[AV]$/.test(l.gop) || l.gop.startsWith('898')) continue
+          const g = grundziffer(l.gop)
+          const schluss = `${g}${l.gop.endsWith('A') ? 'B' : 'W'}`
+          if (!regionalziffer(schluss) || alle.some((x) => x.gop === schluss && x.datum >= l.datum)) continue
+          treffer.set(g, { gop: g, punkte: impfpunkte(schluss, fall.quartal), ...(f === fall ? {} : { angaben: { bezug: f.quartal } }) })
+        }
       }
       return [...treffer.values()]
     },

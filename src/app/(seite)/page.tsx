@@ -60,7 +60,7 @@ const REITER = [
     bild: 'ziffern',
     titel: 'Zifferneingabe mit Tagesprofil',
     text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
-    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Hochrechnung bis Quartalsende', 'Im Tarif Pro: die KI-Frage für unklare Fälle'],
+    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Im Tarif Pro: die KI-Frage für unklare Fälle'],
   },
 ] as const
 

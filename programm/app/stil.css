@@ -346,6 +346,11 @@ html[data-schrift="sehr-gross"] .rahmen { min-height: calc(100vh / 1.25); }
 .ziffernreihe { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ── Gesperrte Treffer, Stand der Dateien, EBM-Hinweis ── */
+.vorschlaege { margin-top: 12px; padding: 12px; border: 1px solid var(--linie); border-radius: 12px; background: var(--grund); }
+.vorschlaege .vorschlagstitel { margin: 0 0 8px; font-size: 14px; }
+.vorschlaege .treffer { background: #fff; }
+.vorschlaege .fuss { margin: 6px 0 0; }
+.was.vorschlag b, .was.vorschlag span { white-space: normal; }
 .treffer li.gesperrt { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 7px 12px; background: var(--grund); }
 .treffer li.gesperrt .ziffer, .treffer li.gesperrt .was b { opacity: 0.55; }
 .treffer li.gesperrt .was span { color: #b91c1c; white-space: normal; }
