@@ -14,7 +14,6 @@ import { REGELN, regel } from '../../kern/kvabrechnung/regeln'
 import type { Dateiinhalt, Hinweis, Hinweiskategorie, Quartal } from '../../kern/kvabrechnung/typen'
 import { imZeitraum, tageAusgeschrieben, tagetext, tagvorsatz } from '../../kern/kvabrechnung/leistungstage'
 import { SUCHGRUND_TEXT, suchePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
-import { dateistandText } from '../../kern/kvabrechnung/dateiwahl'
 import { zeitraumText, type ConPaket } from '../../kern/kvabrechnung/conpaket'
 import { ebmWechsel } from '../../kern/kvabrechnung/programmoberflaeche'
 import { EBM_ERSTELLT, EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
@@ -410,14 +409,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   }),
   pruefung: () => ({
     abschnitte: [
-      versionszeile(),
       seitentitel('pruefung'),
-      h(
-        'div',
-        { class: 'sicher' },
-        h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Alles bleibt auf diesem Rechner'), 'Die Probeabrechnung wird hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert werden — nur auf diesem Rechner — die CON-Pakete (wenn eingeschaltet), die Haken „erledigt“ je Version und die Zifferneingabe. Nach außen geht die Frage, ob es eine neuere Fassung gibt — ohne Daten. Und, nur auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.')
-      ),
       zustand.migration ? migrationshinweis() : null,
       paketkarte(),
       ergebnis(),
@@ -425,7 +417,6 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   }),
   vorhaltepauschale: () => ({
     abschnitte: [
-      versionszeile(),
       seitentitel('vorhaltepauschale'),
       ...vorhalteansicht({
         bestand: zustand.bestand,
@@ -441,7 +432,6 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   }),
   pruefzeiten: () => ({
     abschnitte: [
-      versionszeile(),
       seitentitel('pruefzeiten'),
       ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
@@ -450,19 +440,39 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 
-/** Oben in der Prüfung, fest stehend: gegen welche Version sie läuft. */
-function versionszeile(): HTMLElement | null {
+/** Reiter, die mit der aktiven Version rechnen — oben steht, welche es ist. */
+const VERSIONS_REITER: readonly Reiterkennung[] = ['pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern']
+
+/**
+ * Eine Zeile der Bezugsleiste: gegen welche Version der Reiter rechnet. Die
+ * Dateien selbst stehen nur im Reiter „Dateiupload“ — hier reicht der Name
+ * und der Weg dorthin.
+ */
+function versionsteil(id: Reiterkennung): HTMLElement | null {
   const p = zustand.aktiv
-  if (!p) return null
+  if (!p || !VERSIONS_REITER.includes(id)) return null
+  const b = zustand.bestand
+  const geprueft = zustand.gewaehlt[0]
+  const wofuer =
+    id === 'pruefung' && geprueft && b
+      ? `geprüft wird ${quartalAlsText(geprueft)}${b.quartale.length > 1 ? `, davor ${b.quartale.length - 1} ${b.quartale.length === 2 ? 'Quartal' : 'Quartale'} Vorgeschichte` : ''}`
+      : `Quartale ${zeitraumText(p.von, p.bis)}`
   return h(
     'div',
-    { class: 'versionszeile', role: 'status', id: 'aktive-version' },
-    h('span', { class: 'beschriftung' }, 'Aktive Version'),
-    h('b', { class: 'bezeichnung' }, p.bezeichnung),
-    h('span', {}, `Quartalszeitraum ${zeitraumText(p.von, p.bis)}`),
-    h('span', {}, `hochgeladen am ${paketdatum(p)}`),
-    h('button', { class: 'textknopf', id: 'version-wechseln', click: () => wechsle('dateiupload') }, 'Version wechseln')
+    { class: 'bezug-zeile', role: 'status', id: 'aktive-version', 'data-quartale': String(b?.quartale.length ?? 0), title: `hochgeladen am ${paketdatum(p)}` },
+    h('span', { class: 'was' }, h('span', { class: 'beschriftung' }, 'Aktive Version: '), h('b', { class: 'bezeichnung' }, p.bezeichnung), h('span', { class: 'fuss' }, ` · ${wofuer}`)),
+    h('button', { class: 'textknopf', id: 'version-wechseln', click: () => wechsle('dateiupload') }, 'Im Dateiupload wechseln')
   )
+}
+
+/** Unter dem Titel jedes Reiters, der mit Daten rechnet: aktive Version und Ärzte — je eine Zeile mit Link dorthin, wo man es ändert. */
+function bezugsleiste(id: Reiterkennung): HTMLElement | null {
+  const version = versionsteil(id)
+  const lanr = LANR_REITER.includes(id) ? lanrleisteElement(id, lanrInDatei(), zuDenAerzten) : null
+  if (!version && !lanr) return null
+  // Fehlen die Ärzte, steht der Hinweis groß und für sich.
+  if (lanr && !lanr.classList.contains('bezug-zeile')) return h('div', { id: 'bezug' }, version ? h('div', { class: 'bezug' }, version) : null, lanr)
+  return h('div', { class: 'bezug', id: 'bezug' }, version, lanr)
 }
 
 function migrationshinweis(): HTMLElement {
@@ -485,7 +495,7 @@ function migrationshinweis(): HTMLElement {
 }
 
 /** Die Quartale der aktiven Version und ihre Rolle — oder, ohne aktive Version, der Weg zum Upload. */
-function paketkarte(): HTMLElement {
+function paketkarte(): HTMLElement | null {
   const karte = h('section', { class: 'karte dateien' })
   if (zustand.fehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, zustand.fehler))
   if (!zustand.aktiv) {
@@ -503,45 +513,23 @@ function paketkarte(): HTMLElement {
     return karte
   }
 
-  karte.append(h('h2', {}, '1 · Quartale der aktiven Version'))
+  // Welche Version geprüft wird, steht in der Bezugsleiste; hier nur, was die Prüfung einschränkt.
   const b = zustand.bestand
+  const hinweise: HTMLElement[] = []
   if (b) {
-    const herkunft = new Map<Quartal, GeleseneDatei>()
-    for (const d of zustand.dateien) for (const q of d.inhalt.quartale) herkunft.set(q, d)
-    karte.append(
-      h(
-        'table',
-        {},
-        h('thead', {}, h('tr', {}, h('th', { class: 'b-quartal' }, 'Quartal'), h('th', {}, 'Datei'), h('th', { class: 'b-stand' }, 'Stand'), h('th', { class: 'zahl b-faelle' }, 'Fälle'), h('th', { class: 'b-pruefen' }, 'Rolle'))),
-        h(
-          'tbody',
-          {},
-          ...b.quartale.map((q) =>
-            h(
-              'tr',
-              {},
-              h('td', {}, h('b', {}, quartalAlsText(q))),
-              h('td', { class: 'dateiname' }, herkunft.get(q)?.name ?? ''),
-              h('td', { class: 'stand' }, herkunft.get(q) ? dateistandText(herkunft.get(q)!.name, herkunft.get(q)!.geaendert) : ''),
-              h('td', { class: 'zahl' }, b.faelleIm(q).length.toLocaleString('de-DE')),
-              h('td', {}, zustand.gewaehlt.includes(q) ? h('span', { class: 'rolle prueft' }, 'wird geprüft') : h('span', { class: 'rolle' }, 'Vorgeschichte'))
-            )
-          )
-        )
-      )
-    )
     const fehlend = zustand.gewaehlt[0] ? fehlendeVorquartale(b, zustand.gewaehlt[0]) : []
     if (fehlend.length > 0) {
-      karte.append(
+      hinweise.push(
         h('p', { class: 'warnung', role: 'status' }, `Für die Prüfung von ${quartalAlsText(zustand.gewaehlt[0])} fehlt die Vorgeschichte: ${fehlend.map(quartalAlsText).join(', ')}. Bitte im Reiter „Dateiupload“ ein vollständiges CON-Paket hochladen — bis dahin melden die Regeln, die zurückblicken (Chronikerpauschale, Vorsorge-Fristen, Krankheitsfall), weniger. Sie raten nicht.`)
       )
-    } else if (zustand.gewaehlt[0]) {
-      karte.append(h('p', { class: 'erfolg' }, `Geprüft wird ${quartalAlsText(zustand.gewaehlt[0])} mit vollständiger Vorgeschichte (${b.quartale.length} Quartale). Zu den älteren Quartalen gibt es keine Vorschläge.`))
     }
-    if (zustand.stand && !zustand.stand.speichert) karte.append(h('p', { class: 'fuss oben' }, 'Die Versionen werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'))
-    if (b.uebersprungen > 0) karte.append(h('p', { class: 'fuss oben' }, `${b.uebersprungen} Schein(e) aus Notfalldienst, Vertretung oder belegärztlicher Behandlung wurden nicht geprüft.`))
-    for (const w of new Set(b.warnungen)) karte.append(h('p', { class: 'fuss' }, w))
+    if (zustand.stand && !zustand.stand.speichert) hinweise.push(h('p', { class: 'fuss oben' }, 'Die Versionen werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'))
+    if (b.uebersprungen > 0) hinweise.push(h('p', { class: 'fuss oben' }, `${b.uebersprungen} Schein(e) aus Notfalldienst, Vertretung oder belegärztlicher Behandlung wurden nicht geprüft.`))
+    for (const w of new Set(b.warnungen)) hinweise.push(h('p', { class: 'fuss' }, w))
   }
+  if (!zustand.fehler && hinweise.length === 0) return null
+  karte.classList.add('eng')
+  karte.append(...hinweise)
   return karte
 }
 
@@ -550,11 +538,8 @@ function ergebnis(): HTMLElement | null {
   const alle = zeilen()
   const imBlick = zeilenImBlick()
   const sichtbar = imBlick.filter((z) => zustand.erledigteZeigen || !z.erledigt)
-  const karte = h(
-    'section',
-    {},
-    h('div', { class: 'karte eng' }, h('h2', {}, '2 · Optimierung der Ziffern'), h('p', { class: 'hinweis ohne' }, `${alle.length.toLocaleString('de-DE')} Vorschläge für ${zustand.gewaehlt.map(quartalAlsText).join(', ')} — rot entfernen, grün fehlt, gelb prüfen, lila Potenzial.`))
-  )
+  // Was geprüft wird, steht in der Bezugsleiste; die Kacheln darunter zählen die Vorschläge.
+  const karte = h('section', { class: 'pruefergebnis', id: 'pruefergebnis', 'aria-label': `${alle.length.toLocaleString('de-DE')} Vorschläge für ${zustand.gewaehlt.map(quartalAlsText).join(', ')}` })
   if (alle.length === 0) {
     karte.append(h('p', { class: 'karte' }, 'Die Prüfung hat nichts zu beanstanden und nichts vorzuschlagen.'))
     return karte
@@ -1442,10 +1427,11 @@ function zeichne(fokus?: string): void {
   } else {
     const ansicht = ANSICHTEN[zustand.ansicht]()
     const abschnitte = ansicht.abschnitte.filter((a): a is HTMLElement => !!a)
-    // Jeder Reiter, der eine LANR braucht, zeigt oben die Ärzte aus den Einstellungen — oder den Weg dorthin.
-    if (LANR_REITER.includes(zustand.ansicht)) {
+    // Unter dem Titel: aktive Version und Ärzte aus den Einstellungen — oder der Weg dorthin.
+    const bezug = bezugsleiste(zustand.ansicht)
+    if (bezug) {
       const nachTitel = abschnitte.findIndex((a) => a.classList.contains('seitentitel')) + 1
-      abschnitte.splice(nachTitel, 0, lanrleisteElement(zustand.ansicht, lanrInDatei(), zuDenAerzten))
+      abschnitte.splice(nachTitel, 0, bezug)
     }
     for (const abschnitt of abschnitte) seite.append(abschnitt)
     ziffernfenster = ansicht.fenster ?? null

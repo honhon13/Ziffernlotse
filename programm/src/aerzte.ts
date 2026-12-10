@@ -176,21 +176,30 @@ export function vergissEntwuerfe(): void {
 
 // ── Leiste in den Reitern ───────────────────────────────────────────────────
 
+/**
+ * Die Ärzte aus den Einstellungen, oben im Reiter. Ist alles eingetragen, ist es
+ * eine schlichte Zeile in der Bezugsleiste (`oberflaeche.ts`); fehlen die Ärzte,
+ * ein gut sichtbarer Hinweis mit Knopf. Wozu der Reiter die LANR braucht, steht
+ * im Tooltip — sichtbar nur, wenn etwas zu tun ist.
+ */
 export function lanrleisteElement(reiter: Reiterkennung, inDatei: Iterable<string>, zuDenEinstellungen: () => void): HTMLElement {
   const l = lanrleiste(quelle.aerzte(), reiter, inDatei)
+  const unbekannt = l.unbekannt.length
+    ? h('small', { class: 'unbekannt', id: 'lanr-unbekannt' }, `In der aktiven Version ${l.unbekannt.length === 1 ? 'steht eine LANR' : `stehen ${l.unbekannt.length} LANR`}, die in den Einstellungen fehlt: ${l.unbekannt.join(', ')}.`)
+    : null
+  if (!l.fehlt) {
+    return h(
+      'div',
+      { class: 'bezug-zeile lanrleiste', id: 'lanr-leiste', role: 'status', 'data-reiter': reiter, title: l.zweck },
+      h('span', { class: 'was' }, h('span', { id: 'lanr-text' }, l.text), unbekannt),
+      h('button', { class: 'textknopf', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
+    )
+  }
   return h(
     'div',
-    { class: l.fehlt ? 'lanrleiste fehlt' : 'lanrleiste', id: 'lanr-leiste', role: l.fehlt ? 'alert' : 'status', 'data-reiter': reiter },
-    h('span', { class: 'zeichen', 'aria-hidden': 'true' }, l.fehlt ? '!' : 'LANR'),
-    h(
-      'div',
-      { class: 'was' },
-      h(l.fehlt ? 'strong' : 'span', { id: 'lanr-text' }, l.text),
-      h('small', {}, l.zweck),
-      l.unbekannt.length
-        ? h('small', { class: 'unbekannt', id: 'lanr-unbekannt' }, `In der aktiven Version ${l.unbekannt.length === 1 ? 'steht eine LANR' : `stehen ${l.unbekannt.length} LANR`}, die in den Einstellungen fehlt: ${l.unbekannt.join(', ')}.`)
-        : null
-    ),
-    h('button', { class: l.fehlt ? 'knopf haupt' : 'textknopf', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
+    { class: 'lanrleiste fehlt', id: 'lanr-leiste', role: 'alert', 'data-reiter': reiter },
+    h('span', { class: 'zeichen', 'aria-hidden': 'true' }, '!'),
+    h('div', { class: 'was' }, h('strong', { id: 'lanr-text' }, l.text), h('small', {}, l.zweck), unbekannt),
+    h('button', { class: 'knopf haupt', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
   )
 }

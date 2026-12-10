@@ -160,6 +160,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-10-aufgeraeumt',
+    datum: '2026-12-10',
+    art: 'funktion',
+    kurz: 'Die Reiter sind aufgeräumt: Oben steht in einer Zeile, welche Version und welche Ärzte gelten, mit Link zum Dateiupload und zu den Einstellungen. Die CON-Dateien zeigt nur noch der Dateiupload, die Warnungen der Zifferneingabe stehen in einem Kasten.',
+    tour: [
+      {
+        ansicht: 'pruefung',
+        ziel: '#bezug',
+        titel: 'Version und Ärzte auf einen Blick',
+        text: 'Hier steht, gegen welche Version geprüft wird und für welche Ärzte. Geändert wird beides dort, wo es hingehört: im Dateiupload und in den Einstellungen.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
