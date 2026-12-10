@@ -9,7 +9,7 @@
   "scripts": {
     "bauen": "node bauen.mjs",
     "start": "node bauen.mjs && electron .",
-    "paket:win": "node bauen.mjs && electron-builder --win nsis --x64 --publish never",
+    "paket:win": "node bauen.mjs && node nsis-korrektur.mjs && electron-builder --win nsis --x64 --publish never",
     "paket:mac": "node bauen.mjs && electron-builder --mac dir --arm64 --publish never"
   },
   "devDependencies": {
