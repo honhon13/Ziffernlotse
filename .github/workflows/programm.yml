@@ -318,6 +318,10 @@ jobs:
     needs: [pruefen, bauen]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # actions: write, damit der Lauf seine Artefakte nach dem Veröffentlichen selbst löscht.
+    permissions:
+      contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.pruefen.outputs.version }}
@@ -357,3 +361,12 @@ jobs:
           else
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           fi
+      - name: Artefakte dieses Laufs löschen
+        # Die Installer liegen jetzt im Release. Die Artefakte (zusammen rund 370 MB) belegen sonst
+        # bis zum Ablauf das Speicherkontingent für Actions (500 MB); schon zwei Bauten am Tag füllen es.
+        # Ein Fehler hier darf die fertige Veröffentlichung nicht als gescheitert markieren.
+        continue-on-error: true
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "Artefakt $id gelöscht."
+          done
