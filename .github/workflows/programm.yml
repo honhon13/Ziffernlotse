@@ -334,7 +334,7 @@ jobs:
         run: |
           if [ "${{ matrix.ziel }}" = "win" ]; then dateien="Ziffernlotse-Setup.exe"; else dateien="Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip"; fi
           for name in $dateien; do
-            datei="programm/ausgabe/$name"
+            datei="ausgabe/$name"
             test -f "$datei" || { echo "$datei fehlt."; exit 1; }
             for versuch in 1 2 3 4; do
               if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
