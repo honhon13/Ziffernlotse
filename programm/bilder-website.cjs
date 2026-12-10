@@ -78,7 +78,7 @@ dienst.listen(0, '127.0.0.1', () => {
       console.log(JSON.stringify(await hoch(paket(['2026-1', '2026-2', '2026-3', '2026-4'], false), 'erste Probeabrechnung', true)).slice(0, 200))
       console.log(JSON.stringify(await hoch(paket(['2026-1', '2026-2', '2026-3', '2026-4'], true), 'nach Korrektur', true)).slice(0, 200))
       await reiter('Dateiupload'); await warte(800); await bild('dateiupload')
-      await reiter('Prüfung'); await warte(1500); await js(`(() => { const h = [...document.querySelectorAll('h2')].find((x) => x.textContent.includes('Optimierung')); h && h.scrollIntoView() })()`); await bild('pruefung')
+      await reiter('Prüfung'); await warte(1500); await bild('pruefung')
       await reiter('Vorhaltepauschale'); await warte(1200); await bild('vorhaltepauschale')
       await reiter('Prüfzeiten GKV'); await warte(1200); await bild('pruefzeiten')
       await reiter('Zifferneingabe'); await warte(1200); await js(`(() => { const t = document.querySelector('input[type=date]'); t.value = '2026-11-12'; t.dispatchEvent(new Event('change', { bubbles: true })); t.dispatchEvent(new Event('input', { bubbles: true })) })()`); await warte(800); await js(`document.getElementById('tagesprofil').scrollIntoView()`); await bild('ziffern')

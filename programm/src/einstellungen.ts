@@ -240,7 +240,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Daten auf diesem Rechner',
-      'Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten.',
+      'Die Probeabrechnung wird nur hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten. Nach außen geht nur die Frage nach einer neueren Fassung (ohne Daten) und, auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.',
       schalter(
         'abrechnungen-speichern',
         e.werte.abrechnungenSpeichern,

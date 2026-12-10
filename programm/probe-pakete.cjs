@@ -127,8 +127,9 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(geladen.ok && geladen.erledigt.includes(VP1) && geladen.erledigt.includes(IMPF2), 'Migration: die bisherigen Haken gehören jetzt zu v01')
         pruefe(!fs.existsSync(path.join(ordner, 'abrechnungen')), 'Migration: der alte Ordner ist weg')
         pruefe((await js(`localStorage.getItem('ziffernlotse.erledigt')`)) === null, 'Migration: die alten Haken im Fenster sind weg')
-        await bis(`document.getElementById('aktive-version')?.innerText.includes('CON_2025Q4-2026Q3_v01_2026-12-01')`, 'Prüfung: die feste Infozeile nennt die aktive Version')
-        pruefe(/Quartalszeitraum 4\/2025 – 3\/2026/.test(await js(`document.getElementById('aktive-version').innerText`)), 'Prüfung: die Infozeile nennt den Quartalszeitraum')
+        await bis(`document.getElementById('aktive-version')?.innerText.includes('CON_2025Q4-2026Q3_v01_2026-12-01')`, 'Prüfung: die Infozeile unter dem Titel nennt die aktive Version')
+        pruefe(/geprüft wird 3\/2026, davor 3 Quartale Vorgeschichte/.test(await js(`document.getElementById('aktive-version').innerText`)), 'Prüfung: die Infozeile nennt das geprüfte Quartal und die Vorgeschichte')
+        pruefe(await js(`!document.querySelector('.karte.dateien table') && !!document.getElementById('version-wechseln')`), 'Prüfung: keine Dateiliste, nur der Link zum Dateiupload')
         pruefe((await text()).includes('jetzt die Version CON_2025Q4-2026Q3_v01'), 'Prüfung: ein Hinweis sagt, was aus den bisherigen Dateien wurde')
         pruefe((await haken('03000', '1 · Erfunden1, Probe')) === true, 'Prüfung: der übernommene Haken ist gesetzt')
 

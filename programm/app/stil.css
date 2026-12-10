@@ -642,3 +642,20 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 .arzt .umfang { display: flex; align-items: center; gap: 8px; }
 .arzt .umfang select { min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 8px; background: #fff; }
 .feldzeile input[type="number"] { width: 120px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; }
+
+/* Bezugsleiste unter dem Titel: aktive Version und Ärzte, je eine schlichte Zeile mit Link dorthin, wo man es ändert. */
+.bezug { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--linie); border-bottom: 1px solid var(--linie); padding: 6px 0; margin: -4px 0 16px; font-size: 13px; color: var(--tinte-2); }
+.bezug-zeile { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.bezug-zeile .was { flex: 1 1 320px; overflow-wrap: anywhere; }
+.bezug-zeile .beschriftung { color: var(--tinte-3); }
+.bezug-zeile .bezeichnung { color: var(--tinte); font-variant-numeric: tabular-nums; }
+.bezug-zeile .fuss { font-size: 13px; }
+.bezug-zeile .textknopf { padding: 2px 0; color: var(--marke); }
+.bezug-zeile.lanrleiste { background: none; border: 0; border-radius: 0; padding: 0; margin: 0; font-size: 13px; }
+.bezug-zeile.lanrleiste .unbekannt { display: block; margin-top: 2px; }
+.bezug-zeile .was > * { display: inline; }
+.warnliste { padding-left: 12px; }
+.warnliste ul { margin: 0; padding-left: 18px; }
+.warnliste li + li { margin-top: 4px; }
+.warnliste li.ueber { font-weight: 600; }
+@media print { .bezug { border: 0; } .bezug .textknopf { display: none; } }

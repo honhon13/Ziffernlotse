@@ -407,6 +407,14 @@ function kennzahl(titel: string, wert: number, grenze: number, text: string, fus
   return h('div', { class: `kennzahl ${ampelVon(wert, grenze)}` }, h('p', { class: 'titel' }, titel), h('p', { class: 'wert' }, text), balken(wert, grenze), h('p', { class: 'fussnote' }, fuss))
 }
 
+/** Die Warnungen zum Zeitprofil in einem Kasten statt je einem Balken — die Kennzahlen darunter zeigen dieselben Werte. */
+function warnkasten(warnungen: readonly { stufe: string; text: string }[]): HTMLElement | null {
+  if (warnungen.length === 0) return null
+  const ueber = warnungen.some((w) => w.stufe === 'ueber')
+  if (warnungen.length === 1) return h('p', { class: ueber ? 'fehler' : 'warnung', id: 'zeit-warnungen' }, warnungen[0].text)
+  return h('div', { class: `${ueber ? 'fehler' : 'warnung'} warnliste`, id: 'zeit-warnungen' }, h('ul', {}, ...warnungen.map((w) => h('li', { class: w.stufe === 'ueber' ? 'ueber' : '' }, w.text))))
+}
+
 function preisText(gop: string, anzahl: number): string {
   const cent = ebmPreisCent(gop)
   if (cent === null) return ''
@@ -1195,7 +1203,8 @@ export function ziffernansicht(bestand: Gesamtbestand | null, paket: ConPaket | 
   }
   const kopfzeile = h(
     'div',
-    { class: 'ziffernkopf' },
+    // „seitentitel“: Darunter setzt die Oberfläche die Bezugsleiste (aktive Version, Ärzte).
+    { class: 'ziffernkopf seitentitel' },
     h('div', {}, h('h2', {}, 'Zifferneingabe'), h('p', { class: 'fuss' }, `Zeitprofil der Praxis · Prüfzeiten laut EBM ${EBM_STAND} · auf diesem Rechner gespeichert`)),
     h(
       'nav',
@@ -1220,7 +1229,7 @@ export function ziffernansicht(bestand: Gesamtbestand | null, paket: ConPaket | 
     abschnitte: [
       kopfzeile,
       z.lademeldung ? h('p', { class: 'warnung', role: 'alert' }, z.lademeldung) : null,
-      ...s.warnungen.map((w) => h('p', { class: w.stufe === 'ueber' ? 'fehler' : 'warnung' }, w.text)),
+      warnkasten(s.warnungen),
       kennzahlen,
       eintragskarte(heute),
       tagesprofilkarte(bild),
