@@ -664,3 +664,29 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 .warnliste li + li { margin-top: 4px; }
 .warnliste li.ueber { font-weight: 600; }
 @media print { .bezug { border: 0; } .bezug .textknopf { display: none; } }
+
+/* Fällig-Liste und Bilanz */
+.kachel.neutral { --akzent: var(--marke); background: var(--flaeche); border-color: var(--linie); color: var(--tinte-2); }
+.kachel.ruhig { cursor: default; }
+.faellig-person > header .zeile { align-items: center; }
+.faellig-person > header .zeile h3 { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.faellig-person > header .faellig-eintragen { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.faellig-posten { grid-template-columns: 96px auto 1fr auto; align-items: center; }
+.faellig-posten .marke { justify-self: start; }
+.faellig-posten .geld { display: flex; flex-direction: column; align-items: flex-end; }
+.faellig-posten .textknopf { margin-left: 0; padding: 2px 0; }
+.marke.faellig-unsicher { margin-left: 8px; border-color: var(--gelb-rand); background: var(--gelb-hell); color: var(--gelb-tinte); font-weight: 500; }
+.bilanz-kopf .kopfzeile b { font-size: 18px; }
+.bilanz-kopf .vp-stufe { margin: 4px 0 6px; font-size: 14px; color: var(--tinte-2); }
+.bilanz-kopf .vp-stufe b { color: var(--tinte); }
+.bilanz-tabelle td.zahl b, .bilanz-tabelle td.zahl small { display: block; }
+.bilanz-tabelle td.zahl small { color: var(--tinte-3); font-size: 12px; }
+.bilanz-regeln { list-style: none; margin: 8px 0 0; padding: 0; }
+.bilanz-regeln li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #f1f5f9; font-size: 14px; }
+.bilanz-regeln li:first-child { border-top: 0; }
+.bilanz-regeln .was { flex: 1 1 auto; min-width: 0; }
+.bilanz-regeln .geld { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tinte-2); }
+@media print {
+  .faellig-eintragen, .faellig-aus, .faellig-mehr { display: none !important; }
+  .faellig-person { break-inside: avoid; }
+}

@@ -188,6 +188,26 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-11-faellig-bilanz',
+    datum: '2026-12-11',
+    art: 'funktion',
+    kurz: 'Zwei neue Reiter: Die „Fällig-Liste“ zeigt je Patient, was beim nächsten Besuch ansteht. Die „Bilanz“ rechnet in Euro aus, was die Hinweise im Quartal gebracht haben.',
+    tour: [
+      {
+        ansicht: 'faellig',
+        ziel: 'reiter:faellig',
+        titel: 'Fällig-Liste',
+        text: 'Für alle Patienten der letzten Quartale: fällige Impfungen, Vorsorge und Pauschalen. Suchen Sie den Patienten, der heute kommt, und öffnen Sie ihn mit einem Klick in der Zifferneingabe.',
+      },
+      {
+        ansicht: 'bilanz',
+        ziel: 'reiter:bilanz',
+        titel: 'Bilanz',
+        text: 'Was aus den Hinweisen der Prüfung geworden ist — umgesetzt, in der Datei bestätigt oder noch offen — und wie das neben dem Preis der Lizenz steht.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

@@ -170,7 +170,7 @@ function erzeugeSpeicher({ einstellungen }) {
 
   function stand() {
     const b = lade()
-    return { pakete: b.pakete, aktiv: kern.aktivesPaket(b)?.id ?? null, speichert: aufPlatte() }
+    return { pakete: b.pakete, aktiv: kern.aktivesPaket(b)?.id ?? null, speichert: aufPlatte(), faelligAus: b.faelligAus ?? [] }
   }
 
   function hochladen(eingabe) {
@@ -289,6 +289,39 @@ function erzeugeSpeicher({ einstellungen }) {
     return { ok: true, basis, neu, zusammenfassung: ergebnis.zusammenfassung, uebernommen: ergebnis.uebernehmen.length, zeilen: ergebnis.zeilen, hinweis: pruefquartal }
   }
 
+  /** Fällig-Liste: Vorschläge ausblenden oder wieder einblenden — gilt über alle Versionen. */
+  function setzeFaelligAus(schluessel, aus) {
+    if (!Array.isArray(schluessel)) return { ok: false }
+    const liste = schluessel.filter((s) => typeof s === 'string' && s.length > 0 && s.length <= 200).slice(0, 100_000)
+    try {
+      setze(kern.setzeFaelligAus(lade(), liste, aus === true))
+      return { ok: true, faelligAus: lade().faelligAus ?? [] }
+    } catch {
+      return { ok: false }
+    }
+  }
+
+  /**
+   * Die Euro-Bilanz eines Prüfquartals aus ALLEN seinen Versionen (`bilanz.ts`);
+   * ohne Quartal das der aktiven Version. `quartale`: wofür es Versionen gibt.
+   */
+  function bilanz(quartal) {
+    const b = lade()
+    const quartale = [...new Set(b.pakete.map((p) => p.bis))].sort().reverse()
+    const gewaehlt = typeof quartal === 'string' && quartale.includes(quartal) ? quartal : (kern.aktivesPaket(b)?.bis ?? quartale[0] ?? null)
+    if (!gewaehlt) return { ok: true, quartale, bilanz: null, unlesbar: [] }
+    const versionen = []
+    const unlesbar = []
+    for (const p of b.pakete.filter((x) => x.bis === gewaehlt)) {
+      try {
+        versionen.push({ id: p.id, bezeichnung: p.bezeichnung, hochgeladen: p.hochgeladen, befunde: befunde(p), erledigt: new Set(b.erledigt[p.id] ?? []) })
+      } catch {
+        unlesbar.push(p.bezeichnung)
+      }
+    }
+    return { ok: true, quartale, bilanz: kern.bilanz(gewaehlt, versionen), unlesbar }
+  }
+
   /** „Probeabrechnungen speichern" eingeschaltet: Was nur im Arbeitsspeicher lag, kommt auf die Platte. */
   function sichere() {
     if (!aufPlatte()) return { ok: false }
@@ -332,7 +365,7 @@ function erzeugeSpeicher({ einstellungen }) {
     }
   }
 
-  return { stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
+  return { stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, setzeFaelligAus, bilanz, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
 }
 
 /** Meldet die Aufrufe an; `nur` lässt nur die eigene Seite des Programms durch. */
@@ -353,6 +386,8 @@ function richtePaketeEin({ ipcMain, nur, einstellungen }) {
   ipcMain.handle('pakete:setzeErledigt', sicher((id, schluessel, erledigt) => s.setzeErledigt(id, schluessel, erledigt)))
   ipcMain.handle('pakete:loescheErledigt', sicher((id) => s.loescheErledigt(id)))
   ipcMain.handle('pakete:vergleiche', sicher((basis, neu) => s.vergleiche(basis, neu)))
+  ipcMain.handle('pakete:setzeFaelligAus', sicher((schluessel, aus) => s.setzeFaelligAus(schluessel, aus)))
+  ipcMain.handle('pakete:bilanz', sicher((quartal) => s.bilanz(quartal)))
   ipcMain.handle('pakete:migriere', sicher((erledigt) => s.migriere(erledigt)))
   ipcMain.handle('pakete:sichere', sicher(() => s.sichere()))
   ipcMain.handle('pakete:nurImArbeitsspeicher', sicher(() => s.nurImArbeitsspeicher()))

@@ -9,7 +9,8 @@
  *   ziffern    die Einträge der Zifferneingabe lesen und speichern (eine Datei
  *              im Datenordner des Programms)
  *   pakete     CON-Pakete (Versionen) hochladen, aktivieren, vergleichen, laden;
- *              Erledigt-Haken je Version
+ *              Erledigt-Haken je Version; ausgeblendete Vorschläge der
+ *              Fällig-Liste; die Euro-Bilanz eines Quartals
  *   einstellungen  Reihenfolge der Reiter, Startansicht, Darstellung lesen und speichern
  *   aerzte     die Ärzte der Praxis mit LANR lesen und speichern (die einzige
  *              Quelle dafür) und hören, wenn sie sich ändern
@@ -38,6 +39,8 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     setzeErledigt: (id, schluessel, erledigt) => ipcRenderer.invoke('pakete:setzeErledigt', id, schluessel, erledigt),
     loescheErledigt: (id) => ipcRenderer.invoke('pakete:loescheErledigt', id),
     vergleiche: (basis, neu) => ipcRenderer.invoke('pakete:vergleiche', basis, neu),
+    setzeFaelligAus: (schluessel, aus) => ipcRenderer.invoke('pakete:setzeFaelligAus', schluessel, aus),
+    bilanz: (quartal) => ipcRenderer.invoke('pakete:bilanz', quartal),
     migriere: (erledigt) => ipcRenderer.invoke('pakete:migriere', erledigt),
     sichere: () => ipcRenderer.invoke('pakete:sichere'),
     nurImArbeitsspeicher: () => ipcRenderer.invoke('pakete:nurImArbeitsspeicher'),
