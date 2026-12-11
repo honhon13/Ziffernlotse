@@ -50,11 +50,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--marke); 
 .balken { display: block; height: 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
 .balken .fuellung { display: block; height: 100%; border-radius: inherit; background: var(--akzent, var(--marke)); transition: width 0.25s; }
 .kachel .kachelstand { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kachel .kachelstand { color: var(--tinte-2); }
 .kachel .kachelstand .balken { margin-bottom: 4px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06); }
-.fortschritt { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; }
-.fortschritt .kopfzeile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; font-size: 14px; color: var(--tinte-2); font-variant-numeric: tabular-nums; }
-.fortschritt .kopfzeile b { color: var(--tinte); font-size: 16px; }
-.fortschritt .balken { height: 10px; }
+.fortschritt { margin-bottom: 10px; }
+.fortschritt .kopfzeile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; font-size: 14px; color: var(--tinte-2); font-variant-numeric: tabular-nums; }
+.fortschritt .kopfzeile b { color: var(--tinte); font-size: 15px; }
+.fortschritt .balken { height: 6px; }
 .fortschritt.fertig { --akzent: var(--gruen); background: var(--gruen-hell); border-color: var(--gruen-rand); }
 .ENTFERNEN { --akzent: var(--rot); background: var(--rot-hell); border-color: var(--rot-rand); color: var(--rot-tinte); }
 .NACHTRAGEN { --akzent: var(--gruen); background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
@@ -64,7 +65,22 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--marke); 
 .leiste input[type="search"] { flex: 1 1 260px; min-height: 42px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 12px; background: #fff; }
 .leiste label.schalter { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
 .gruppe { background: #fff; border: 1px solid var(--linie); border-radius: 16px; overflow: hidden; margin-bottom: 16px; }
-.gruppe > header { position: relative; padding: 12px 16px 12px 24px; border-bottom: 1px solid; }
+.gruppe > header { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 9px 16px 9px 24px; border-bottom: 1px solid; }
+.gruppe > header h3 { font-size: 15px; }
+.gruppe > header p { margin-top: 0; }
+.regeltext { margin: 0; padding: 8px 16px 8px 44px; font-size: 13px; color: var(--tinte-2); background: var(--grund); border-top: 1px solid #f1f5f9; }
+/* Werkzeugleiste der Prüfung: alles in einer Zeile, Zeitraum und Ausgabe als Menü. */
+.leiste.werkzeuge { align-items: center; }
+.leiste.werkzeuge input[type="search"] { flex: 1 1 260px; }
+.leiste.werkzeuge .gliederung { display: inline-flex; gap: 6px; margin-left: auto; }
+details.menue { position: relative; }
+details.menue > summary { list-style: none; display: inline-flex; gap: 6px; align-items: center; }
+details.menue > summary::-webkit-details-marker { display: none; }
+details.menue.gesetzt > summary { border-color: var(--marke); color: var(--marke-dunkel); background: var(--marke-hell); }
+details.menue .menueinhalt { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: 220px; padding: 10px; background: #fff; border: 1px solid var(--linie); border-radius: 12px; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16); display: flex; flex-direction: column; gap: 4px; }
+details.menue .datumsfilter { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.menuepunkt { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; font: inherit; color: var(--tinte); cursor: pointer; }
+.menuepunkt:hover, .menuepunkt:focus-visible { background: var(--marke-hell); }
 .gruppe > header .zeile { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
 .gruppe > header h3 { font-size: 16px; color: var(--tinte); }
 .gruppe > header .summe { font-weight: 600; color: var(--tinte); font-variant-numeric: tabular-nums; }
@@ -169,16 +185,6 @@ dialog.patient > footer .ort { flex: 1; text-align: center; font-size: 13px; col
 textarea { font: inherit; color: inherit; }
 .ziffernkopf { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
 .ziffernkopf h2 { font-size: 20px; }
-.ziffernkopf nav { display: flex; gap: 8px; align-items: center; }
-.ziffernkopf nav b { min-width: 124px; text-align: center; font-variant-numeric: tabular-nums; }
-.ziffernkopf nav .knopf { width: 40px; padding: 0; font-size: 20px; line-height: 1; }
-.kennzahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 14px 0 16px; }
-.kennzahl { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 16px; padding: 14px; }
-.kennzahl .titel { font-size: 12px; font-weight: 500; color: var(--tinte-2); }
-.kennzahl .wert { font-size: 24px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; margin: 2px 0 8px; }
-.kennzahl.gelb .wert { color: #92400e; }
-.kennzahl.rot .wert { color: #b91c1c; }
-.kennzahl .fussnote { font-size: 12px; color: var(--tinte-3); margin-top: 6px; }
 .balken { display: block; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
 .balken span { display: block; height: 100%; border-radius: 999px; background: var(--marke); }
 .balken span.gelb { background: #f59e0b; }
@@ -216,14 +222,6 @@ textarea { font: inherit; color: inherit; }
 input.minuten { width: 84px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; }
 .vorschau { margin-top: 12px; font-size: 14px; color: var(--tinte-2); font-variant-numeric: tabular-nums; }
 .erfolg { background: var(--gruen-hell); border: 1px solid var(--gruen-rand); color: var(--gruen-tinte); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
-.tage details.tag { border: 1px solid var(--linie); border-radius: 12px; background: #fff; margin-top: 8px; }
-.tage details.tag summary { padding: 8px 12px; flex-wrap: wrap; }
-.tage .wann { width: 104px; flex: none; font-size: 14px; }
-.tage summary .balken { flex: 1 1 140px; }
-.tage .dauer { flex: none; min-width: 108px; text-align: right; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
-.tage .dauer.gelb { color: #92400e; }
-.tage .dauer.rot { color: #b91c1c; }
-.tage .quartalsanteil { flex: none; min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
 .tagesziffern { border-top: 1px solid #f1f5f9; }
 .tagesziffern li { display: flex; gap: 12px; align-items: center; padding: 7px 12px; border-top: 1px solid #f1f5f9; }
 .tagesziffern li:first-child { border-top: 0; }
@@ -232,9 +230,17 @@ input.minuten { width: 84px; min-height: 40px; border: 1px solid #cbd5e1; border
 .tageskopf .dauer { flex: none; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .tageskopf .dauer.gelb { color: #92400e; }
 .tageskopf .dauer.rot { color: #b91c1c; }
+/* Das Quartal in einer Zeile unter dem Tagesprofil — alle Tage zeigt „Prüfzeiten GKV“. */
+.quartalszeile { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 10px 0 4px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linie); background: var(--grund); font-size: 14px; font-variant-numeric: tabular-nums; }
+.quartalszeile.gelb { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+.quartalszeile.rot { border-color: #fca5a5; background: var(--rot-hell); color: #991b1b; }
+.quartalszeile > span { flex: 1 1 320px; }
+.quartalszeile .textknopf { color: inherit; white-space: nowrap; padding: 0 4px; }
+details.grundlage > summary { cursor: pointer; font-size: 15px; padding: 0; gap: 4px; min-height: 0; }
+details.grundlage > summary:hover { background: none; text-decoration: underline; }
+details.karte.grundlage { padding: 14px 18px; }
+details.grundlage[open] > summary { margin-bottom: 8px; }
 #tagesprofil .tagesziffern { margin-top: 10px; border: 1px solid var(--linie); border-radius: 12px; max-height: 360px; overflow: auto; }
-.tagwahl { padding: 6px 12px 10px; margin: 0; }
-table.monate tr.summe td { border-top: 2px solid #cbd5e1; font-weight: 700; }
 .sicher.eng { margin-bottom: 12px; font-size: 13px; }
 .karte.ki textarea { display: block; width: 100%; min-height: 84px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; background: #fff; resize: vertical; }
 .gespraech { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
@@ -394,6 +400,17 @@ dialog.einrichtung .sicher { margin: 16px 0 0; }
 dialog.einrichtung label.schalter { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 14px; font-weight: 600; }
 dialog.einrichtung label.schalter small { display: block; font-weight: 400; color: var(--tinte-2); }
 dialog.einrichtung .leiste.unten { justify-content: flex-end; margin-top: 18px; }
+dialog.einrichtung.schritt-2, dialog.einrichtung.schritt-3 { width: min(820px, calc(100vw - 32px)); }
+dialog.einrichtung .karte { margin: 14px 0 0; box-shadow: none; padding: 14px 16px; }
+/* Im Einrichtungsfenster sagen Titel und Satz des Schritts schon, worum es geht. */
+dialog.einrichtung .karte > h2, dialog.einrichtung .karte > p.hinweis { display: none; }
+dialog.einrichtung h2:focus { outline: none; }
+.einrichtungsschritte { display: flex; gap: 6px 18px; flex-wrap: wrap; list-style: none; margin: 4px 0 12px; padding: 0; font-size: 13px; color: var(--tinte-3); }
+.einrichtungsschritte li { display: flex; gap: 6px; align-items: center; }
+.einrichtungsschritte .nummer { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 600; }
+.einrichtungsschritte li.jetzt { color: var(--tinte); font-weight: 600; }
+.einrichtungsschritte li.jetzt .nummer { background: var(--marke); border-color: var(--marke); color: #fff; }
+.einrichtungsschritte li.erledigt .nummer { background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
 @media print { dialog.einrichtung, .lizenzzeile { display: none !important; } }
 
 /* ── Fehler melden, Wünsche äußern (meldung.ts) ───────────────────────────── */

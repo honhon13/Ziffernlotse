@@ -83,7 +83,7 @@ dienst.listen(0, '127.0.0.1', () => {
       // ── 1. Allererster Start ──
       if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
         await js(`document.getElementById('einrichtung-verstanden').click()`)
-        await js(`document.getElementById('einrichtung-fertig').click()`)
+        await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
         await warte(400)
       }
       pruefe(!(await js(karteOffen)), '1. erster Start: keine Karte')

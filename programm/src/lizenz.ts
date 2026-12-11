@@ -301,36 +301,63 @@ export function profilfelder(profil: Profil, aendere: (profil: Profil, fokus: st
 
 // ── Einrichtung beim ersten Start ────────────────────────────────────────────
 
-const einrichtung = { praxisname: '', profil: null as Profil | null, verstanden: false }
+const einrichtung = { praxisname: '', profil: null as Profil | null, verstanden: false, schritt: 1 as 1 | 2 | 3 }
 
-/** Das Fenster des ersten Starts; `null`, sobald die Einrichtung abgeschlossen ist. */
-export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (neu: Programmeinstellungen) => void, zeichne: (fokus?: string) => void): HTMLDialogElement | null {
+/** Was die Schritte 2 und 3 zeigen — die Karten der Einstellungen und des Dateiuploads, unverändert. */
+export interface Einrichtungsteile {
+  /** Ärztinnen und Ärzte mit LANR (speichert sofort, wie in den Einstellungen). */
+  aerzte: () => HTMLElement
+  aerzteZahl: () => number
+  /** Das Hochladen der CON-Dateien (wie im Reiter „Dateiupload“). */
+  upload: () => HTMLElement
+  /** Ist schon eine Version aktiv? */
+  hatVersion: () => boolean
+}
+
+const SCHRITTE = ['Praxis', 'Ärztinnen und Ärzte', 'Probeabrechnung'] as const
+
+/**
+ * Das Fenster des ersten Starts; `null`, sobald die Einrichtung abgeschlossen
+ * ist. Drei Schritte bis zur ersten Prüfung: Praxis (mit dem Hinweis zur
+ * Verantwortung), Ärzte mit LANR, CON-Dateien. Die Schritte 2 und 3 lassen
+ * sich überspringen — dann erinnert der Reiter daran, was fehlt.
+ */
+export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (neu: Programmeinstellungen) => void, zeichne: (fokus?: string) => void, teile: Einrichtungsteile | null = null): HTMLDialogElement | null {
   if (werte.eingerichtet) return null
   const profil = einrichtung.profil ?? werte.profil
-  const fertig = h(
-    'button',
-    {
-      id: 'einrichtung-fertig',
-      class: 'knopf haupt',
-      disabled: !einrichtung.verstanden,
-      click: () => uebernimm({ ...werte, profil, praxisname: einrichtung.praxisname.trim().slice(0, 80), eingerichtet: true }),
-    },
-    'Loslegen'
-  )
-  const fenster = h(
-    'dialog',
-    {
-      class: 'einrichtung',
-      'aria-labelledby': 'einrichtung-titel',
-      // Ohne Einrichtung geht es nicht weiter — Esc schließt das Fenster nicht.
-      cancel: (ereignis) => ereignis.preventDefault(),
-    },
-    h(
-      'div',
-      { class: 'inhalt' },
+  const schritte = teile ? 3 : 1
+  const schritt = Math.min(einrichtung.schritt, schritte)
+  const geheZu = (n: 1 | 2 | 3, fokus?: string) => {
+    einrichtung.schritt = n
+    zeichne(fokus)
+  }
+  const abschliessen = () => uebernimm({ ...werte, profil, praxisname: einrichtung.praxisname.trim().slice(0, 80), eingerichtet: true })
+
+  const zurueck = schritt > 1 ? h('button', { id: 'einrichtung-zurueck', class: 'knopf', click: () => geheZu((schritt - 1) as 1 | 2) }, 'Zurück') : null
+  let weiter: HTMLButtonElement
+  if (schritt < schritte) {
+    const ohneAerzte = schritt === 2 && teile !== null && teile.aerzteZahl() === 0
+    weiter = h('button', { id: 'einrichtung-weiter', class: ohneAerzte ? 'knopf' : 'knopf haupt', disabled: !einrichtung.verstanden, click: () => geheZu((schritt + 1) as 2 | 3, 'einrichtung-titel') }, ohneAerzte ? 'Später eintragen' : 'Weiter')
+  } else {
+    const fertig = !teile || teile.hatVersion()
+    weiter = h('button', { id: 'einrichtung-fertig', class: fertig ? 'knopf haupt' : 'knopf', disabled: !einrichtung.verstanden, click: abschliessen }, !teile ? 'Loslegen' : fertig ? 'Fertig — zur Prüfung' : 'Später hochladen')
+  }
+
+  const fortschritt = teile
+    ? h(
+        'ol',
+        { class: 'einrichtungsschritte', 'aria-label': `Schritt ${schritt} von ${schritte}` },
+        ...SCHRITTE.map((titel, i) => h('li', { class: i + 1 === schritt ? 'jetzt' : i + 1 < schritt ? 'erledigt' : '', 'aria-current': i + 1 === schritt ? 'step' : undefined }, h('span', { class: 'nummer' }, i + 1 < schritt ? '✓' : String(i + 1)), titel))
+      )
+    : null
+
+  const inhalt = h('div', { class: 'inhalt' })
+  if (schritt === 1) {
+    inhalt.append(
       h('img', { src: 'icon.png', alt: '', width: 56, height: 56 }),
-      h('h2', { id: 'einrichtung-titel' }, `Willkommen bei ${PRODUKTNAME}`),
-      h('p', { class: 'hinweis' }, `Drei Angaben, damit die Prüfung zu Ihrer Praxis passt. Alles lässt sich später in den Einstellungen ändern. ${PRODUKTNAME} läuft ${TESTTAGE} Tage zum Testen — ohne Anmeldung.`),
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, `Willkommen bei ${PRODUKTNAME}`),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, `${teile ? 'In drei Schritten zur ersten Prüfung: Praxis, Ärzte, Probeabrechnung.' : 'Drei Angaben, damit die Prüfung zu Ihrer Praxis passt.'} Alles lässt sich später in den Einstellungen ändern. ${PRODUKTNAME} läuft ${TESTTAGE} Tage zum Testen — ohne Anmeldung.`),
       h(
         'div',
         { class: 'feldzeile' },
@@ -360,13 +387,38 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
           checked: einrichtung.verstanden,
           change: (ereignis) => {
             einrichtung.verstanden = (ereignis.target as HTMLInputElement).checked
-            fertig.disabled = !einrichtung.verstanden
+            weiter.disabled = !einrichtung.verstanden
           },
         }),
         h('span', {}, 'Hinweise sind Prüfaufträge, keine Befunde', h('small', {}, `${PRODUKTNAME} zeigt, was nach dem hinterlegten Regelwerk auffällt oder möglich wäre. Ob eine Ziffer gestrichen oder nachgetragen wird, entscheidet die Praxis anhand der Akte — die Verantwortung für die Abrechnung bleibt bei ihr.`))
-      ),
-      h('div', { class: 'leiste unten' }, fertig)
+      )
     )
+  } else if (schritt === 2 && teile) {
+    inhalt.append(
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Ärztinnen und Ärzte der Praxis'),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, 'Geprüft wird die Abrechnung dieser Ärzte; die Prüfzeiten gelten je LANR. Wer jetzt keine LANR zur Hand hat, trägt sie später in den Einstellungen ein.'),
+      teile.aerzte()
+    )
+  } else if (teile) {
+    inhalt.append(
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Die Probeabrechnung hochladen'),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, teile.hatVersion() ? 'Die Version ist aktiv. Mit „Fertig“ öffnet das Ergebnis der Prüfung.' : 'Die .con-Dateien der letzten vier Quartale aus der Praxissoftware — danach öffnet gleich das Ergebnis der Prüfung.'),
+      teile.upload()
+    )
+  }
+  inhalt.append(h('div', { class: 'leiste unten' }, zurueck ?? '', weiter))
+
+  const fenster = h(
+    'dialog',
+    {
+      class: `einrichtung schritt-${schritt}`,
+      'aria-labelledby': 'einrichtung-titel',
+      // Ohne Einrichtung geht es nicht weiter — Esc schließt das Fenster nicht.
+      cancel: (ereignis) => ereignis.preventDefault(),
+    },
+    inhalt
   )
   return fenster
 }

@@ -31,6 +31,13 @@ interface Filter {
 
 const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false }
 
+/** Öffnet die Ansicht auf einem Quartal und Arzt — für den Sprung aus der Zifferneingabe. */
+export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
+  filter.quartal = quartal
+  filter.arzt = lanr ?? ''
+  filter.monat = ''
+}
+
 const zahl = (n: number) => n.toLocaleString('de-DE')
 const tagKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
 const tagLang = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })

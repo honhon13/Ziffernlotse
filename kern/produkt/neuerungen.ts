@@ -208,6 +208,26 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-11-einfacher',
+    datum: '2026-12-11',
+    art: 'funktion',
+    kurz: 'Die Zifferneingabe rechnet die Prüfzeiten jetzt je Arzt und an seiner eigenen Grenze; alle Tage des Quartals stehen nur noch unter „Prüfzeiten GKV“. Die Prüfung ist kürzer: die Kacheln zählen und filtern, Zeitraum und Export sitzen in je einem Menü.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#quartalszeile',
+        titel: 'Zeitprofil je Arzt',
+        text: 'Eingetragen wird für den gewählten Arzt. Diese Zeile zeigt sein Quartal an seiner Grenze; „Alle Tage in Prüfzeiten GKV“ öffnet die ganze Übersicht.',
+      },
+      {
+        ansicht: 'pruefung',
+        ziel: '#pruefergebnis',
+        titel: 'Prüfung aufgeräumt',
+        text: 'Die Kacheln oben zählen und filtern zugleich. Steht in jeder Zeile einer Regel derselbe Satz, steht er nun einmal oben; CSV und Drucken liegen unter „Exportieren“.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

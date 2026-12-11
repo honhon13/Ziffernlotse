@@ -185,3 +185,41 @@ describe('Neue Patienten, anonym angelegt', () => {
     expect(fall?.leistungen).toHaveLength(2)
   })
 })
+
+describe('Prüfzeiten je Arzt in der Zifferneingabe', () => {
+  const A = '111111101'
+  const B = '222222201'
+
+  it('merkt sich den Arzt eines Eintrags und liest ihn wieder', () => {
+    const stand = trageEin(leererStand(), '2026-11-27', [posten('03230', 2)], zaehler(), new Date('2026-11-27T09:00:00Z'), null, A)
+    expect(stand.eintraege[0].lanr).toBe(A)
+    expect(leseLokalenStand(JSON.parse(JSON.stringify(stand))).eintraege[0].lanr).toBe(A)
+    // Eine unbrauchbare Arztnummer fällt weg, der Eintrag bleibt.
+    expect(leseLokalenStand({ eintraege: [{ ...stand.eintraege[0], lanr: '12' }] }).eintraege[0].lanr).toBeUndefined()
+  })
+
+  it('zählt nur die Einträge des gewählten Arztes — ältere ohne Arzt bei jedem', () => {
+    let stand = trageEin(leererStand(), '2026-11-27', [posten('03230', 3)], zaehler(), new Date(), null, A)
+    stand = trageEin(stand, '2026-11-27', [posten('03230', 2)], zaehler(), new Date(), null, B)
+    stand = trageEin(stand, '2026-11-26', [posten('03230', 1)], () => 'alt')
+    expect(quartalsbild(stand, '2026-4', '2026-11-28', null, { lanr: A }).stand.quartal).toBe(40)
+    expect(quartalsbild(stand, '2026-4', '2026-11-28', null, { lanr: B }).stand.quartal).toBe(30)
+    expect(quartalsbild(stand, '2026-4', '2026-11-28').stand.quartal).toBe(60)
+  })
+
+  it('misst das Quartal an der Grenze des Arztes, nicht an 780 Stunden für alle', () => {
+    // 600 Stunden: bei vollem Auftrag unter der Grenze, bei halbem (390 Stunden) darüber.
+    const stand = trageEin(leererStand(), '2026-11-27', [posten('03230', 200, 180)], zaehler(), new Date(), null, A)
+    const voll = quartalsbild(stand, '2026-4', '2026-12-31', null, { lanr: A, quartalsgrenze: 780 * 60 })
+    const halb = quartalsbild(stand, '2026-4', '2026-12-31', null, { lanr: A, quartalsgrenze: 390 * 60 })
+    expect(voll.stand.warnungen.some((w) => w.stufe === 'ueber' && w.text.includes('Quartalsprofil'))).toBe(false)
+    expect(halb.stand.warnungen.find((w) => w.text.includes('Quartalsprofil'))?.text).toContain('390 Std.')
+    expect(vorschaubasis(stand, '2026-11-28', '2026-12-31', null, { lanr: A, quartalsgrenze: 390 * 60 })?.quartalsgrenze).toBe(390 * 60)
+  })
+
+  it('nimmt für einen Arzt keine früher übernommenen Zählwerte der ganzen Praxis', () => {
+    const stand = uebernehmeAbrechnung(leererStand(), '2026-4', [{ tag: '2026-10-02', gop: '03230', anzahl: 12 }], new Date('2026-11-28T10:00:00Z'))
+    expect(quartalsbild(stand, '2026-4', '2026-11-28').grundlage?.art).toBe('gespeichert')
+    expect(quartalsbild(stand, '2026-4', '2026-11-28', null, { lanr: A }).grundlage).toBeNull()
+  })
+})

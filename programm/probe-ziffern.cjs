@@ -208,7 +208,7 @@ dienst.listen(0, '127.0.0.1', () => {
       } else {
         // ── Erster Start: Einrichtung ──
         await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
-        pruefe(await js(`document.getElementById('einrichtung-fertig').disabled`), '„Loslegen" geht erst nach der Bestätigung')
+        pruefe(await js(`document.getElementById('einrichtung-weiter').disabled`), '„Weiter" geht erst nach der Bestätigung')
         pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvno,kvbw,kvb,kvberlin,kvbb,kvhb,kvhh,kvhessen,kvmv,kvn,kvrlp,kvsaarland,kvs,kvsa,kvsh,kvt', 'wählbar sind alle 17 KV-Bezirke')
         await bild('einrichtung')
         await tippe('#einrichtung-praxis', 'Praxis Probe am Markt')
@@ -216,8 +216,14 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.querySelector('dialog.einrichtung').innerText.includes('Erprobt ist der Leser bisher an Dateien aus InterARZT')`, 'ein anderes Praxissystem bringt den Hinweis auf den erprobten Leser')
         pruefe((await js(`document.getElementById('einrichtung-praxis').value`)) === 'Praxis Probe am Markt', 'der getippte Praxisname bleibt beim Wechsel der Auswahl stehen')
         await klick('#einrichtung-verstanden')
+        await klick('#einrichtung-weiter')
+        await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-2')`, 'Schritt 2 fragt nach den Ärzten')
+        pruefe(await js(`!!document.querySelector('dialog.einrichtung #arzt-neu-lanr')`), 'die Ärzte lassen sich gleich in der Einrichtung eintragen')
+        await klick('#einrichtung-weiter')
+        await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-3')`, 'Schritt 3 bietet den Upload an')
+        pruefe(await js(`!!document.querySelector('dialog.einrichtung #con-dateien')`), 'die CON-Dateien lassen sich gleich in der Einrichtung hochladen')
         await klick('#einrichtung-fertig')
-        await bis(`!document.querySelector('dialog.einrichtung')`, 'nach „Loslegen" ist die Einrichtung geschlossen')
+        await bis(`!document.querySelector('dialog.einrichtung')`, 'nach „Später hochladen" ist die Einrichtung geschlossen')
         await warte(300)
         const eingerichtet = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
         pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
@@ -228,6 +234,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
         await knopf('Zifferneingabe')
         await bis(`!!document.getElementById('ziffernsuche')`, 'Zifferneingabe öffnet sich')
+        pruefe(await js(`!!document.getElementById('quartalszeile') && !document.querySelector('.kennzahlen, .tage')`), 'das Quartal steht in einer Zeile, die Liste aller Tage nur noch unter „Prüfzeiten GKV“')
         await bild('leer')
         // Suchen und in die Auswahl nehmen.
         await tippe('#ziffernsuche', 'Gespräch')

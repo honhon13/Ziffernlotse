@@ -90,7 +90,7 @@ dienst.listen(0, '127.0.0.1', () => {
     const posten = (nr) => js(`[...document.querySelectorAll('.faellig-person[data-patient="${nr}"] .faellig-posten .ziffer')].map((z) => z.textContent)`)
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
-      await js(`document.getElementById('einrichtung-fertig').click()`)
+      await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
       await warte(300)
     }
 
