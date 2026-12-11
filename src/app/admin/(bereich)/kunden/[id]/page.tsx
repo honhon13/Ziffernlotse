@@ -4,7 +4,10 @@ import { alsTag } from '@kern/produkt/lizenzstand'
 import { ladeKunde, ladeProtokoll, lizenzenVon, zahlungenVon } from '@/lib/admin/daten'
 import { TT_MM_JJJJ, abstand, euro, gebuehrFehlt, gebuehrText, lizenzStatus, zahlt, zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
-import { kundeAktivSetzen, kundeLoeschen } from '../../../aktionen'
+import { kontoEntfernen, kontoGeraeteAbmelden, kontoSpeichern, kundeAktivSetzen, kundeLoeschen } from '../../../aktionen'
+import { kontoVon } from '@/lib/admin/konten'
+import { zufallsPasswort } from '@/lib/admin/passwort'
+import { emailEingerichtet } from '@/lib/lizenzdienst'
 import { KundenMarke, LizenzMarke, Meldung, Seitenkopf, TarifMarke, type Suche } from '../../../teile'
 import { Bestaetigen } from '../../../werkzeuge'
 import { KundeFormular } from '../formular'
@@ -16,7 +19,8 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
   const id = Number((await params).id)
   const kunde = Number.isInteger(id) && id > 0 ? await ladeKunde(id) : null
   if (!kunde) notFound()
-  const [lizenzen, zahlungen, verlauf] = await Promise.all([lizenzenVon(id), zahlungenVon(id), ladeProtokoll(20, `kunde:${id}`)])
+  const [lizenzen, zahlungen, verlauf, konto] = await Promise.all([lizenzenVon(id), zahlungenVon(id), ladeProtokoll(20, `kunde:${id}`), kontoVon(id)])
+  const versand = emailEingerichtet()
   const heute = alsTag(Date.now())
   const umsatz = zahlungen.filter((z) => !z.erstattet).reduce((s, z) => s + z.netto_cent, 0)
 
@@ -121,6 +125,54 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
       ) : null}
 
       <div className="karte">
+        <h2>
+          Anmeldung im Programm{' '}
+          <small>
+            {konto
+              ? `${konto.muss_aendern ? 'Startpasswort noch nicht geändert' : 'eigenes Passwort gesetzt'} · ${konto.geraete === 1 ? '1 Rechner angemeldet' : `${konto.geraete} Rechner angemeldet`}${konto.letzte_anmeldung ? ` · zuletzt angemeldet ${zeitpunkt(konto.letzte_anmeldung)}` : ''}`
+              : 'noch kein Konto'}
+          </small>
+        </h2>
+        <form action={kontoSpeichern} className="formular">
+          <input type="hidden" name="id" value={kunde.id} />
+          <div className="reihe">
+            <label className="feld">
+              E-Mail-Adresse für die Anmeldung
+              <input type="email" name="konto_email" defaultValue={konto?.email ?? kunde.email} maxLength={200} required autoComplete="off" />
+            </label>
+            <label className="feld">
+              {konto ? 'Neues Startpasswort' : 'Startpasswort'}
+              <small>{konto ? 'Leer lassen, um nur die E-Mail-Adresse zu ändern. Ein neues Startpasswort muss die Praxis bei der nächsten Anmeldung ändern.' : 'Mindestens 12 Zeichen. Vorschlag zufällig erzeugt.'}</small>
+              <input type="text" name="konto_passwort" defaultValue={konto ? '' : zufallsPasswort()} required={!konto} minLength={12} maxLength={200} autoComplete="off" className="mono" />
+            </label>
+          </div>
+          <label className="feld" style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500 }}>
+            <input type="checkbox" name="konto_senden" value="ja" defaultChecked={versand} disabled={!versand} style={{ width: 18, height: 18 }} />
+            {versand ? 'Ein neues Startpasswort per E-Mail an die Praxis schicken' : 'Versand per E-Mail nicht eingerichtet (RESEND_API_KEY / LIZENZ_ABSENDER) — Startpasswort bitte selbst weitergeben'}
+          </label>
+          <div className="knoepfe">
+            <button type="submit" className="knopf haupt klein">
+              {konto ? 'Speichern' : 'Konto anlegen'}
+            </button>
+          </div>
+        </form>
+        {konto ? (
+          <div className="knoepfe" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <form action={kontoGeraeteAbmelden}>
+              <input type="hidden" name="id" value={kunde.id} />
+              <Bestaetigen frage="Alle Rechner dieser Praxis abmelden? Sie müssen sich bei der nächsten Prüfung neu anmelden." className="knopf klein">
+                Alle Rechner abmelden
+              </Bestaetigen>
+            </form>
+            <form action={kontoEntfernen}>
+              <input type="hidden" name="id" value={kunde.id} />
+              <Bestaetigen frage="Konto löschen? Die Praxis kann sich nicht mehr anmelden; angemeldete Rechner verlieren den Zugang bei der nächsten Prüfung.">Konto löschen</Bestaetigen>
+            </form>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="karte">
         <h2>Angaben</h2>
         <KundeFormular kunde={kunde} />
       </div>
@@ -151,7 +203,7 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
           <input type="hidden" name="aktiv" value={kunde.aktiv ? '0' : '1'} />
           {kunde.aktiv ? (
             <>
-              <p style={{ margin: 0 }}>Deaktivieren lässt sich jederzeit rückgängig machen. Der Kunde bleibt mit allen Angaben gespeichert, zählt aber nicht mehr in der MRR.</p>
+              <p style={{ margin: 0 }}>Deaktivieren lässt sich jederzeit rückgängig machen. Der Kunde bleibt mit allen Angaben gespeichert, zählt aber nicht mehr in der MRR. Hat er ein Konto, endet sein Zugang im Programm bei der nächsten Hintergrundprüfung.</p>
               {kunde.lizenzen > 0 ? (
                 <label className="feld" style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500 }}>
                   <input type="checkbox" name="sperren" value="ja" style={{ width: 18, height: 18 }} />

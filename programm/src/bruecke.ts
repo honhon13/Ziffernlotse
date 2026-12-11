@@ -95,6 +95,15 @@ export interface Bruecke {
     /** Fragt den Dienst, ob er die Lizenz für die KI annimmt. */
     pruefeKi(): Promise<{ ok: boolean; meldung?: string; eingerichtet?: boolean }>
   }
+  konto: {
+    stand(): Promise<Kontostand>
+    anmelden(eingabe: { email: string; passwort: string; neu?: string }): Promise<Kontoergebnis>
+    /** Schickt einen Code für ein neues Passwort an die Adresse (wenn es sie gibt). */
+    code(email: string): Promise<{ ok: boolean; meldung?: string }>
+    zuruecksetzen(eingabe: { email: string; code: string; neu: string }): Promise<Kontoergebnis>
+    abmelden(): Promise<{ ok: true }>
+    beiAenderung(hoerer: () => void): void
+  }
   meldung: {
     /** Ist ein Dienst eingerichtet, der Meldungen annimmt? */
     verfuegbar(): Promise<boolean>
@@ -120,3 +129,19 @@ declare global {
     ziffernlotse?: Bruecke
   }
 }
+
+/** Das Kundenkonto, wie das Fenster es sieht — ohne den Ausweis des Rechners. */
+export interface Kontostand {
+  /** Dieser Bau kennt einen Dienst — sonst gibt es keine Anmeldung. */
+  dienst: boolean
+  angemeldet: boolean
+  email: string | null
+  /** Wann der Dienst zuletzt geantwortet hat (ISO). */
+  geprueft: string | null
+  /** Warum die Anmeldung endete — vom Dienst. */
+  hinweis: string | null
+}
+
+export type Kontoergebnis =
+  | { ok: true; bezirkGewechselt: string | null }
+  | { ok: false; meldung: string | null; mussAendern?: boolean }

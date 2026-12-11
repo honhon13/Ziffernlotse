@@ -29,6 +29,10 @@
  * Fenster kann ihn eintragen und entfernen, aber nicht lesen — es sieht nur,
  * was gilt. Der Dienst prüft die Unterschrift, das Datum, den Zusatz „KI" und
  * seine Sperrliste.
+ *
+ * ── Kundenkonto ─────────────────────────────────────────────────────────────
+ * Anmeldung mit E-Mail und Passwort; das Programm holt sich den Schlüssel
+ * dann selbst und fragt gelegentlich im Hintergrund nach (`konto.cjs`).
  */
 
 const { app, BrowserWindow, ipcMain, session, shell } = require('electron')
@@ -36,7 +40,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
-const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, setzeLizenz } = require('./lizenz.cjs')
+const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, setzeLizenz, uebernimmSchluessel } = require('./lizenz.cjs')
+const { richteKontoEin } = require('./konto.cjs')
 const { richtePaketeEin } = require('./pakete.cjs')
 
 const MAX_SPEICHER_BYTES = 8 * 1024 * 1024
@@ -243,6 +248,34 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
     return antwort.ok ? { ok: true, stand: { ...antwort.stand, dienst: KI_ADRESSE !== null } } : antwort
   }))
   ipcMain.handle('lizenz:entferne', nur(() => ({ ok: true, stand: { ...entferneLizenz(bezirk()).stand, dienst: KI_ADRESSE !== null } })))
+  // ── Kundenkonto (konto.cjs) ────────────────────────────────────────────────
+  // Die vierte Ausnahme vom „kein Netzwerk": die Anmeldung mit E-Mail und
+  // Passwort und danach gelegentlich eine Prüfung im Hintergrund.
+  const konto = richteKontoEin({
+    dienst,
+    bezirk,
+    uebernimm: uebernimmSchluessel,
+    entferne: () => entferneLizenz(bezirk()),
+    lizenz: () => lizenzstand(bezirk()),
+    setzeBezirk: (region) => {
+      const e = leseDatei(einstellungsdatei()) ?? {}
+      schreibeEinstellungen({ ...e, profil: { ...kern.leseProfil(e.profil), region } })
+    },
+    geaendert: () => {
+      for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')
+    },
+  })
+  ipcMain.handle('konto:stand', nur(() => konto.stand()))
+  ipcMain.handle('konto:anmelden', nur((_e, eingabe) => konto.anmelden(eingabe)))
+  ipcMain.handle('konto:code', nur((_e, email) => konto.code(email)))
+  ipcMain.handle('konto:zuruecksetzen', nur((_e, eingabe) => konto.zuruecksetzen(eingabe)))
+  ipcMain.handle('konto:abmelden', nur(() => konto.abmelden()))
+  // Kurz nach dem Start und danach alle sechs Stunden nachsehen, ob eine Prüfung fällig ist (meist nicht).
+  // Nur im Entwicklungslauf lässt sich der Takt verkürzen (`probe-konto.cjs`).
+  const takt = (!app.isPackaged && Number(process.env.ZL_PROBE_PRUEFTAKT)) || 6 * 60 * 60 * 1000
+  setTimeout(() => void konto.pruefe().catch(() => {}), Math.min(15_000, takt)).unref?.()
+  setInterval(() => void konto.pruefe().catch(() => {}), takt).unref?.()
+
   // Fragt den Dienst, ob er die Lizenz für die KI annimmt (Sperrliste, Einrichtung) — nur auf Knopfdruck.
   ipcMain.handle('lizenz:pruefeKi', nur(async () => {
     if (!KI_ADRESSE) return { ok: false, meldung: 'In dieser Fassung des Programms ist kein Dienst für die KI-Frage eingerichtet.' }

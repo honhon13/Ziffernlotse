@@ -153,6 +153,12 @@ dienst.listen(0, '127.0.0.1', () => {
     try {
       if (abgelaufen) {
         // ── Nach dem Testzeitraum: gesperrt, bis eine Lizenz eingetragen ist ──
+        // Nach dem Testzeitraum erscheint beim Start die Anmeldung — ohne „Ohne Anmeldung testen“.
+        await bis(`!!document.querySelector('dialog.anmeldung[open]')`, 'nach dem Testzeitraum erscheint beim Start die Anmeldung')
+        pruefe(!(await js(`!!document.getElementById('anmeldung-testen')`)), 'überspringen lässt sie sich dann nicht mehr')
+        await klick('#anmeldung-schluessel')
+        await bis(`!document.querySelector('dialog.anmeldung') && !!document.getElementById('lizenz-eingabe')`, '„Ich habe einen Lizenzschlüssel“ führt zum Schlüsselfeld')
+        await knopf('Prüfung')
         await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet')`, 'nach 30 Tagen ohne Lizenz ist die Prüfung gesperrt')
         pruefe(!(await js(`!!document.querySelector('input[type=file]')`)), 'gesperrt gibt es kein Feld zum Laden einer Probeabrechnung')
         await bild('gesperrt')
@@ -207,6 +213,9 @@ dienst.listen(0, '127.0.0.1', () => {
         await bild('nach-zuruecksetzen')
       } else {
         // ── Erster Start: Einrichtung ──
+        // Ohne Lizenz kommt zuerst die Anmeldung mit dem Kundenkonto; im Test lässt sie sich überspringen (probe-konto.cjs prüft sie).
+        await bis(`!!document.querySelector('dialog.anmeldung[open]')`, 'beim ersten Start erscheint die Anmeldung')
+        await klick('#anmeldung-testen')
         await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
         pruefe(await js(`document.getElementById('einrichtung-weiter').disabled`), '„Weiter" geht erst nach der Bestätigung')
         pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvno,kvbw,kvb,kvberlin,kvbb,kvhb,kvhh,kvhessen,kvmv,kvn,kvrlp,kvsaarland,kvs,kvsa,kvsh,kvt', 'wählbar sind alle 17 KV-Bezirke')

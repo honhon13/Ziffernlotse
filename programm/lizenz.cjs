@@ -92,6 +92,23 @@ function setzeLizenz(eingabe, region) {
   return { ok: true, stand: lizenzstand(region) }
 }
 
+/**
+ * Ein Schlüssel vom Dienst (Anmeldung mit Kundenkonto): nur die Unterschrift
+ * wird geprüft. Ob er heute gilt und für welchen Bezirk, zeigt danach der Stand
+ * — auch ein abgelaufener Schlüssel wird verwahrt, damit das Programm sagt, warum.
+ */
+function uebernimmSchluessel(eingabe) {
+  if (typeof eingabe !== 'string') return { ok: false, meldung: 'Der Dienst hat keinen Lizenzschlüssel geschickt.' }
+  if (OEFFENTLICH.length === 0) return { ok: false, meldung: 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.' }
+  const schluessel = kern.normalisiere(eingabe)
+  const lizenz = kern.pruefeSchluessel(schluessel, OEFFENTLICH)
+  if (!lizenz) return { ok: false, meldung: 'Der Lizenzschlüssel vom Dienst passt nicht zu dieser Fassung des Programms. Bitte das Programm aktualisieren.' }
+  const merk = merkzettel()
+  const neu = merk.schluessel !== schluessel
+  if (neu && !schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute, schluessel })) return { ok: false, meldung: 'Die Lizenz ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
+  return { ok: true, neu, regionen: lizenz.regionen }
+}
+
 function entferneLizenz(region) {
   const merk = merkzettel()
   schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute })
@@ -113,4 +130,4 @@ function meldeAusweis() {
   return merk.schluessel && kern.pruefeSchluessel(merk.schluessel, OEFFENTLICH) ? merk.schluessel : null
 }
 
-module.exports = { lizenzstand, setzeLizenz, entferneLizenz, kiAusweis, meldeAusweis }
+module.exports = { lizenzstand, setzeLizenz, uebernimmSchluessel, entferneLizenz, kiAusweis, meldeAusweis }

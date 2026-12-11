@@ -13,7 +13,8 @@ import { zeile, zeilen } from '@/lib/admin/db'
 import { gebuehrText, istGebuehr } from '@/lib/admin/kennzahlen'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
-import { sendeSchluessel, signiere } from '@/lib/lizenzdienst'
+import { sendeSchluessel, sendeZugangsdaten, signiere } from '@/lib/lizenzdienst'
+import { kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, setzeKonto } from '@/lib/admin/konten'
 import { nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlicheErneut } from '@/lib/admin/rechtstexte'
 import { RECHTSTEXT_MAX, RECHTSTEXTE, hatInhalt, istRechtstextArt, saeubere, type RechtstextArt } from '@/lib/rechtstext'
 
@@ -148,6 +149,41 @@ export async function kundeLoeschen(f: FormData): Promise<void> {
   zurueck('/admin/kunden', 'ok', `„${kunde.praxis}" gelöscht.`)
 }
 
+// ── Kundenkonto (Anmeldung im Programm) ──────────────────────────────────────
+
+/** E-Mail ändern und/oder neues Startpasswort vergeben. */
+export async function kontoSpeichern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const kunde = id ? await ladeKunde(id) : null
+  if (!kunde) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
+  const pfad = `/admin/kunden/${id}`
+  const email = text(f, 'konto_email', 200).toLowerCase()
+  const passwort = String(f.get('konto_passwort') ?? '').trim().slice(0, 200)
+  const fehler = await setzeKonto(id, email, passwort)
+  if (fehler) zurueck(pfad, 'fehler', fehler)
+  await protokolliere(admin.email, passwort ? 'Konto: Startpasswort vergeben' : 'Konto geändert', `kunde:${id}`, email)
+  if (!passwort) zurueck(pfad, 'ok', 'Gespeichert.')
+  const versandt = f.get('konto_senden') === 'ja' && (await sendeZugangsdaten(email, kunde.praxis, passwort))
+  zurueck(pfad, 'ok', versandt ? `Startpasswort vergeben und an ${email} geschickt.` : 'Startpasswort vergeben — bitte selbst an die Praxis weitergeben.')
+}
+
+export async function kontoGeraeteAbmelden(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const n = await meldeGeraeteAb(id)
+  await protokolliere(admin.email, 'Konto: Rechner abgemeldet', `kunde:${id}`, `${n}`)
+  zurueck(`/admin/kunden/${id}`, 'ok', `${n === 1 ? '1 Rechner' : `${n} Rechner`} abgemeldet — sie müssen sich bei der nächsten Prüfung neu anmelden.`)
+}
+
+export async function kontoEntfernen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const weg = await loescheKonto(id)
+  if (weg) await protokolliere(admin.email, 'Konto gelöscht', `kunde:${id}`)
+  zurueck(`/admin/kunden/${id}`, 'ok', weg ? 'Konto gelöscht. Angemeldete Rechner verlieren den Zugang bei der nächsten Prüfung.' : 'Es gab kein Konto.')
+}
+
 // ── Lizenzen ─────────────────────────────────────────────────────────────────
 
 /** Lizenz von Hand: legt sie an und stellt den Schlüssel aus. */
@@ -170,6 +206,14 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
   const nr = text(f, 'nr', 40) || (await naechsteNummer(new Date().getFullYear()))
   if (!/^[A-Z0-9-]{4,40}$/.test(nr)) zurueck(zurueckPfad, 'fehler', 'Die Lizenznummer darf nur aus Großbuchstaben, Ziffern und „-" bestehen.')
   if (await ladeLizenz(nr)) zurueck(zurueckPfad, 'fehler', `Die Nummer ${nr} gibt es schon.`)
+  // Anmeldung im Programm: E-Mail und Startpasswort. Ein bestehendes Konto bleibt, außer es gibt ein neues Startpasswort.
+  const kontoEmail = text(f, 'konto_email', 200)
+  const kontoPasswort = String(f.get('konto_passwort') ?? '').trim().slice(0, 200)
+  const kontoAendern = kontoPasswort !== '' || !(await kontoVon(kunde.id))
+  if (kontoAendern) {
+    const mangel = await kontoMangel(kunde.id, kontoEmail, kontoPasswort)
+    if (mangel) zurueck(zurueckPfad, 'fehler', mangel)
+  }
 
   const lizenz: Lizenz = { nr, kunde: kunde.praxis, bis, merkmale: [...tarif(tarifId).merkmale], regionen: [region], ausgestellt: alsTag(Date.now()) }
   let schluessel: string | null
@@ -189,7 +233,17 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
   }
   if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell')`, [nr, schluessel, tarifId, bis])
   await protokolliere(admin.email, 'Lizenz angelegt', nr, `${kunde.praxis}, ${tarif(tarifId).name} bis ${bis}${schluessel ? '' : ' (ohne Schlüssel: LIZENZ_PRIVAT fehlt)'}`)
-  zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.')
+  let kontoText = ''
+  if (kontoAendern) {
+    const fehler = await setzeKonto(kunde.id, kontoEmail, kontoPasswort)
+    if (fehler) kontoText = ` Das Konto ließ sich nicht speichern: ${fehler}`
+    else {
+      await protokolliere(admin.email, 'Konto: Startpasswort vergeben', `kunde:${kunde.id}`, kontoEmail.toLowerCase())
+      const versandt = f.get('konto_senden') === 'ja' && (await sendeZugangsdaten(kontoEmail.toLowerCase(), kunde.praxis, kontoPasswort))
+      kontoText = versandt ? ` Zugangsdaten an ${kontoEmail.toLowerCase()} geschickt.` : ` Anmeldung für ${kontoEmail.toLowerCase()} eingerichtet — Startpasswort bitte selbst weitergeben.`
+    }
+  }
+  zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', (schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.') + kontoText)
 }
 
 /** Neuer Schlüssel mit neuem Datum (oder demselben, etwa nach Namensänderung). */

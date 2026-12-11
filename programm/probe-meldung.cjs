@@ -82,6 +82,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
     try {
       // Einrichtung überspringen, erfundene Abrechnung laden, Patientenfenster öffnen.
+      await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
       await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'die Einrichtung erscheint')
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)

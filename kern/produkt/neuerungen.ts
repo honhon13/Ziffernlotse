@@ -228,6 +228,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-11-kundenkonto',
+    datum: '2026-12-11',
+    art: 'funktion',
+    kurz: 'Anmelden mit E-Mail und Passwort: Die Lizenz kommt danach von selbst, auch jede Verlängerung. Ein eingetragener Lizenzschlüssel gilt weiter.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#lizenz',
+        titel: 'Kundenkonto',
+        text: 'Unter Lizenz melden Sie sich mit den Zugangsdaten vom Anbieter an. Danach braucht es nur noch gelegentlich eine Internetverbindung; Patientendaten gehen dabei nicht hinaus.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

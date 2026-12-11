@@ -133,9 +133,7 @@ const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${ta
 
 /** Schickt den Schlüssel per E-Mail. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
 export async function sendeSchluessel(a: Ausstellung): Promise<boolean> {
-  const api = process.env.RESEND_API_KEY?.trim()
-  const absender = process.env.LIZENZ_ABSENDER?.trim()
-  if (!api || !absender || !a.email) return false
+  if (!a.email) return false
   const kontakt = anbieter().email
   const name = tarif(a.lizenz.merkmale.includes('ki') ? 'pro' : 'basis').name
   const text = [
@@ -154,17 +152,66 @@ export async function sendeSchluessel(a: Ausstellung): Promise<boolean> {
     'Verlängert sich Ihr Abo, erhalten Sie rechtzeitig einen neuen Schlüssel per E-Mail. Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
     ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
   ].join('\n')
+  return sendeEmail(a.email, `Ihr Lizenzschlüssel für ${PRODUKTNAME} ${name}`, text)
+}
+
+/** Eine E-Mail über Resend. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
+export async function sendeEmail(an: string, betreff: string, text: string): Promise<boolean> {
+  const api = process.env.RESEND_API_KEY?.trim()
+  const absender = process.env.LIZENZ_ABSENDER?.trim()
+  if (!api || !absender) return false
+  const kontakt = anbieter().email
   try {
     const antwort = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${api}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: absender, to: [a.email], subject: `Ihr Lizenzschlüssel für ${PRODUKTNAME} ${name}`, text, ...(kontakt ? { reply_to: kontakt } : {}) }),
+      body: JSON.stringify({ from: absender, to: [an], subject: betreff, text, ...(kontakt ? { reply_to: kontakt } : {}) }),
       signal: AbortSignal.timeout(10_000),
     })
-    if (!antwort.ok) console.error(`[lizenz] E-Mail-Versand antwortet mit ${antwort.status}`)
+    if (!antwort.ok) console.error(`[post] E-Mail-Versand antwortet mit ${antwort.status}`)
     return antwort.ok
   } catch {
-    console.error('[lizenz] E-Mail-Versand nicht erreichbar.')
+    console.error('[post] E-Mail-Versand nicht erreichbar.')
     return false
   }
+}
+
+/** Ist der E-Mail-Versand eingerichtet? */
+export const emailEingerichtet = () => !!process.env.RESEND_API_KEY?.trim() && !!process.env.LIZENZ_ABSENDER?.trim()
+
+/** Die Zugangsdaten des Kundenkontos an die Praxis. */
+export function sendeZugangsdaten(an: string, praxis: string, startpasswort: string): Promise<boolean> {
+  const kontakt = anbieter().email
+  const text = [
+    'Guten Tag,',
+    '',
+    `für ${praxis} ist ein Zugang zu ${PRODUKTNAME} eingerichtet. So melden Sie sich an:`,
+    '',
+    `1. ${PRODUKTNAME} öffnen. Beim Start erscheint die Anmeldung.`,
+    `2. E-Mail-Adresse: ${an}`,
+    `3. Startpasswort: ${startpasswort}`,
+    '4. Danach legen Sie Ihr eigenes Passwort fest (mindestens 12 Zeichen).',
+    '',
+    `Die Lizenz holt sich ${PRODUKTNAME} danach selbst — einen Lizenzschlüssel müssen Sie nicht eintragen. Eine Internetverbindung braucht es nur bei der Anmeldung und gelegentlich zur Prüfung im Hintergrund.`,
+    '',
+    'Passwort vergessen? In der Anmeldung auf „Passwort vergessen“ klicken; Sie bekommen dann einen Code per E-Mail.',
+    ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
+  ].join('\n')
+  return sendeEmail(an, `Ihr Zugang zu ${PRODUKTNAME}`, text)
+}
+
+/** Der Code für „Passwort vergessen“. */
+export function sendeCode(an: string, code: string): Promise<boolean> {
+  const text = [
+    'Guten Tag,',
+    '',
+    `Sie haben für ${PRODUKTNAME} ein neues Passwort angefordert. Ihr Code:`,
+    '',
+    `    ${code}`,
+    '',
+    'Geben Sie ihn im Programm ein und legen Sie ein neues Passwort fest. Der Code gilt 30 Minuten.',
+    '',
+    'Haben Sie nichts angefordert? Dann ignorieren Sie diese E-Mail; Ihr Passwort bleibt, wie es ist.',
+  ].join('\n')
+  return sendeEmail(an, `Ihr Code für ${PRODUKTNAME}`, text)
 }

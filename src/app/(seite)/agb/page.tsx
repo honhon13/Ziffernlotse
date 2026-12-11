@@ -48,6 +48,11 @@ function Eingebaut() {
         Die Lizenz gilt für eine Praxis, einen KV-Bezirk und einen Tarif bis zu dem Datum, das im Lizenzschlüssel steht — dem Ende des bezahlten Jahres. Nach Ablauf bleibt das Programm noch {KULANZTAGE} Tage nutzbar, danach ist es gesperrt, bis ein neuer Schlüssel eingetragen ist. Anzahl der Arbeitsplätze und Weitergabe: {OFFEN}
       </p>
 
+      <h3>Kundenkonto</h3>
+      <p>
+        Statt eines Lizenzschlüssels kann der Anbieter der Praxis ein Kundenkonto einrichten: eine E-Mail-Adresse und ein Startpasswort, das die Praxis bei der ersten Anmeldung im Programm durch ein eigenes ersetzt. Das Programm holt sich die Lizenz dann selbst und fragt etwa alle 30 Tage im Hintergrund nach, ob sie noch gilt; Verlängerungen kommen so von selbst. Die Praxis hält ihr Passwort geheim und gibt es nicht an Dritte weiter. Endet die Lizenz, wird sie gesperrt oder deaktiviert der Anbieter das Kundenkonto, endet der Zugang im Programm spätestens bei der nächsten Prüfung. Ein eingetragener Lizenzschlüssel gilt daneben weiter.
+      </p>
+
       <h2>5. Tarife</h2>
       <p>Es gibt zwei Tarife. Sie unterscheiden sich allein in der KI-Frage; Prüfung, Regelwerk und Updates sind in beiden gleich.</p>
       <ul>
