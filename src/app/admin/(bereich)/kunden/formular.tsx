@@ -1,5 +1,6 @@
 import { REGIONEN } from '@kern/produkt/regionen'
 import { KUNDENSTATUS, type Kunde } from '@/lib/admin/daten'
+import { GEBUEHREN, euro } from '@/lib/admin/kennzahlen'
 import { kundeSpeichern } from '../../aktionen'
 
 export function KundeFormular({ kunde }: { kunde?: Kunde }) {
@@ -30,7 +31,7 @@ export function KundeFormular({ kunde }: { kunde?: Kunde }) {
           <input type="text" name="ort" defaultValue={kunde?.ort} maxLength={120} />
         </label>
       </div>
-      <div className="reihe">
+      <div className="reihe drei" style={{ alignItems: 'start' }}>
         <label className="feld">
           Status
           <select name="status" defaultValue={kunde?.status ?? 'interessent'}>
@@ -40,6 +41,19 @@ export function KundeFormular({ kunde }: { kunde?: Kunde }) {
               </option>
             ))}
           </select>
+          <small>Nur „Kunde“ zahlt und zählt in die MRR.</small>
+        </label>
+        <label className="feld">
+          Monatliche Gebühr
+          <select name="gebuehr" defaultValue={kunde?.gebuehr_monat_cent ? String(kunde.gebuehr_monat_cent) : ''}>
+            <option value="">Keine</option>
+            {GEBUEHREN.map((g) => (
+              <option key={g.cent} value={g.cent}>
+                {g.name} · {euro(g.cent)} im Monat
+              </option>
+            ))}
+          </select>
+          <small>{kunde?.paddle_kunde ? 'Setzt Paddle bei jeder Zahlung selbst.' : 'Pflicht bei Status „Kunde“.'}</small>
         </label>
         <label className="feld">
           KV-Bezirk

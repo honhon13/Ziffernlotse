@@ -10,6 +10,7 @@ import { gleicheAb } from '@/lib/admin/abgleich'
 import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
 import { MELDUNGSSTATUS, type Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from '@/lib/admin/db'
+import { gebuehrText, istGebuehr } from '@/lib/admin/kennzahlen'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
 import { sendeSchluessel, signiere } from '@/lib/lizenzdienst'
@@ -77,32 +78,73 @@ export async function kundeSpeichern(f: FormData): Promise<void> {
   const email = text(f, 'email', 200)
   const status = text(f, 'status', 20)
   const region = text(f, 'region', 20) || 'kvwl'
+  const gebuehrEingabe = text(f, 'gebuehr', 12)
+  const gebuehr = gebuehrEingabe ? Number(gebuehrEingabe) : null
   const zurueckPfad = id ? `/admin/kunden/${id}` : '/admin/kunden/neu'
+  const vorher = id ? await ladeKunde(id) : null
+  if (id && !vorher) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
   if (!praxis) zurueck(zurueckPfad, 'fehler', 'Bitte den Namen der Praxis angeben.')
   if (email && !MAIL.test(email)) zurueck(zurueckPfad, 'fehler', 'Die E-Mail-Adresse sieht nicht richtig aus.')
   if (!(status in KUNDENSTATUS)) zurueck(zurueckPfad, 'fehler', 'Unbekannter Status.')
   if (!REGIONEN.some((r) => r.id === region)) zurueck(zurueckPfad, 'fehler', 'Unbekannter KV-Bezirk.')
-  const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000), f.get('kontakt') === 'ja']
+  if (gebuehr !== null && !istGebuehr(gebuehr)) zurueck(zurueckPfad, 'fehler', 'Bitte als monatliche Gebühr Basis (50 €) oder Pro (80 €) wählen.')
+  if (status === 'kunde' && gebuehr === null) zurueck(zurueckPfad, 'fehler', 'Ein zahlender Kunde braucht eine monatliche Gebühr: bitte Basis (50 €) oder Pro (80 €) wählen.')
+  const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000), f.get('kontakt') === 'ja', gebuehr]
   let neueId = id
   if (id) {
-    await zeilen('UPDATE kunden SET praxis=$1, ansprechpartner=$2, email=$3, telefon=$4, ort=$5, region=$6, status=$7, notiz=$8, kontakt_erlaubt=$9, geaendert=now() WHERE id=$10', [...werte, id])
-    await protokolliere(admin.email, 'Kunde geändert', `kunde:${id}`, praxis)
+    await zeilen('UPDATE kunden SET praxis=$1, ansprechpartner=$2, email=$3, telefon=$4, ort=$5, region=$6, status=$7, notiz=$8, kontakt_erlaubt=$9, gebuehr_monat_cent=$10, geaendert=now() WHERE id=$11', [...werte, id])
+    const aenderungen = [
+      vorher!.status !== status ? `Status ${KUNDENSTATUS[vorher!.status] ?? vorher!.status} → ${KUNDENSTATUS[status as keyof typeof KUNDENSTATUS]}` : '',
+      (vorher!.gebuehr_monat_cent ?? null) !== gebuehr ? `Gebühr ${gebuehrText(vorher!.gebuehr_monat_cent)} → ${gebuehrText(gebuehr)}` : '',
+    ].filter(Boolean)
+    await protokolliere(admin.email, 'Kunde geändert', `kunde:${id}`, [praxis, ...aenderungen].join(', '))
   } else {
-    neueId = (await zeile<{ id: number }>('INSERT INTO kunden (praxis, ansprechpartner, email, telefon, ort, region, status, notiz, kontakt_erlaubt) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', werte))!.id
-    await protokolliere(admin.email, 'Kunde angelegt', `kunde:${neueId}`, praxis)
+    neueId = (await zeile<{ id: number }>('INSERT INTO kunden (praxis, ansprechpartner, email, telefon, ort, region, status, notiz, kontakt_erlaubt, gebuehr_monat_cent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', werte))!.id
+    await protokolliere(admin.email, 'Kunde angelegt', `kunde:${neueId}`, `${praxis}, ${KUNDENSTATUS[status as keyof typeof KUNDENSTATUS]}${gebuehr ? `, ${gebuehrText(gebuehr)}` : ''}`)
   }
   zurueck(`/admin/kunden/${neueId}`, 'ok', id ? 'Gespeichert.' : 'Kunde angelegt.')
 }
 
+const SPERRGRUND_DEAKTIVIERT = 'Kunde deaktiviert'
+
+/**
+ * Deaktivieren ist umkehrbar: Der Kunde bleibt mit allem gespeichert, zählt
+ * aber nicht mehr in MRR und Kennzahlen. Auf Wunsch werden dabei seine
+ * Lizenzen gesperrt; beim Aktivieren werden genau diese Sperren wieder aufgehoben.
+ */
+export async function kundeAktivSetzen(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const kunde = id ? await ladeKunde(id) : null
+  if (!kunde) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
+  const aktiv = text(f, 'aktiv', 2) === '1'
+  const pfad = `/admin/kunden/${id}`
+  if (kunde.aktiv === aktiv) zurueck(pfad, 'ok', aktiv ? 'Der Kunde ist bereits aktiv.' : 'Der Kunde ist bereits deaktiviert.')
+  await zeilen('UPDATE kunden SET aktiv = $2, geaendert = now() WHERE id = $1', [id, aktiv])
+  let lizenzen = 0
+  if (!aktiv && f.get('sperren') === 'ja') {
+    lizenzen = (await zeilen(`UPDATE lizenzen SET gesperrt = true, sperrgrund = $2, geaendert = now() WHERE kunde_id = $1 AND NOT gesperrt RETURNING nr`, [id, SPERRGRUND_DEAKTIVIERT])).length
+  } else if (aktiv) {
+    lizenzen = (await zeilen(`UPDATE lizenzen SET gesperrt = false, sperrgrund = '', geaendert = now() WHERE kunde_id = $1 AND gesperrt AND sperrgrund = $2 RETURNING nr`, [id, SPERRGRUND_DEAKTIVIERT])).length
+  }
+  if (lizenzen) vergissSperrliste()
+  const zusatz = lizenzen ? (aktiv ? `, Sperre von ${lizenzen} Lizenz(en) aufgehoben` : `, ${lizenzen} Lizenz(en) gesperrt`) : ''
+  await protokolliere(admin.email, aktiv ? 'Kunde aktiviert' : 'Kunde deaktiviert', `kunde:${id}`, `${kunde.praxis}${zusatz}`)
+  zurueck(pfad, 'ok', aktiv ? `Wieder aktiv${zusatz}.` : `Deaktiviert — zählt nicht mehr in der MRR${zusatz}.`)
+}
+
+/**
+ * Löscht den Kunden endgültig. Lizenzen und Zahlungen bleiben für die
+ * Buchhaltung erhalten, verlieren aber die Zuordnung (ON DELETE SET NULL).
+ */
 export async function kundeLoeschen(f: FormData): Promise<void> {
   const admin = await brauchtAdmin()
   const id = Number(text(f, 'id', 12))
   const kunde = id ? await ladeKunde(id) : null
   if (!kunde) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
   if (text(f, 'bestaetigung', 200) !== kunde.praxis) zurueck(`/admin/kunden/${id}`, 'fehler', 'Zum Löschen bitte den Namen der Praxis genau eintippen.')
-  if (kunde.lizenzen > 0) zurueck(`/admin/kunden/${id}`, 'fehler', 'Der Kunde hat Lizenzen. Diese bleiben zur Nachvollziehbarkeit — stattdessen den Status auf „Ehemalig" setzen.')
   await zeilen('DELETE FROM kunden WHERE id = $1', [id])
-  await protokolliere(admin.email, 'Kunde gelöscht', `kunde:${id}`, kunde.praxis)
+  await protokolliere(admin.email, 'Kunde gelöscht', `kunde:${id}`, `${kunde.praxis}${kunde.lizenzen ? `, ${kunde.lizenzen} Lizenz(en) ohne Zuordnung behalten` : ''}`)
   zurueck('/admin/kunden', 'ok', `„${kunde.praxis}" gelöscht.`)
 }
 
@@ -140,7 +182,11 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
     `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1,$2,$3,$4,$5,$6,'manuell',$7,$8)`,
     [nr, kunde.id, tarifId, bis, lizenz.ausgestellt, region, Math.round(preisMonat * 100), text(f, 'notiz', 2000)]
   )
-  if (kunde.status !== 'kunde') await zeilen(`UPDATE kunden SET status = 'kunde', geaendert = now() WHERE id = $1`, [kunde.id])
+  // Eine bezahlte Lizenz macht den Kunden zum zahlenden Kunden (Gebühr nach Tarif, falls noch keine gewählt).
+  // Eine kostenlose Lizenz (Preis 0, etwa zum Testen) ändert Status und Gebühr nicht.
+  if (preisMonat > 0 && (kunde.status !== 'kunde' || !kunde.aktiv || !kunde.gebuehr_monat_cent)) {
+    await zeilen(`UPDATE kunden SET status = 'kunde', aktiv = true, gebuehr_monat_cent = COALESCE(gebuehr_monat_cent, $2), geaendert = now() WHERE id = $1`, [kunde.id, tarif(tarifId).preisMonat * 100])
+  }
   if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell')`, [nr, schluessel, tarifId, bis])
   await protokolliere(admin.email, 'Lizenz angelegt', nr, `${kunde.praxis}, ${tarif(tarifId).name} bis ${bis}${schluessel ? '' : ' (ohne Schlüssel: LIZENZ_PRIVAT fehlt)'}`)
   zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.')

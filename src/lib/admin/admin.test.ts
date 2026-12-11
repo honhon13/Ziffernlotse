@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { leseKauf } from '@/lib/paddle'
 import { ladeKunden, ladeLizenzen, ladeZahlungen, naechsteNummer } from './daten'
-import { eingebaut, eingebauteErlaubt, setzeDatenbank, zeilen } from './db'
+import { db, eingebaut, eingebauteErlaubt, setzeDatenbank, zeilen } from './db'
+import { SCHEMA } from './schema'
 import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, leseTestanmeldung, loescheAlteTests, meldeTestAn, vergissSperrliste, zaehleDownload } from './erfassung'
-import { csvZeile, euro, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen } from './kennzahlen'
+import { csvZeile, euro, gebuehrFehlt, istGebuehr, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen, zahlt } from './kennzahlen'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
 const HEUTE = '2027-03-15'
@@ -47,20 +48,46 @@ describe('Kennzahlen', () => {
     expect(lizenzStatus(lizenz('2027-12-31', { gesperrt: true }), HEUTE)).toBe('gesperrt')
   })
 
-  it('rechnet MRR, ARR und Gebühren nur aus laufenden Lizenzen', () => {
-    const lage = umsatzlage(
-      [
-        lizenz('2027-12-31'),
-        lizenz('2027-12-31', { preis_monat_cent: 8000, abo_status: 'canceled' }),
-        lizenz('2027-12-31', { preis_monat_cent: 0, quelle: 'manuell' }),
-        lizenz('2027-01-01'),
-        lizenz('2027-12-31', { gesperrt: true }),
-      ],
-      HEUTE
-    )
-    expect(lage).toMatchObject({ mrr: 13000, arr: 156000, mrrGekuendigt: 8000, laufend: 3, bezahlt: 2, kostenlos: 1, jeLizenz: 6500 })
+  it('rechnet die MRR nur aus aktiven Kunden mit Status „Kunde“ und Gebühr', () => {
+    const kunde = (id: number, mehr: Partial<Parameters<typeof zahlt>[0]> = {}) => ({ id, status: 'kunde', aktiv: true, gebuehr_monat_cent: 5000, paddle_kunde: null, ...mehr })
+    const kunden = [
+      kunde(1, { paddle_kunde: 'ctm_1' }),
+      kunde(2, { gebuehr_monat_cent: 8000, paddle_kunde: 'ctm_2' }),
+      kunde(3, { status: 'test', gebuehr_monat_cent: 8000 }),
+      kunde(4, { status: 'interessent' }),
+      kunde(5, { aktiv: false, gebuehr_monat_cent: 8000 }),
+      kunde(6, { gebuehr_monat_cent: null }),
+      kunde(7, { status: 'ehemalig' }),
+      kunde(8),
+    ]
+    const lizenzen = [
+      lizenz('2027-12-31', { kunde_id: 1 }),
+      // Zwei Lizenzen desselben Kunden zählen nicht doppelt; beide gekündigt → seine Gebühr fällt weg.
+      lizenz('2027-12-31', { kunde_id: 2, preis_monat_cent: 8000, abo_status: 'canceled' }),
+      lizenz('2027-10-31', { kunde_id: 2, preis_monat_cent: 8000, kuendigung_zum: '2027-10-31' }),
+      // Testlizenz mit Preis: zählt nicht, weil der Kunde testet.
+      lizenz('2027-12-31', { kunde_id: 3, preis_monat_cent: 8000 }),
+      lizenz('2027-01-01', { kunde_id: 8 }),
+    ]
+    const lage = umsatzlage(kunden, lizenzen, HEUTE)
+    expect(lage).toMatchObject({ mrr: 18000, arr: 216000, mrrGekuendigt: 8000, zahlend: 3, ohneGebuehr: 1, laufend: 4, jeKunde: 6000 })
+    expect(lage.jeGebuehr.map((g) => [g.name, g.anzahl, g.mrr])).toEqual([
+      ['Basis', 2, 10000],
+      ['Pro', 1, 8000],
+    ])
     expect(paddleGebuehr(60000)).toBe(3050)
     expect(lage.gebuehrMonat).toBe(Math.round((paddleGebuehr(60000) + paddleGebuehr(96000)) / 12))
+    expect(gebuehrFehlt(kunden[5])).toBe(true)
+    expect([istGebuehr(5000), istGebuehr(8000), istGebuehr(6500), istGebuehr(0)]).toEqual([true, true, false, false])
+  })
+
+  it('zählt bei Verlängerungen nur Lizenzen zahlender Kunden, wenn Kunden angegeben sind', () => {
+    const kunden = [
+      { id: 1, status: 'kunde', aktiv: true, gebuehr_monat_cent: 5000 },
+      { id: 2, status: 'test', aktiv: true, gebuehr_monat_cent: 5000 },
+    ]
+    const v = verlaengerungen([lizenz('2027-04-01', { kunde_id: 1 }), lizenz('2027-04-01', { kunde_id: 2 }), lizenz('2027-04-01')], HEUTE, 90, kunden)
+    expect(v.lizenzen).toHaveLength(1)
   })
 
   it('findet Verlängerungen, aber keine gekündigten', () => {
@@ -120,7 +147,7 @@ describe('Erfassung in der Datenbank', () => {
     for (let i = 0; i < 2; i++) await erfasseKauf({ kauf, praxis: 'Praxis Beispiel', email: 'praxis@example.de', schluessel: 'ZL1-abc.def', versandt: i === 0, transaktion: TRANSAKTION })
     const kunden = await ladeKunden()
     expect(kunden).toHaveLength(1)
-    expect(kunden[0]).toMatchObject({ praxis: 'Praxis Beispiel', email: 'praxis@example.de', status: 'kunde', lizenzen: 1, laufend_bis: '2027-12-01' })
+    expect(kunden[0]).toMatchObject({ praxis: 'Praxis Beispiel', email: 'praxis@example.de', status: 'kunde', aktiv: true, gebuehr_monat_cent: 8000, lizenzen: 1, laufend_bis: '2027-12-01' })
     const [l] = await ladeLizenzen()
     expect(l).toMatchObject({ nr: 'ZL-01HV8X29KZ0T586XY6ZN1A62NY', tarif: 'pro', bis: '2027-12-01', quelle: 'paddle', preis_monat_cent: 8000, schluessel: 1 })
     const [z] = await ladeZahlungen()
@@ -167,6 +194,16 @@ describe('Erfassung in der Datenbank', () => {
       { plattform: 'mac', land: '', anzahl: 1 },
       { plattform: 'windows', land: 'DE', anzahl: 2 },
     ])
+  })
+
+  it('trägt bestehenden zahlenden Kunden einmalig die Gebühr ihres Tarifs nach', async () => {
+    const [alt] = await zeilen<{ id: number }>(`INSERT INTO kunden (praxis, status) VALUES ('Altkunde', 'kunde') RETURNING id`)
+    const [tester] = await zeilen<{ id: number }>(`INSERT INTO kunden (praxis, status) VALUES ('Tester', 'test') RETURNING id`)
+    await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, preis_monat_cent) VALUES ('ZL-ALT-0001', $1, 'basis', '2027-01-01', '2026-01-01', 5000), ('ZL-ALT-0002', $1, 'pro', '2028-01-01', '2027-01-01', 8000), ('ZL-ALT-0003', $2, 'pro', '2028-01-01', '2027-01-01', 8000)`, [alt.id, tester.id])
+    await (await db()).ausfuehren(SCHEMA)
+    const gebuehr = async (id: number) => (await zeilen<{ g: number | null }>('SELECT gebuehr_monat_cent AS g FROM kunden WHERE id = $1', [id]))[0].g
+    expect(await gebuehr(alt.id)).toBe(8000)
+    expect(await gebuehr(tester.id)).toBeNull()
   })
 
   it('vergibt die nächste freie Lizenznummer', async () => {

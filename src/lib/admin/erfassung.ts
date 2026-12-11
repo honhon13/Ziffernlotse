@@ -46,17 +46,19 @@ export interface Kaufmeldung {
 export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
   const { kauf } = m
   const lizenz = lizenzAusKauf(kauf, m.praxis)
+  // Wer bei Paddle zahlt, ist zahlender Kunde mit der Gebühr seines Tarifs (auch nach Deaktivieren wieder aktiv).
+  const gebuehr = tarif(kauf.tarif).preisMonat * 100
   const kunde = kauf.kunde
     ? await zeile<{ id: number }>(
-        `INSERT INTO kunden (praxis, email, region, status, paddle_kunde, paddle_firma) VALUES ($1, $2, $3, 'kunde', $4, $5)
+        `INSERT INTO kunden (praxis, email, region, status, paddle_kunde, paddle_firma, gebuehr_monat_cent) VALUES ($1, $2, $3, 'kunde', $4, $5, $6)
          ON CONFLICT (paddle_kunde) DO UPDATE SET
            email = CASE WHEN kunden.email = '' THEN EXCLUDED.email ELSE kunden.email END,
            paddle_firma = COALESCE(EXCLUDED.paddle_firma, kunden.paddle_firma),
-           status = 'kunde', geaendert = now()
+           status = 'kunde', aktiv = true, geaendert = now()
          RETURNING id`,
-        [lizenz.kunde, m.email ?? '', kauf.region, kauf.kunde, kauf.firma]
+        [lizenz.kunde, m.email ?? '', kauf.region, kauf.kunde, kauf.firma, gebuehr]
       )
-    : await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, region, status) VALUES ($1, $2, $3, 'kunde') RETURNING id`, [lizenz.kunde, m.email ?? '', kauf.region])
+    : await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, region, status, gebuehr_monat_cent) VALUES ($1, $2, $3, 'kunde', $4) RETURNING id`, [lizenz.kunde, m.email ?? '', kauf.region, gebuehr])
   const kundeId = kunde!.id
 
   await zeilen(
@@ -68,8 +70,10 @@ export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
        ausgestellt = CASE WHEN EXCLUDED.bis >= lizenzen.bis THEN EXCLUDED.ausgestellt ELSE lizenzen.ausgestellt END,
        bis = GREATEST(lizenzen.bis, EXCLUDED.bis),
        abo = EXCLUDED.abo, geaendert = now()`,
-    [lizenz.nr, kundeId, kauf.tarif, kauf.bis, kauf.ausgestellt, kauf.region, kauf.abo, tarif(kauf.tarif).preisMonat * 100]
+    [lizenz.nr, kundeId, kauf.tarif, kauf.bis, kauf.ausgestellt, kauf.region, kauf.abo, gebuehr]
   )
+  // Gebühr des Kunden = Preis der jüngsten Laufzeit seiner Paddle-Lizenz (ein nachgeholter alter Kauf ändert sie nicht).
+  await zeilen(`UPDATE kunden k SET gebuehr_monat_cent = l.preis_monat_cent FROM lizenzen l WHERE l.nr = $1 AND k.id = $2`, [lizenz.nr, kundeId])
 
   if (m.schluessel) {
     await zeilen(

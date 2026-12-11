@@ -30,6 +30,10 @@ export interface Kunde {
   test_plattform: string | null
   test_downloads: number
   kontakt_erlaubt: boolean
+  /** Deaktivierte Kunden bleiben gespeichert, zählen aber nirgends mit. */
+  aktiv: boolean
+  /** Monatliche Gebühr in Cent (5000 Basis, 8000 Pro); zählt nur bei Status „kunde" und aktiv. */
+  gebuehr_monat_cent: number | null
 }
 
 export interface LizenzZeile {
