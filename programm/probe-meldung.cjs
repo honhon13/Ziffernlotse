@@ -84,7 +84,7 @@ dienst.listen(0, '127.0.0.1', () => {
       // Einrichtung überspringen, erfundene Abrechnung laden, Patientenfenster öffnen.
       await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'die Einrichtung erscheint')
       await js(`document.getElementById('einrichtung-verstanden').click()`)
-      await js(`document.getElementById('einrichtung-fertig').click()`)
+      await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
       await bis(`!document.querySelector('dialog.einrichtung')`, 'die Einrichtung ist erledigt')
       // Ein CON-Paket über den Reiter „Dateiupload" hochladen; es wird gleich aktiv, die Prüfung zeigt es.
       const paket = path.join(vorlagen, 'paket-v1')

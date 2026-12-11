@@ -160,7 +160,9 @@ export function bewerte(
    * Hochrechnung teilte dann durch Tage, für die noch nichts vorliegt, und
    * fiele zu niedrig aus.
    */
-  vollstaendigBis: string = heute
+  vollstaendigBis: string = heute,
+  /** Grenze des Quartalsprofils in Minuten — 780 Stunden bei vollem Versorgungsauftrag, anteilig bei weniger. */
+  quartalsgrenze: number = QUARTALSGRENZE
 ): Zeitstand {
   const jeTag = new Map<string, Tagesstand>()
   for (const e of eintraege) {
@@ -216,17 +218,17 @@ export function bewerte(
       text: `${tageUeberGrenze.length === 1 ? '1 Tag liegt' : `${tageUeberGrenze.length} Tage liegen`} im Quartal über 12 Stunden. Auffällig wird es ab ${AUFFAELLIGE_TAGE} — ${frei === 1 ? 'ein weiterer Tag' : `${frei} weitere Tage`} und die Grenze ist erreicht.`,
     })
   }
-  if (quartal > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'ueber', text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — über der Grenze von 780 Stunden.` })
-  } else if (hochrechnung !== null && hochrechnung > QUARTALSGRENZE) {
+  if (quartal > quartalsgrenze) {
+    warnungen.push({ stufe: 'ueber', text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — über der Grenze von ${stunden(quartalsgrenze)}.` })
+  } else if (hochrechnung !== null && hochrechnung > quartalsgrenze) {
     warnungen.push({
       stufe: 'vorwarnung',
-      text: `Hochgerechnet endet das Quartal bei ${stunden(hochrechnung)} — über der Grenze von 780 Stunden.`,
+      text: `Hochgerechnet endet das Quartal bei ${stunden(hochrechnung)} — über der Grenze von ${stunden(quartalsgrenze)}.`,
     })
-  } else if (quartal >= QUARTALSGRENZE * VORWARNUNG) {
+  } else if (quartal >= quartalsgrenze * VORWARNUNG) {
     warnungen.push({
       stufe: 'vorwarnung',
-      text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — bis 780 Stunden bleiben ${stunden(QUARTALSGRENZE - quartal)}.`,
+      text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — bis ${stunden(quartalsgrenze)} bleiben ${stunden(quartalsgrenze - quartal)}.`,
     })
   }
 
@@ -254,6 +256,8 @@ export interface Vorschaubasis {
    * zählt obendrauf (`verbinde`).
    */
   abgedecktBis?: string | null
+  /** Grenze des Quartalsprofils in Minuten; fehlt sie, gelten 780 Stunden. */
+  quartalsgrenze?: number
 }
 
 export interface Vorschau {
@@ -293,12 +297,13 @@ export function vorschau(basis: Vorschaubasis, posten: readonly Omit<Zeiteintrag
   } else if (tagMinuten >= TAGESGRENZE * VORWARNUNG) {
     warnungen.push({ stufe: 'vorwarnung', text: `Der Tag läge bei ${stunden(tagMinuten)} — bis 12 Stunden bleiben ${stunden(TAGESGRENZE - tagMinuten)}.` })
   }
-  if (quartal > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'ueber', text: `Das Quartal läge bei ${stunden(quartal)} — über 780 Stunden.` })
-  } else if (hochrechnung !== null && hochrechnung > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'vorwarnung', text: `Hochgerechnet endete das Quartal bei ${stunden(hochrechnung)} — über 780 Stunden.` })
-  } else if (quartal >= QUARTALSGRENZE * VORWARNUNG) {
-    warnungen.push({ stufe: 'vorwarnung', text: `Das Quartal läge bei ${stunden(quartal)} — bis 780 Stunden bleiben ${stunden(QUARTALSGRENZE - quartal)}.` })
+  const grenze = basis.quartalsgrenze ?? QUARTALSGRENZE
+  if (quartal > grenze) {
+    warnungen.push({ stufe: 'ueber', text: `Das Quartal läge bei ${stunden(quartal)} — über ${stunden(grenze)}.` })
+  } else if (hochrechnung !== null && hochrechnung > grenze) {
+    warnungen.push({ stufe: 'vorwarnung', text: `Hochgerechnet endete das Quartal bei ${stunden(hochrechnung)} — über ${stunden(grenze)}.` })
+  } else if (quartal >= grenze * VORWARNUNG) {
+    warnungen.push({ stufe: 'vorwarnung', text: `Das Quartal läge bei ${stunden(quartal)} — bis ${stunden(grenze)} bleiben ${stunden(grenze - quartal)}.` })
   }
   return { tagMinuten, quartal, tageUeber, hochrechnung, warnungen }
 }

@@ -23,14 +23,14 @@ import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEins
 import { seitenleiste, type Ansicht } from './seitenleiste'
 import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
 import { richteMeldungEin } from './meldung'
-import { dateiuploadAnsicht, paketdatum, vergissVergleich } from './dateiupload'
+import { dateiuploadAnsicht, paketdatum, uploadkarte, vergissVergleich } from './dateiupload'
 import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { vorhalteansicht } from './vorhaltepauschale'
-import { pruefzeitansicht } from './pruefzeiten'
+import { pruefzeitansicht, waehlePruefzeiten } from './pruefzeiten'
 import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
 import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
-import { lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
+import { aerztekarte, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
 import { zeigeNeuerungen } from './neuerungen'
 import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
@@ -436,7 +436,11 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
   }),
-  ziffern: () => ziffernansicht(zustand.bestand, zustand.aktiv, einstellungen.werte.profil),
+  ziffern: () =>
+    ziffernansicht(zustand.bestand, zustand.aktiv, einstellungen.werte.profil, (quartal, lanr) => {
+      waehlePruefzeiten(quartal, lanr)
+      wechsle('pruefzeiten')
+    }),
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 
@@ -550,6 +554,8 @@ function ergebnis(): HTMLElement | null {
     return { anzahl: z.length, cent: z.reduce((s, x) => s + x.cent, 0) }
   }
 
+  // Eine Zeile Gesamtstand, darunter die Kacheln: Sie zählen je Art und sind zugleich der Filter.
+  karte.append(fortschritt(imBlick))
   karte.append(
     h(
       'div',
@@ -563,6 +569,7 @@ function ergebnis(): HTMLElement | null {
           {
             class: `kachel ${k}${zustand.filter.size > 0 && !aktiv ? ' blass' : ''}`,
             'aria-pressed': String(aktiv),
+            title: `${KATEGORIE_ERKLAERUNG[k]} Antippen zeigt nur diese Art.`,
             click: () => {
               if (aktiv) zustand.filter.delete(k)
               else zustand.filter.add(k)
@@ -572,12 +579,11 @@ function ergebnis(): HTMLElement | null {
           h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
           h('span', { class: 'zahl' }, s.anzahl.toLocaleString('de-DE')),
           h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag'),
-          st.gesamt > 0 && h('span', { class: 'kachelstand' }, balken(st.prozent, `${KATEGORIE_UEBERSCHRIFT[k]}: ${st.prozent} Prozent erledigt`), h('span', {}, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % · ${st.offen.toLocaleString('de-DE')} offen`))
+          st.gesamt > 0 && h('span', { class: 'kachelstand' }, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % erledigt · ${st.offen.toLocaleString('de-DE')} offen`)
         )
       })
     )
   )
-  karte.append(fortschritt(imBlick))
   // Mehrere Kacheln lassen sich zugleich wählen; wer gewählt hat, soll mit einem Griff zurück zu allen.
   if (zustand.filter.size > 0) {
     karte.append(
@@ -603,31 +609,7 @@ function ergebnis(): HTMLElement | null {
       zeichne('suche')
     },
   })
-  karte.append(
-    h(
-      'div',
-      { class: 'leiste' },
-      suchfeld,
-      datumsfilter(),
-      h(
-        'label',
-        { class: 'schalter' },
-        h('input', {
-          type: 'checkbox',
-          checked: zustand.erledigteZeigen,
-          change: (e) => {
-            zustand.erledigteZeigen = (e.target as HTMLInputElement).checked
-            zeichne()
-          },
-        }),
-        'Erledigte zeigen'
-      ),
-      h('button', { class: 'knopf', click: speichereCsv }, 'Als CSV speichern'),
-      h('button', { class: 'knopf', click: drucke }, 'Drucken')
-    )
-  )
-
-  // Zwei Blicke auf dieselben Vorschläge: nach Regel — oder je Patient, zum Abarbeiten in InterARZT.
+  // Eine Werkzeugleiste: Suche, Erledigte, Gliederung — Zeitraum und Ausgabe stecken in je einem Menü.
   const gliederung = (wert: 'regel' | 'patient', titel: string) =>
     h(
       'button',
@@ -641,9 +623,39 @@ function ergebnis(): HTMLElement | null {
       },
       titel
     )
+  const zeitraum = zustand.von || zustand.bis ? `Zeitraum: ${zustand.von ? datumKurz(zustand.von) : '…'} – ${zustand.bis ? datumKurz(zustand.bis) : '…'}` : 'Zeitraum'
+  karte.append(
+    h(
+      'div',
+      { class: 'leiste werkzeuge' },
+      suchfeld,
+      h(
+        'label',
+        { class: 'schalter' },
+        h('input', {
+          type: 'checkbox',
+          checked: zustand.erledigteZeigen,
+          change: (e) => {
+            zustand.erledigteZeigen = (e.target as HTMLInputElement).checked
+            zeichne()
+          },
+        }),
+        'Erledigte zeigen'
+      ),
+      menue('zeitraum', zeitraum, zustand.von || zustand.bis ? 'gesetzt' : '', datumsfilter()),
+      menue(
+        'ausgabe',
+        'Exportieren',
+        '',
+        h('button', { class: 'menuepunkt', id: 'als-csv', click: () => { schliesseMenues(); speichereCsv() } }, 'Als CSV speichern'),
+        h('button', { class: 'menuepunkt', id: 'drucken', click: () => { schliesseMenues(); drucke() } }, 'Drucken')
+      ),
+      h('span', { class: 'gliederung', role: 'group', 'aria-label': 'Gliederung der Liste' }, gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient'))
+    )
+  )
+
   // Gleich unter der Suche, vor den Listen: Wer gesucht wird und keinen Vorschlag hat, soll nicht erst ganz unten auftauchen.
   karte.append(suchauskunft())
-  karte.append(h('div', { class: 'leiste', role: 'group', 'aria-label': 'Gliederung der Liste' }, h('span', { class: 'beschriftung' }, 'Anzeigen'), gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient')))
 
   if (zustand.gliederung === 'patient') {
     karte.append(patientenliste(sichtbar))
@@ -658,15 +670,14 @@ function ergebnis(): HTMLElement | null {
     const sortiert = [...gruppen.entries()]
       .map(([regelId, zs]) => ({ regelId, zs: zs.sort((a, b) => b.cent - a.cent || a.person.localeCompare(b.person, 'de', { numeric: true })), cent: zs.reduce((s, z) => s + z.cent, 0) }))
       .sort((a, b) => b.cent - a.cent || b.zs.length - a.zs.length)
-    const s = summe(k)
-
     const abschnitt = h(
       'section',
       { class: 'gruppe' },
       h(
         'header',
         { class: k },
-        h('div', { class: 'zeile' }, h('h3', {}, `${KATEGORIE_UEBERSCHRIFT[k]} (${s.anzahl.toLocaleString('de-DE')})`), s.cent > 0 && h('span', { class: 'summe' }, `rund ${euro(s.cent)}`)),
+        // Zahl und Betrag stehen schon in der Kachel — hier nur, was die Art bedeutet.
+        h('h3', {}, KATEGORIE_UEBERSCHRIFT[k]),
         h('p', {}, KATEGORIE_ERKLAERUNG[k])
       )
     )
@@ -677,6 +688,10 @@ function ergebnis(): HTMLElement | null {
       const alleZeigen = zustand.ganz.has(g.regelId)
       const gezeigt = alleZeigen ? g.zs : g.zs.slice(0, ZEILEN_ZUERST)
       const offen = zustand.offen.has(g.regelId) || Boolean(zustand.suche)
+      // Steht in jeder Zeile derselbe Satz, steht er einmal oben in der Regel — die Zeilen zeigen nur noch, wen und wann.
+      const texte = new Set(gezeigt.map((z) => hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)))
+      const gemeinsam = texte.size === 1 && gezeigt.length > 1 ? [...texte][0] : null
+      const einQuartal = zustand.gewaehlt.length === 1
       const klappe = h(
         'details',
         { class: `klappe ${k}`, open: offen, toggle: (e) => ((e.target as HTMLDetailsElement).open ? zustand.offen.add(g.regelId) : zustand.offen.delete(g.regelId)) },
@@ -688,6 +703,7 @@ function ergebnis(): HTMLElement | null {
           h('span', { class: 'anzahl' }, h('b', {}, `${g.zs.length.toLocaleString('de-DE')}×`), g.cent > 0 && h('span', {}, euro(g.cent))),
           h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')
         ),
+        gemeinsam ? h('p', { class: 'regeltext' }, gemeinsam) : null,
         h(
           'div',
           { class: 'zeilen' },
@@ -712,10 +728,10 @@ function ergebnis(): HTMLElement | null {
                 z.hinweis.patientennummer
                   ? h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Alle Ziffern dieser Person zeigen', click: () => oeffnePatient(z.hinweis.patientennummer) }, z.person)
                   : h('span', { class: 'person', 'data-geheim': true }, z.person),
-                h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
+                gemeinsam ? null : h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
                 wann(z.hinweis)
               ),
-              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', h('small', {}, quartalAlsText(z.hinweis.quartal)))
+              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', einQuartal ? null : h('small', {}, quartalAlsText(z.hinweis.quartal)))
             )
           )
         )
@@ -745,6 +761,39 @@ function ergebnis(): HTMLElement | null {
   return karte
 }
 
+/** Welches Menü der Werkzeugleiste offen ist — es bleibt offen, wenn die Seite neu zeichnet. */
+let offenesMenue: string | null = null
+
+/** Ein aufklappbares Menü der Werkzeugleiste (Zeitraum, Exportieren). */
+function menue(id: string, titel: string, klasse: string, ...inhalt: HTMLElement[]): HTMLElement {
+  const klappe = h(
+    'details',
+    {
+      class: `menue ${klasse}`.trim(),
+      id: `menue-${id}`,
+      open: offenesMenue === id,
+      toggle: () => {
+        if (klappe.open) offenesMenue = id
+        else if (offenesMenue === id) offenesMenue = null
+      },
+    },
+    h('summary', { class: 'knopf' }, titel, h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')),
+    h('div', { class: 'menueinhalt' }, ...inhalt)
+  )
+  return klappe
+}
+
+function schliesseMenues(): void {
+  offenesMenue = null
+  for (const m of document.querySelectorAll<HTMLDetailsElement>('details.menue[open]')) m.open = false
+}
+// Ein Klick daneben schließt ein offenes Menü — wie bei einem Menü üblich.
+document.addEventListener('click', (e) => {
+  if (offenesMenue && !(e.target as Element | null)?.closest?.('details.menue')) schliesseMenues()
+})
+
+const datumKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
+
 /** „von – bis": zeigt nur Vorschläge, deren Leistungstag im Zeitraum liegt. */
 function datumsfilter(): HTMLElement {
   const grenzen = zustand.gewaehlt.length > 0 ? { min: quartalsbeginn(zustand.gewaehlt[0]), max: letzterTag(zustand.gewaehlt.at(-1)!) } : {}
@@ -765,7 +814,7 @@ function datumsfilter(): HTMLElement {
   return h(
     'span',
     { class: 'datumsfilter', role: 'group', 'aria-label': 'Nach Datum filtern' },
-    h('span', { class: 'beschriftung' }, 'Datum'),
+    h('span', { class: 'beschriftung' }, 'Leistungstag'),
     feld('von', 'von'),
     h('span', { 'aria-hidden': 'true' }, '–'),
     feld('bis', 'bis'),
@@ -1476,7 +1525,13 @@ function zeichne(fokus?: string): void {
       rechne()
       void ladeLizenz().then(() => zeichne())
     },
-    zeichne
+    zeichne,
+    {
+      aerzte: () => aerztekarte(zeichne),
+      aerzteZahl: () => aerztequelle.aerzte().length,
+      upload: () => uploadkarte({ stand: zustand.stand, zeichne, neuLaden: ladeAktive, zurPruefung: () => wechsle('pruefung') }),
+      hatVersion: () => zustand.aktiv !== null,
+    }
   )
   if (einrichtung) {
     wurzel.append(einrichtung)
