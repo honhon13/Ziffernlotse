@@ -242,6 +242,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-11-willkommensmaske',
+    datum: '2026-12-11',
+    art: 'funktion',
+    kurz: 'Willkommensmaske mit Passwort bei jedem Öffnen und nach einer Pause schützt die Patientendaten. Lizenz, Tarif und KV-Bezirk kommen nur noch über Ihr Kundenkonto.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#sperre-minuten',
+        titel: 'Automatisch abmelden',
+        text: 'Hier stellen Sie ein, nach wie vielen Minuten ohne Eingabe das Programm sperrt. Ihre Arbeit bleibt dabei erhalten.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

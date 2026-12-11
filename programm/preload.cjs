@@ -67,13 +67,14 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
   },
   lizenz: {
     stand: () => ipcRenderer.invoke('lizenz:stand'),
-    setze: (schluessel) => ipcRenderer.invoke('lizenz:setze', schluessel),
-    entferne: () => ipcRenderer.invoke('lizenz:entferne'),
     pruefeKi: () => ipcRenderer.invoke('lizenz:pruefeKi'),
   },
   konto: {
     stand: () => ipcRenderer.invoke('konto:stand'),
     anmelden: (eingabe) => ipcRenderer.invoke('konto:anmelden', eingabe),
+    entsperren: (eingabe) => ipcRenderer.invoke('konto:entsperren', eingabe),
+    sperren: () => ipcRenderer.invoke('konto:sperren'),
+    abgleichen: () => ipcRenderer.invoke('konto:abgleichen'),
     code: (email) => ipcRenderer.invoke('konto:code', email),
     zuruecksetzen: (eingabe) => ipcRenderer.invoke('konto:zuruecksetzen', eingabe),
     abmelden: () => ipcRenderer.invoke('konto:abmelden'),

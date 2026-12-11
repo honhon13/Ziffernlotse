@@ -18,6 +18,9 @@ const crypto = require('node:crypto')
 const http = require('node:http')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const daten = crypto.randomBytes(4_000_000)
 const sha256 = process.env.ZL_PROBE_FEHLER ? 'a'.repeat(64) : crypto.createHash('sha256').update(daten).digest('hex')
 const plattform = process.platform === 'darwin' ? 'mac' : 'windows'

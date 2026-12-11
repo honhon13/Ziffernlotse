@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Lizenz } from '@kern/produkt/lizenz'
 import { eingebaut, setzeDatenbank, zeile, zeilen } from './db'
-import { erzeugeCode, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, meldeKontoAn, pruefeGeraet, setzeKonto, setzeMitCode } from './konten'
+import { entsperreGeraet, richteTestzugangEin, sorgeFuerKonto, erzeugeCode, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, meldeKontoAn, pruefeGeraet, setzeKonto, setzeMitCode } from './konten'
 
 /** Im Test unterschreibt ein Stellvertreter — er schreibt Nummer, Bezirk und Datum in den „Schlüssel“. */
 const ausgestellt: Lizenz[] = []
@@ -95,6 +95,25 @@ describe('Kundenkonto', () => {
     expect(await meldeKontoAn(anmeldung({ passwort: 'Ganz-neues-Passwort-1', ip: '10.0.0.2' }), signiere)).toMatchObject({ ok: true })
   })
 
+  it('entsperrt bei jedem Öffnen mit Ausweis und Passwort und folgt Umstellungen im Admin', async () => {
+    const a = await meldeKontoAn(anmeldung({ passwort: 'Ganz-neues-Passwort-1', ip: '10.0.0.4' }), signiere)
+    const token = a.ok ? a.token! : ''
+    const d = { passwort: 'Ganz-neues-Passwort-1', region: 'kvwl', ip: '10.0.0.4' }
+    expect(await entsperreGeraet(token, d, signiere)).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-1.kvwl.2100-12-31' })
+    // Falsches Passwort: nur „falsch“, der Rechner bleibt angemeldet.
+    expect(await entsperreGeraet(token, { ...d, passwort: 'daneben-daneben-1' }, signiere)).toMatchObject({ ok: false, status: 401, falsch: true })
+    expect(await entsperreGeraet('unbekannt-unbekannt-unbekannt', d, signiere)).toEqual({ ok: false, status: 401, fehler: expect.stringMatching(/gilt nicht mehr/) })
+    // Im Admin auf Bayern umgestellt: Der nächste Schlüssel sagt es.
+    await zeilen(`UPDATE lizenzen SET region = 'kvb' WHERE nr = 'ZL-1'`)
+    expect(await entsperreGeraet(token, d, signiere)).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-1.kvb.2100-12-31' })
+    await zeilen(`UPDATE lizenzen SET region = 'kvwl' WHERE nr = 'ZL-1'`)
+    // Neues Startpasswort vom Admin: erst ändern, dann weiter.
+    expect(await setzeKonto(kunde, 'praxis@beispiel.de', 'admin-Start-2028')).toBeNull()
+    expect(await entsperreGeraet(token, { ...d, passwort: 'admin-Start-2028' }, signiere)).toMatchObject({ ok: false, status: 409, mussAendern: true })
+    expect(await entsperreGeraet(token, { ...d, passwort: 'admin-Start-2028', neu: 'Ganz-neues-Passwort-1' }, signiere)).toMatchObject({ ok: true })
+    expect(await kontoVon(kunde)).toMatchObject({ muss_aendern: false })
+  })
+
   it('verwirft einen Code nach fünf falschen Versuchen', async () => {
     const c = await erzeugeCode('praxis@beispiel.de')
     const daten = { email: 'praxis@beispiel.de', neu: 'Noch-ein-Passwort-22', region: 'kvwl', geraet: 'Mac' }
@@ -105,6 +124,25 @@ describe('Kundenkonto', () => {
   it('bremst nach zehn Fehlversuchen', async () => {
     for (let i = 0; i < 10; i++) await meldeKontoAn(anmeldung({ passwort: 'falsch-falsch-falsch', ip: '10.0.0.9' }), signiere)
     expect(await meldeKontoAn(anmeldung({ passwort: 'Ganz-neues-Passwort-1', ip: '10.0.0.3' }), signiere)).toMatchObject({ ok: false, status: 429 })
+  })
+
+  it('richtet für die Testversion Konto und Testlizenz ein — und für einen Kauf ein Konto', async () => {
+    const tester = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, status) VALUES ('Praxis Test', 'test@praxis.de', 'test') RETURNING id`))!.id
+    const z = await richteTestzugangEin(tester, 'Test@Praxis.de', 'kvb')
+    expect(z).toMatchObject({ email: 'test@praxis.de', passwort: expect.stringMatching(/^[A-Za-z0-9-]{14,20}$/) })
+    expect(await zeile(`SELECT tarif, region, quelle, preis_monat_cent FROM lizenzen WHERE kunde_id = $1`, [tester])).toMatchObject({ tarif: 'basis', region: 'kvb', quelle: 'test', preis_monat_cent: 0 })
+    expect(await kontoVon(tester)).toMatchObject({ email: 'test@praxis.de', muss_aendern: true })
+    // Noch einmal geladen: kein neues Passwort, keine zweite Lizenz.
+    expect(await richteTestzugangEin(tester, 'test@praxis.de', 'kvb')).toBeNull()
+    expect((await zeilen('SELECT 1 FROM lizenzen WHERE kunde_id = $1', [tester])).length).toBe(1)
+    // Mit dem Startpasswort lässt sich das Programm öffnen.
+    const a = await meldeKontoAn(anmeldung({ email: 'test@praxis.de', passwort: z!.passwort, neu: 'Eigenes-Kennwort-77', region: 'kvb', ip: '10.0.0.7' }), signiere)
+    expect(a).toMatchObject({ ok: true })
+    // Kauf: Konto nur, wenn noch keins da ist und die Adresse frei ist.
+    const kaeufer = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, status) VALUES ('Praxis Kauf', 'kunde') RETURNING id`))!.id
+    expect(await sorgeFuerKonto(kaeufer, 'test@praxis.de')).toBeNull()
+    expect(await sorgeFuerKonto(kaeufer, 'kauf@praxis.de')).toMatchObject({ email: 'kauf@praxis.de' })
+    expect(await sorgeFuerKonto(kaeufer, 'kauf@praxis.de')).toBeNull()
   })
 
   it('löscht das Konto mit dem Kunden oder allein', async () => {

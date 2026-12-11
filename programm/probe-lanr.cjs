@@ -27,6 +27,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-lanr-'))
 app.setPath('userData', ordner)
 fs.mkdirSync(ordner, { recursive: true })

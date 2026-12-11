@@ -2,6 +2,7 @@ import {
   PROGRAMMREITER,
   SCHRIFTGROESSEN,
   SCHRIFT_TITEL,
+  SPERRMINUTEN,
   leseEinstellungen,
   lesePraxisangaben,
   setzeSichtbar,
@@ -11,6 +12,7 @@ import {
   type Programmeinstellungen,
   type Reiterkennung,
   type Schriftgroesse,
+  type Sperrminuten,
 } from '../../kern/kvabrechnung/programmoberflaeche'
 import { aerztekarte } from './aerzte'
 import { setzeRegion } from '../../kern/produkt/regionen'
@@ -210,6 +212,21 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     aerztekarte(u.zeichne),
     lizenzkarte(u.zeichne),
     karte(
+      'Sicherheit',
+      'Beim Öffnen und nach einer Pause erscheint die Willkommensmaske: Ohne Passwort ist nichts zu sehen. Das schützt die Patientendaten, wenn jemand anderes an den Rechner kommt.',
+      h(
+        'div',
+        { class: 'leiste unten' },
+        h('label', { class: 'beschriftung', for: 'sperre-minuten' }, 'Automatisch abmelden nach'),
+        h(
+          'select',
+          { id: 'sperre-minuten', change: (ereignis) => setze({ ...e.werte, sperreMinuten: Number((ereignis.target as HTMLSelectElement).value) as Sperrminuten }, 'sperre-minuten') },
+          ...SPERRMINUTEN.map((m) => h('option', { value: String(m), selected: e.werte.sperreMinuten === m }, m === 1 ? '1 Minute ohne Eingabe' : `${m} Minuten ohne Eingabe`))
+        )
+      ),
+      h('p', { class: 'fuss oben' }, 'Auch wenn der Rechner gesperrt wird oder in den Ruhezustand geht, sperrt das Programm. Ihre Arbeit bleibt dabei erhalten.')
+    ),
+    karte(
       'Updates',
       `Installiert ist die Fassung ${u.version} mit ${u.regeln} Regeln und dem EBM ${u.ebm.stand} (Fassung der KBV vom ${u.ebm.erstellt}). Das Programm fragt bei jedem Start und zweimal am Tag nach einer neueren. Bringt sie einen neuen EBM mit, lädt es sie beim Start von selbst und meldet es danach.`,
       h(
@@ -240,7 +257,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Daten auf diesem Rechner',
-      'Die Probeabrechnung wird nur hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten. Nach außen geht nur die Frage nach einer neueren Fassung (ohne Daten), mit Kundenkonto die Anmeldung und gelegentlich die Frage, ob die Lizenz noch gilt (ohne Patientendaten), und, auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.',
+      'Die Probeabrechnung wird nur hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten. Nach außen geht nur die Frage nach einer neueren Fassung (ohne Daten), die Anmeldung mit dem Kundenkonto beim Öffnen und alle sechs Stunden der Abgleich der Lizenz (E-Mail, Passwort beim Öffnen, KV-Bezirk — keine Patientendaten), und, auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.',
       schalter(
         'abrechnungen-speichern',
         e.werte.abrechnungenSpeichern,

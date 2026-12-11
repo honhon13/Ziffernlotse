@@ -6,15 +6,17 @@
  *   npx electron probe-ziffern.cjs        (unter Linux mit xvfb-run davor)
  *
  * Startet einen Nachbau des Produktdienstes (Versionsauskunft und KI-Route),
- * lädt das Programm dagegen und geht den Weg einer Benutzerin: Einrichtung
- * beim ersten Start, Ziffer suchen, eintragen, Lizenz eintragen, KI fragen,
+ * lädt das Programm dagegen und geht den Weg einer Benutzerin: Anmeldung und
+ * Einrichtung beim ersten Start, Ziffer suchen, eintragen, Entsperren nach dem
+ * Neustart, Lizenz vom Dienst (Umstellungen im Admin per „Jetzt abgleichen“), KI fragen,
  * Vorschlag übernehmen, Werte zurücksetzen. Geprüft wird auch, was auf der Platte landet — und im
  * zweiten Durchgang (ZL_PROBE_ZWEITER=1, derselbe Datenordner), dass die
  * Einträge einen Neustart überstehen.
  *
- * Mit ZL_PROBE_ABGELAUFEN=1 (eigener, leerer Datenordner) beginnt das Programm
- * nach dem Ende des Testzeitraums: Prüfung und Zifferneingabe müssen gesperrt
- * sein und sich mit einer Lizenz öffnen.
+ * Mit ZL_PROBE_ABGELAUFEN=1 (eigener, leerer Datenordner) liegt ein von Hand
+ * eingetragener Schlüssel (der alte Weg) im Ordner: Er gilt nicht mehr, die
+ * Anmeldung bringt eine abgelaufene Lizenz — Prüfung und Zifferneingabe müssen
+ * gesperrt sein und sich mit der Verlängerung vom Dienst öffnen.
  *
  * Die Lizenzen stellt sich die Probe mit einem eigenen Schlüsselpaar aus; den
  * öffentlichen Teil nimmt das Programm nur im Entwicklungslauf an.
@@ -49,6 +51,10 @@ const MIT_KI = lizenz({ nr: 'ZL-PROBE-2', merkmale: ['ki'] })
 const FREMD = lizenz({ merkmale: ['ki'] }, crypto.generateKeyPairSync('ed25519').privateKey)
 const ABGELAUFEN = lizenz({ bis: tag(-40) })
 const ANDERER_BEZIRK = lizenz({ regionen: ['kvno'] })
+// Die Lizenz des Testkontos (von der Website): 30 Tage, ohne KI.
+const TEST = lizenz({ nr: 'ZL-TEST-1', bis: tag(29) })
+const EMAIL = 'praxis@probe.de'
+const PASSWORT = 'Probe-Passwort-12'
 // Der Dienst der Probe kennt die Lizenz mit KI über eine Datei — so gilt sie auch im zweiten Durchgang (neues Schlüsselpaar).
 const abgelaufen = process.env.ZL_PROBE_ABGELAUFEN === '1'
 const ordner = ordnerFrueh
@@ -58,14 +64,42 @@ if (abgelaufen) {
   // Eingerichtet, aber der erste Start liegt 40 Tage zurück.
   fs.mkdirSync(ordner, { recursive: true })
   fs.writeFileSync(path.join(ordner, 'einstellungen.json'), JSON.stringify({ eingerichtet: true }))
-  fs.writeFileSync(path.join(ordner, 'lizenz.json'), JSON.stringify({ ersterStart: tag(-40), zuletzt: tag(-1) }))
+  // Von Hand eingetragen, ohne Kundenkonto — gilt nicht mehr.
+  fs.writeFileSync(path.join(ordner, 'lizenz.json'), JSON.stringify({ ersterStart: tag(-40), zuletzt: tag(-1), schluessel: OHNE_KI }))
 }
+// Was der Dienst als aktuellen Schlüssel des Kontos ausgibt (im Admin umstellbar).
+let dienstSchluessel = abgelaufen ? ABGELAUFEN : TEST
 
 const gesehen = { fragen: [], ausweise: [] }
 const dienst = http.createServer((anfrage, antwort) => {
   if (anfrage.url === '/api/programm/version') {
     antwort.setHeader('Content-Type', 'application/json')
     return antwort.end(JSON.stringify({ version: null, veroeffentlichtAm: null, dateien: {} }))
+  }
+  if (anfrage.url === '/api/programm/konto' && anfrage.method === 'POST') {
+    let koerper = ''
+    anfrage.on('data', (stueck) => (koerper += stueck))
+    anfrage.on('end', () => {
+      const k = JSON.parse(koerper)
+      const sende = (status, daten) => {
+        antwort.statusCode = status
+        antwort.setHeader('Content-Type', 'application/json')
+        antwort.end(JSON.stringify(daten))
+      }
+      const bearer = /^Bearer \S+$/.test(anfrage.headers.authorization ?? '')
+      if (k.aktion === 'anmelden') {
+        if (k.email !== EMAIL || k.passwort !== PASSWORT) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
+        return sende(200, { ok: true, token: crypto.randomBytes(32).toString('base64url'), schluessel: dienstSchluessel, email: EMAIL })
+      }
+      if (k.aktion === 'entsperren') {
+        if (!bearer) return sende(401, { fehler: 'Ohne Anmeldung.' })
+        if (k.passwort !== PASSWORT) return sende(401, { fehler: 'Das Passwort stimmt nicht.', falsch: true })
+        return sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL })
+      }
+      if (k.aktion === 'pruefen') return bearer ? sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL }) : sende(401, { fehler: 'Ohne Anmeldung.' })
+      sende(400, { fehler: 'Unbekannt' })
+    })
+    return
   }
   if (anfrage.url !== '/api/programm/ki') {
     antwort.statusCode = 404
@@ -145,25 +179,36 @@ dienst.listen(0, '127.0.0.1', () => {
         return {}
       }
     }
-    const trageLizenzEin = async (schluessel) => {
-      await tippe('#lizenz-eingabe', schluessel)
-      await klick('#lizenz-eintragen')
+    /** Im Admin umgestellt: Der Dienst gibt einen anderen Schlüssel aus, „Jetzt abgleichen“ holt ihn. */
+    const stelleUm = async (schluessel, knopfId = '#konto-abgleichen') => {
+      dienstSchluessel = schluessel
+      await klick(knopfId)
+      await warte(800)
     }
+    const maske = () => js(`!!document.querySelector('dialog.willkommen[open]')`)
 
     try {
       if (abgelaufen) {
-        // ── Nach dem Testzeitraum: gesperrt, bis eine Lizenz eingetragen ist ──
-        // Nach dem Testzeitraum erscheint beim Start die Anmeldung — ohne „Ohne Anmeldung testen“.
-        await bis(`!!document.querySelector('dialog.anmeldung[open]')`, 'nach dem Testzeitraum erscheint beim Start die Anmeldung')
-        pruefe(!(await js(`!!document.getElementById('anmeldung-testen')`)), 'überspringen lässt sie sich dann nicht mehr')
-        await klick('#anmeldung-schluessel')
-        await bis(`!document.querySelector('dialog.anmeldung') && !!document.getElementById('lizenz-eingabe')`, '„Ich habe einen Lizenzschlüssel“ führt zum Schlüsselfeld')
+        // ── Alter Schlüssel ohne Konto: gilt nicht mehr; die Anmeldung bringt eine abgelaufene Lizenz ──
+        await bis(`!!document.querySelector('dialog.willkommen[open]')`, 'beim Start liegt die Willkommensmaske über dem Fenster')
+        pruefe((await js(`document.getElementById('wurzel').children.length`)) === 1 && !(await js(`!!document.querySelector('.seitenleiste, .seite')`)), 'hinter der Maske ist nichts vom Programm gezeichnet')
+        pruefe(lizenzdatei().schluessel === undefined, 'der von Hand eingetragene Schlüssel ist entfernt')
+        pruefe(!(await js(`!!document.getElementById('anmeldung-testen') || !!document.getElementById('anmeldung-schluessel')`)), 'ohne Anmeldung geht es nicht weiter — kein Überspringen, kein Schlüsselfeld')
+        await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+        pruefe(await maske(), 'Esc schließt die Maske nicht')
+        await tippe('#anmeldung-email', EMAIL)
+        await tippe('#anmeldung-passwort', 'falsch-falsch-falsch')
+        await klick('#anmeldung-los')
+        await bis(`document.querySelector('dialog.willkommen').innerText.includes('stimmen nicht')`, 'ein falsches Passwort wird abgewiesen')
+        await tippe('#anmeldung-passwort', PASSWORT)
+        await klick('#anmeldung-los')
+        await bis(`!document.querySelector('dialog.willkommen')`, 'mit den Zugangsdaten öffnet sich das Programm')
         await knopf('Prüfung')
-        await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet')`, 'nach 30 Tagen ohne Lizenz ist die Prüfung gesperrt')
+        await bis(`document.getElementById('wurzel').innerText.includes('Die Lizenz ist abgelaufen')`, 'mit abgelaufener Lizenz ist die Prüfung gesperrt')
         pruefe(!(await js(`!!document.querySelector('input[type=file]')`)), 'gesperrt gibt es kein Feld zum Laden einer Probeabrechnung')
         await bild('gesperrt')
         await knopf('Zifferneingabe')
-        await bis(`document.getElementById('wurzel').innerText.includes('Der Testzeitraum ist beendet') && !document.getElementById('ziffernsuche')`, 'auch die Zifferneingabe ist gesperrt')
+        await bis(`document.getElementById('wurzel').innerText.includes('Die Lizenz ist abgelaufen') && !document.getElementById('ziffernsuche')`, 'auch die Zifferneingabe ist gesperrt')
         await knopf('Regelwerk')
         await bis(`document.querySelectorAll('.regel').length > 50`, 'das Regelwerk bleibt lesbar')
         // Gekennzeichnet sind genau die Einträge von REGIONSREGELN für die KVWL — aus der Quelle gezählt, damit die Zahl nicht veraltet.
@@ -172,19 +217,30 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(nurKvwl > 0 && (await js(`document.querySelectorAll('.regel .marke.bezirk').length`)) === nurKvwl, `${nurKvwl} Regeln sind als „nur KVWL" gekennzeichnet`)
         await bild('regelwerk')
         await knopf('Prüfung')
-        await knopf('Lizenz eintragen')
-        await bis(`!!document.getElementById('lizenz-eingabe')`, 'der Knopf der Sperrseite führt zur Lizenz')
-        await trageLizenzEin(ABGELAUFEN)
-        await bis(`document.getElementById('wurzel').innerText.includes('abgelaufen. Bitte den Schlüssel der Verlängerung')`, 'eine abgelaufene Lizenz wird nicht angenommen')
-        await trageLizenzEin(ANDERER_BEZIRK)
-        await bis(`document.getElementById('wurzel').innerText.includes('anderen KV-Bezirk')`, 'eine Lizenz für einen anderen KV-Bezirk wird nicht angenommen')
-        pruefe(lizenzdatei().schluessel === undefined, 'abgelehnte Lizenzen werden nicht gespeichert')
-        await trageLizenzEin(OHNE_KI)
-        await bis(`document.getElementById('wurzel').innerText.includes('Lizenz gültig bis')`, 'eine gültige Lizenz wird angenommen')
-        await knopf('Prüfung')
-        await bis(`!!document.getElementById('keine-version')`, 'mit Lizenz ist die Prüfung wieder offen')
+        // Der Anbieter verlängert im Admin: „Jetzt abgleichen“ auf der Sperrseite holt sie.
+        await stelleUm(OHNE_KI, '#sperre-abgleichen')
+        await bis(`!!document.getElementById('keine-version')`, 'nach der Verlängerung im Admin ist die Prüfung wieder offen')
         await bild('entsperrt')
+        // Der Anbieter stellt den KV-Bezirk um: Das Programm folgt.
+        await knopf('Einstellungen')
+        await bis(`!!document.getElementById('konto-abgleichen')`, 'die Einstellungen zeigen das Kundenkonto')
+        pruefe(!(await js(`!!document.getElementById('lizenz-eingabe') || !!document.getElementById('lizenz-entfernen')`)), 'einen Schlüssel eintragen oder entfernen lässt sich nicht')
+        pruefe(await js(`document.getElementById('profil-region').disabled`), 'der KV-Bezirk ist gesperrt — er folgt der Lizenz')
+        await stelleUm(ANDERER_BEZIRK)
+        await bis(`document.getElementById('profil-region').value === 'kvno'`, 'nach der Umstellung im Admin zeigt das Programm den neuen KV-Bezirk')
+        await warte(300)
+        pruefe(JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8')).profil.region === 'kvno', 'der neue KV-Bezirk steht in den Einstellungen')
+        pruefe(lizenzdatei().schluessel === ANDERER_BEZIRK, 'der Schlüssel vom Dienst liegt im Datenordner')
       } else if (zweiter) {
+        // Nach dem Neustart: Willkommensmaske mit dem Konto, nur das Passwort fehlt.
+        await bis(`!!document.querySelector('dialog.willkommen[open]') && document.getElementById('anmeldung-konto')?.textContent === ${JSON.stringify(EMAIL)}`, 'nach dem Neustart fragt die Maske nur nach dem Passwort')
+        pruefe((await js(`document.querySelector('dialog.willkommen').innerText`)).includes('Praxis Probe am Markt'), 'die Maske begrüßt die Praxis mit Namen')
+        await bild('willkommen')
+        await tippe('#anmeldung-passwort', 'daneben-daneben')
+        await klick('#anmeldung-los')
+        await bis(`document.querySelector('dialog.willkommen').innerText.includes('Das Passwort stimmt nicht')`, 'ein falsches Passwort öffnet nicht')
+        await tippe('#anmeldung-passwort', PASSWORT)
+        await klick('#anmeldung-los')
         // Die Einstellungen des ersten Durchgangs gelten nach dem Neustart: Reihenfolge, schmale Leiste, Startreiter.
         await bis(`!!document.getElementById('ziffernsuche')`, 'das Programm öffnet mit dem eingestellten Reiter')
         pruefe(!(await js(`!!document.querySelector('dialog.einrichtung')`)), 'die Einrichtung erscheint kein zweites Mal')
@@ -213,9 +269,11 @@ dienst.listen(0, '127.0.0.1', () => {
         await bild('nach-zuruecksetzen')
       } else {
         // ── Erster Start: Einrichtung ──
-        // Ohne Lizenz kommt zuerst die Anmeldung mit dem Kundenkonto; im Test lässt sie sich überspringen (probe-konto.cjs prüft sie).
-        await bis(`!!document.querySelector('dialog.anmeldung[open]')`, 'beim ersten Start erscheint die Anmeldung')
-        await klick('#anmeldung-testen')
+        // Zuerst die Willkommensmaske: Anmeldung mit dem Testkonto (probe-konto.cjs prüft sie genauer).
+        await bis(`!!document.querySelector('dialog.willkommen[open]')`, 'beim ersten Start erscheint die Willkommensmaske')
+        await tippe('#anmeldung-email', EMAIL)
+        await tippe('#anmeldung-passwort', PASSWORT)
+        await klick('#anmeldung-los')
         await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'beim ersten Start erscheint die Einrichtung')
         pruefe(await js(`document.getElementById('einrichtung-weiter').disabled`), '„Weiter" geht erst nach der Bestätigung')
         pruefe((await js(`[...document.getElementById('einrichtung-region').options].filter((o) => !o.disabled).map((o) => o.value).join()`)) === 'kvwl,kvno,kvbw,kvb,kvberlin,kvbb,kvhb,kvhh,kvhessen,kvmv,kvn,kvrlp,kvsaarland,kvs,kvsa,kvsh,kvt', 'wählbar sind alle 17 KV-Bezirke')
@@ -237,7 +295,7 @@ dienst.listen(0, '127.0.0.1', () => {
         const eingerichtet = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
         pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
         pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'der Praxisname steht in der Seitenleiste')
-        pruefe((await js(`document.querySelector('.lizenzzeile').title`)) === 'Testzeitraum — noch 30 Tage', 'ohne Lizenz läuft der Testzeitraum von 30 Tagen')
+        pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz des Testkontos gilt')
         pruefe(/^\d{4}-\d{2}-\d{2}$/.test(lizenzdatei().ersterStart ?? ''), 'der erste Start ist vermerkt')
         await bild('pruefung')
 
@@ -285,24 +343,23 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(!(await js(`!!document.getElementById('ki-frage')`)), 'ohne Lizenz gibt es kein Fragefeld')
         await bild('ki-ohne-lizenz')
 
-        // ── Lizenz eintragen ──
+        // ── Lizenz vom Dienst: Umstellungen im Admin kommen per Abgleich ──
         await knopf('Einstellungen')
-        await bis(`!!document.getElementById('lizenz-eingabe')`, 'die Einstellungen zeigen die Karte „Lizenz"')
+        await bis(`!!document.getElementById('konto-abgleichen')`, 'die Einstellungen zeigen Lizenz und Kundenkonto')
+        pruefe(!(await js(`!!document.getElementById('lizenz-eingabe')`)), 'es gibt kein Feld für einen Lizenzschlüssel')
         await bild('einstellungen')
-        await trageLizenzEin(FREMD)
-        await bis(`document.getElementById('wurzel').innerText.includes('unvollständig oder nicht echt')`, 'eine Lizenz mit fremder Unterschrift wird abgewiesen')
-        await trageLizenzEin(`${OHNE_KI.slice(0, -6)}AAAAAA`)
-        await bis(`document.getElementById('wurzel').innerText.includes('unvollständig oder nicht echt')`, 'eine veränderte Lizenz wird abgewiesen')
-        pruefe(lizenzdatei().schluessel === undefined, 'abgewiesene Lizenzen werden nicht gespeichert')
-        await trageLizenzEin(OHNE_KI)
-        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (nur im Tarif Pro)')`, 'eine Basis-Lizenz wird angenommen und nennt die KI als Teil von Pro')
+        await stelleUm(FREMD)
+        pruefe(lizenzdatei().schluessel === TEST, 'ein Schlüssel mit fremder Unterschrift wird nicht übernommen')
+        await stelleUm(`${OHNE_KI.slice(0, -6)}AAAAAA`)
+        pruefe(lizenzdatei().schluessel === TEST, 'ein veränderter Schlüssel wird nicht übernommen')
+        await stelleUm(OHNE_KI)
+        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (nur im Tarif Pro)')`, 'eine Basis-Lizenz kommt an und nennt die KI als Teil von Pro')
         pruefe(!(await js(`!!document.getElementById('ki-pruefen')`)), 'ohne den Zusatz gibt es keine KI-Prüfung')
-        // Wie aus einer E-Mail kopiert: mit Zeilenumbrüchen und Leerzeichen.
-        await trageLizenzEin(`  ${MIT_KI.slice(0, 50)}\n${MIT_KI.slice(50, 120)} \r\n${MIT_KI.slice(120)}\n`)
-        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-2') && !!document.getElementById('ki-pruefen')`, 'die Verlängerung mit KI ersetzt die Lizenz — Zeilenumbrüche vom Einfügen stören nicht')
+        await stelleUm(MIT_KI)
+        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-2') && !!document.getElementById('ki-pruefen')`, 'der Wechsel auf Pro im Admin ersetzt die Lizenz')
         pruefe(lizenzdatei().schluessel === MIT_KI, 'der Schlüssel liegt im Datenordner')
         pruefe(!JSON.stringify(await js(`window.ziffernlotse.lizenz.stand()`)).includes('ZL1-'), 'das Fenster bekommt den Schlüssel nicht zu sehen')
-        pruefe(gesehen.ausweise.length === 0, 'für die Lizenzprüfung ging nichts an den Dienst')
+        pruefe(gesehen.ausweise.length === 0, 'für die Lizenzprüfung ging nichts an die KI')
         await klick('#ki-pruefen')
         await bis(`document.getElementById('lizenz').innerText.includes('Der Dienst nimmt die Lizenz an')`, '„KI-Verbindung prüfen" fragt den Dienst')
         pruefe(gesehen.ausweise.length === 1 && gesehen.ausweise[0] === `Bearer ${MIT_KI}`, 'der Ausweis beim Dienst ist der Lizenzschlüssel')

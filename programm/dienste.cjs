@@ -25,22 +25,23 @@
  * Beiträge von je 2.000 Zeichen; eine Probeabrechnung passt da nicht hindurch.
  *
  * ── Lizenz ──────────────────────────────────────────────────────────────────
- * Der Ausweis für die KI-Frage ist der Lizenzschlüssel (`lizenz.cjs`). Das
- * Fenster kann ihn eintragen und entfernen, aber nicht lesen — es sieht nur,
- * was gilt. Der Dienst prüft die Unterschrift, das Datum, den Zusatz „KI" und
+ * Der Ausweis für die KI-Frage ist der Lizenzschlüssel (`lizenz.cjs`). Er
+ * kommt nur über das Kundenkonto; das Fenster kann ihn weder eintragen noch
+ * lesen — es sieht nur, was gilt. Der Dienst prüft die Unterschrift, das Datum, den Zusatz „KI" und
  * seine Sperrliste.
  *
  * ── Kundenkonto ─────────────────────────────────────────────────────────────
- * Anmeldung mit E-Mail und Passwort; das Programm holt sich den Schlüssel
- * dann selbst und fragt gelegentlich im Hintergrund nach (`konto.cjs`).
+ * Anmeldung mit E-Mail und Passwort, Willkommensmaske bei jedem Öffnen; das
+ * Programm holt sich den Schlüssel selbst und gleicht ihn alle sechs Stunden
+ * mit dem Admin-Bereich ab (`konto.cjs`).
  */
 
-const { app, BrowserWindow, ipcMain, session, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, powerMonitor, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
-const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, setzeLizenz, uebernimmSchluessel } = require('./lizenz.cjs')
+const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, uebernimmSchluessel } = require('./lizenz.cjs')
 const { richteKontoEin } = require('./konto.cjs')
 const { richtePaketeEin } = require('./pakete.cjs')
 
@@ -243,20 +244,15 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('programm:oeffneDatenordner', nur(async () => ({ ok: (await shell.openPath(app.getPath('userData'))) === '' })))
 
   ipcMain.handle('lizenz:stand', nur(() => ({ ...lizenzstand(bezirk()), dienst: KI_ADRESSE !== null })))
-  ipcMain.handle('lizenz:setze', nur((_e, eingabe) => {
-    const antwort = setzeLizenz(eingabe, bezirk())
-    return antwort.ok ? { ok: true, stand: { ...antwort.stand, dienst: KI_ADRESSE !== null } } : antwort
-  }))
-  ipcMain.handle('lizenz:entferne', nur(() => ({ ok: true, stand: { ...entferneLizenz(bezirk()).stand, dienst: KI_ADRESSE !== null } })))
   // ── Kundenkonto (konto.cjs) ────────────────────────────────────────────────
   // Die vierte Ausnahme vom „kein Netzwerk": die Anmeldung mit E-Mail und
   // Passwort und danach gelegentlich eine Prüfung im Hintergrund.
   const konto = richteKontoEin({
-    dienst,
+    // Nur im Entwicklungslauf: Proben, die nicht um die Anmeldung gehen, laufen ohne Kundenkonto (wie ein Bau ohne Dienst).
+    dienst: !app.isPackaged && process.env.ZL_PROBE_OHNE_KONTO === '1' ? null : dienst,
     bezirk,
     uebernimm: uebernimmSchluessel,
     entferne: () => entferneLizenz(bezirk()),
-    lizenz: () => lizenzstand(bezirk()),
     setzeBezirk: (region) => {
       const e = leseDatei(einstellungsdatei()) ?? {}
       schreibeEinstellungen({ ...e, profil: { ...kern.leseProfil(e.profil), region } })
@@ -267,14 +263,25 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   })
   ipcMain.handle('konto:stand', nur(() => konto.stand()))
   ipcMain.handle('konto:anmelden', nur((_e, eingabe) => konto.anmelden(eingabe)))
+  ipcMain.handle('konto:entsperren', nur((_e, eingabe) => konto.entsperren(eingabe)))
+  ipcMain.handle('konto:sperren', nur(() => konto.sperren()))
+  ipcMain.handle('konto:abgleichen', nur(async () => ({ erreicht: (await konto.pruefe()).erreicht })))
   ipcMain.handle('konto:code', nur((_e, email) => konto.code(email)))
   ipcMain.handle('konto:zuruecksetzen', nur((_e, eingabe) => konto.zuruecksetzen(eingabe)))
   ipcMain.handle('konto:abmelden', nur(() => konto.abmelden()))
-  // Kurz nach dem Start und danach alle sechs Stunden nachsehen, ob eine Prüfung fällig ist (meist nicht).
+  // Kurz nach dem Start und danach alle sechs Stunden mit dem Admin abgleichen (Tarif, Laufzeit, Bezirk, Sperre).
   // Nur im Entwicklungslauf lässt sich der Takt verkürzen (`probe-konto.cjs`).
   const takt = (!app.isPackaged && Number(process.env.ZL_PROBE_PRUEFTAKT)) || 6 * 60 * 60 * 1000
   setTimeout(() => void konto.pruefe().catch(() => {}), Math.min(15_000, takt)).unref?.()
   setInterval(() => void konto.pruefe().catch(() => {}), takt).unref?.()
+  // Sperrt die Praxis den Rechner oder geht er schlafen, kommt die Willkommensmaske wieder.
+  const sperreAlle = () => {
+    if (!konto.stand().entsperrt) return
+    konto.sperren()
+    for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')
+  }
+  powerMonitor.on('lock-screen', sperreAlle)
+  powerMonitor.on('suspend', sperreAlle)
 
   // Fragt den Dienst, ob er die Lizenz für die KI annimmt (Sperrliste, Einrichtung) — nur auf Knopfdruck.
   ipcMain.handle('lizenz:pruefeKi', nur(async () => {

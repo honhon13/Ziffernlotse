@@ -131,28 +131,29 @@ export async function kundenangaben(kauf: Kauf): Promise<{ praxis: string; email
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 
-/** Schickt den Schlüssel per E-Mail. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
-export async function sendeSchluessel(a: Ausstellung): Promise<boolean> {
+/**
+ * Bestätigt einen Kauf oder eine Verlängerung per E-Mail — ohne Schlüssel: Das Programm holt die Lizenz
+ * mit den Zugangsdaten selbst. `false`, wenn kein Versand eingerichtet ist oder er scheitert.
+ */
+export async function sendeKaufbestaetigung(a: Ausstellung): Promise<boolean> {
   if (!a.email) return false
   const kontakt = anbieter().email
   const name = tarif(a.lizenz.merkmale.includes('ki') ? 'pro' : 'basis').name
   const text = [
     'Guten Tag,',
     '',
-    `vielen Dank für Ihre Lizenz ${PRODUKTNAME} ${name}. Hier ist Ihr Lizenzschlüssel:`,
-    '',
-    a.schluessel,
-    '',
-    `So tragen Sie ihn ein: ${PRODUKTNAME} öffnen → Einstellungen → Lizenz → Schlüssel einfügen → „Eintragen".`,
+    `vielen Dank für Ihre Lizenz ${PRODUKTNAME} ${name}.`,
     '',
     `Praxis: ${a.lizenz.kunde}`,
     `Lizenznummer: ${a.lizenz.nr}`,
     `Gültig bis: ${TT_MM_JJJJ(a.lizenz.bis)}`,
     '',
-    'Verlängert sich Ihr Abo, erhalten Sie rechtzeitig einen neuen Schlüssel per E-Mail. Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
+    `Sie müssen nichts eintragen: Melden Sie sich in ${PRODUKTNAME} wie gewohnt mit Ihrer E-Mail-Adresse und Ihrem Passwort an — das Programm übernimmt die Lizenz beim nächsten Öffnen von selbst.`,
+    '',
+    'Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
     ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
   ].join('\n')
-  return sendeEmail(a.email, `Ihr Lizenzschlüssel für ${PRODUKTNAME} ${name}`, text)
+  return sendeEmail(a.email, `Ihre Lizenz für ${PRODUKTNAME} ${name}`, text)
 }
 
 /** Eine E-Mail über Resend. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
@@ -187,12 +188,12 @@ export function sendeZugangsdaten(an: string, praxis: string, startpasswort: str
     '',
     `für ${praxis} ist ein Zugang zu ${PRODUKTNAME} eingerichtet. So melden Sie sich an:`,
     '',
-    `1. ${PRODUKTNAME} öffnen. Beim Start erscheint die Anmeldung.`,
+    `1. ${PRODUKTNAME} öffnen. Beim Start erscheint die Willkommensmaske.`,
     `2. E-Mail-Adresse: ${an}`,
     `3. Startpasswort: ${startpasswort}`,
     '4. Danach legen Sie Ihr eigenes Passwort fest (mindestens 12 Zeichen).',
     '',
-    `Die Lizenz holt sich ${PRODUKTNAME} danach selbst — einen Lizenzschlüssel müssen Sie nicht eintragen. Eine Internetverbindung braucht es nur bei der Anmeldung und gelegentlich zur Prüfung im Hintergrund.`,
+    `Die Lizenz holt sich ${PRODUKTNAME} danach selbst — auch jede Verlängerung. Bei jedem Öffnen fragt das Programm nach Ihrem Passwort; ohne Internet funktioniert das ebenfalls.`,
     '',
     'Passwort vergessen? In der Anmeldung auf „Passwort vergessen“ klicken; Sie bekommen dann einen Code per E-Mail.',
     ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),

@@ -4,31 +4,28 @@ import type { Kontoergebnis, Kontostand, Lizenzauskunft } from './bruecke'
 import { h } from './dom'
 
 /**
- * Die Anmeldung mit dem Kundenkonto im Fenster.
+ * Das Kundenkonto im Fenster: die Willkommensmaske und die automatische
+ * Sperre nach Inaktivität.
  *
- * E-Mail und Startpasswort vergibt der Anbieter bei der Lizenzvergabe. Beim
- * ersten Mal legt die Praxis ihr eigenes Passwort fest; danach holt sich das
- * Programm den Lizenzschlüssel selbst (`programm/konto.cjs`). Das Fenster
- * sieht weder den Schlüssel noch den Ausweis des Rechners.
+ * Lizenz und Schlüssel verwaltet allein der Anbieter im Admin-Bereich. Die
+ * Praxis bekommt nur E-Mail-Adresse und Startpasswort; beim ersten Mal legt
+ * sie ihr eigenes Passwort fest. Das Programm holt sich den Schlüssel selbst
+ * (`programm/konto.cjs`) — das Fenster sieht weder Schlüssel noch Ausweis.
  *
- * Das Anmeldefenster erscheint beim Start, solange keine Lizenz eingetragen
- * ist und
- *   - das Programm zum ersten Mal läuft (vor der Einrichtung),
- *   - der Testzeitraum vorbei ist, oder
- *   - der Dienst die Anmeldung beendet hat (Zugang beendet, neu anmelden).
- * Während des Testzeitraums lässt es sich überspringen. Ein Lizenzschlüssel
- * (der bisherige Weg) gilt weiter — „Ich habe einen Lizenzschlüssel“ führt
- * in die Einstellungen.
+ * Die Maske liegt über dem ganzen Fenster, dahinter ist nichts zu sehen:
+ *   - bei jedem Öffnen des Programms,
+ *   - nach der eingestellten Zeit ohne Eingabe (Einstellungen, Standard 5 Minuten),
+ *   - wenn der Rechner gesperrt wird oder schlafen geht,
+ *   - auf Knopfdruck („Jetzt sperren“).
+ * Ohne Zugangsdaten geht es nicht weiter — auch zum Testen nicht: Wer die
+ * Testversion auf der Website lädt, bekommt ein Testkonto (E-Mail-Adresse und
+ * Startpasswort), dessen Lizenz nach dem Testzeitraum endet.
  */
 
-type Schritt = 'anmelden' | 'aendern' | 'vergessen' | 'code'
+type Schritt = 'anmelden' | 'entsperren' | 'aendern' | 'vergessen' | 'code'
 
 export const k = {
   stand: null as Kontostand | null,
-  /** Von Hand geöffnet (Einstellungen, Sperrseite). */
-  offen: false,
-  /** In dieser Sitzung übersprungen. */
-  uebersprungen: false,
   schritt: 'anmelden' as Schritt,
   email: '',
   passwort: '',
@@ -37,8 +34,11 @@ export const k = {
   code: '',
   meldung: null as string | null,
   info: null as string | null,
+  /** Warum die Maske gerade (wieder) da ist. */
+  grund: null as null | 'pause',
   laeuft: false,
   abmeldenFrage: false,
+  abgleich: null as null | 'laeuft' | 'fertig' | 'unerreichbar',
 }
 
 export async function ladeKonto(): Promise<void> {
@@ -50,22 +50,19 @@ export async function ladeKonto(): Promise<void> {
   if (k.stand?.email && !k.email) k.email = k.stand.email
 }
 
-/** Soll das Anmeldefenster jetzt zu sehen sein? */
-export function anmeldungZeigen(lizenz: Lizenzauskunft | null, eingerichtet: boolean): boolean {
+/** Liegt die Willkommensmaske gerade über dem Fenster? */
+export function maskeZeigen(): boolean {
   const s = k.stand
-  if (!s?.dienst || s.angemeldet || !lizenz) return false
-  if (k.offen) return true
-  if (k.uebersprungen || lizenz.nr !== null || lizenz.unpassend) return false
-  return !eingerichtet || lizenz.gesperrt || s.hinweis !== null
+  if (!s?.dienst) return false
+  return !s.entsperrt
 }
 
-/** Öffnet das Anmeldefenster von Hand. */
+/** Die Maske zur Anmeldung vorziehen (Einstellungen, Sperrseite). */
 export function oeffneAnmeldung(): void {
-  k.offen = true
-  k.uebersprungen = false
-  k.schritt = 'anmelden'
+  k.schritt = k.stand?.angemeldet ? 'entsperren' : 'anmelden'
   k.meldung = null
   k.info = null
+  k.grund = null
 }
 
 const leeren = () => {
@@ -79,41 +76,52 @@ const TT_MM_JJJJ = (iso: string) => {
   const d = new Date(iso)
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
 }
+const UHRZEIT = (iso: string) => {
+  const d = new Date(iso)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 
-export interface Anmeldeteile {
-  lizenz: Lizenzauskunft
-  /** Nach erfolgreicher Anmeldung: Lizenz neu laden, ggf. den KV-Bezirk übernehmen, neu zeichnen. */
-  angemeldet: (bezirkGewechselt: string | null) => void
-  /** „Ich habe einen Lizenzschlüssel“: in die Einstellungen zur Lizenz. */
-  zumSchluessel: () => void
+function gruss(jetzt = new Date()): string {
+  const stunde = jetzt.getHours()
+  return stunde < 5 ? 'Guten Abend' : stunde < 11 ? 'Guten Morgen' : stunde < 18 ? 'Guten Tag' : 'Guten Abend'
+}
+
+export interface Maskenteile {
+  lizenz: Lizenzauskunft | null
+  /** Steht unter dem Gruß: der Name aus den Einstellungen oder aus der Lizenz. */
+  praxis: string
+  /** Nach der eingestellten Zeit ohne Eingabe (für den Satz auf der Maske). */
+  minuten: number
+  /** Geöffnet: Einstellungen und Lizenz neu laden (der Bezirk kann sich geändert haben), neu zeichnen. */
+  geoeffnet: () => void
   zeichne: (fokus?: string) => void
 }
 
 function feld(id: string, titel: string, typ: string, wert: string, setze: (w: string) => void, mehr: Record<string, string | number | boolean> = {}): HTMLElement {
   return h(
     'div',
-    { class: 'feldzeile' },
-    h('label', { class: 'beschriftung', for: id }, titel),
+    { class: 'maskenfeld' },
+    h('label', { for: id }, titel),
     h('input', { id, type: typ, value: wert, maxlength: 200, input: (e) => setze((e.target as HTMLInputElement).value), ...mehr })
   )
 }
 
-/** Das Anmeldefenster; `null`, wenn es nicht zu sehen sein soll. */
-export function anmeldefenster(t: Anmeldeteile, eingerichtet: boolean): HTMLDialogElement | null {
-  if (!anmeldungZeigen(t.lizenz, eingerichtet)) return null
+/** Die Willkommensmaske über dem ganzen Fenster. */
+export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
   const bruecke = window.ziffernlotse
   const s = k.stand!
-  const test = t.lizenz.zustand === 'test'
+  if (s.angemeldet && k.schritt === 'anmelden') k.schritt = 'entsperren'
+  if (!s.angemeldet && k.schritt === 'entsperren') k.schritt = 'anmelden'
 
   const fertig = (antwort: Kontoergebnis) => {
     k.laeuft = false
     if (antwort.ok) {
       leeren()
-      k.offen = false
-      k.schritt = 'anmelden'
+      k.schritt = 'entsperren'
       k.meldung = null
       k.info = null
-      t.angemeldet(antwort.bezirkGewechselt)
+      k.grund = null
+      t.geoeffnet()
       return
     }
     if (antwort.mussAendern) {
@@ -124,6 +132,14 @@ export function anmeldefenster(t: Anmeldeteile, eingerichtet: boolean): HTMLDial
       return
     }
     k.meldung = antwort.meldung ?? 'Die Anmeldung hat nicht geklappt.'
+    if (antwort.beendet) {
+      // Der Dienst hat den Zugang beendet: von vorn, mit E-Mail und Passwort.
+      leeren()
+      k.schritt = 'anmelden'
+      k.meldung = null
+      void ladeKonto().then(() => t.zeichne('anmeldung-passwort'))
+      return
+    }
     t.zeichne(k.schritt === 'code' ? 'anmeldung-code' : 'anmeldung-passwort')
   }
   const scheitert = () => fertig({ ok: false, meldung: 'Die Anmeldung ließ sich nicht durchführen.' })
@@ -144,9 +160,12 @@ export function anmeldefenster(t: Anmeldeteile, eingerichtet: boolean): HTMLDial
     }
     k.laeuft = true
     t.zeichne()
-    if (k.schritt === 'anmelden') void bruecke.konto.anmelden({ email: k.email, passwort: k.passwort }).then(fertig, scheitert)
-    else if (k.schritt === 'aendern') void bruecke.konto.anmelden({ email: k.email, passwort: k.passwort, neu: k.neu }).then(fertig, scheitert)
-    else if (k.schritt === 'vergessen') {
+    if (k.schritt === 'entsperren') void bruecke.konto.entsperren({ passwort: k.passwort }).then(fertig, scheitert)
+    else if (k.schritt === 'anmelden') void bruecke.konto.anmelden({ email: k.email, passwort: k.passwort }).then(fertig, scheitert)
+    else if (k.schritt === 'aendern') {
+      const weiter = s.angemeldet ? bruecke.konto.entsperren({ passwort: k.passwort, neu: k.neu }) : bruecke.konto.anmelden({ email: k.email, passwort: k.passwort, neu: k.neu })
+      void weiter.then(fertig, scheitert)
+    } else if (k.schritt === 'vergessen') {
       void bruecke.konto.code(k.email).then(
         (a) => {
           k.laeuft = false
@@ -170,42 +189,72 @@ export function anmeldefenster(t: Anmeldeteile, eingerichtet: boolean): HTMLDial
     k.info = null
     t.zeichne(fokus)
   }
+  const zurueckZu: Schritt = s.angemeldet ? 'entsperren' : 'anmelden'
 
-  const form = h('form', { class: 'inhalt', submit: sende, novalidate: true })
-  form.append(h('img', { src: 'icon.png', alt: '', width: 56, height: 56 }))
-  const titel = { anmelden: `Bei ${PRODUKTNAME} anmelden`, aendern: 'Eigenes Passwort festlegen', vergessen: 'Passwort vergessen', code: 'Neues Passwort festlegen' }[k.schritt]
+  // ── Linke Seite: der Gruß ──
+  const name = t.praxis.trim()
+  const begruessung = h(
+    'div',
+    { class: 'gruss' },
+    h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }),
+    h('p', { class: 'produktname' }, PRODUKTNAME),
+    h('h1', {}, s.angemeldet ? `${gruss()}${name ? ',' : ''}` : `Willkommen bei ${PRODUKTNAME}`),
+    s.angemeldet && name ? h('p', { class: 'praxis' }, name) : null,
+    h(
+      'p',
+      { class: 'unterzeile' },
+      s.angemeldet ? 'Schön, dass Sie wieder da sind. Bitte geben Sie Ihr Passwort ein — dann geht es genau dort weiter, wo Sie aufgehört haben.' : 'Ihre Abrechnung prüfen, bevor sie zur KV geht. Melden Sie sich mit den Zugangsdaten an, die Sie von uns bekommen haben.'
+    ),
+    h(
+      'ul',
+      { class: 'versprechen' },
+      h('li', {}, 'Patientendaten bleiben auf diesem Rechner'),
+      h('li', {}, 'Lizenz und Updates kommen von selbst'),
+      h('li', {}, 'Ohne Internet weiter nutzbar')
+    )
+  )
+
+  // ── Rechte Seite: das Formular ──
+  const form = h('form', { class: 'maskenkarte', submit: sende, novalidate: true })
+  const titel = { anmelden: 'Anmelden', entsperren: 'Entsperren', aendern: 'Eigenes Passwort festlegen', vergessen: 'Passwort vergessen', code: 'Neues Passwort festlegen' }[k.schritt]
   form.append(h('h2', { id: 'anmeldung-titel', tabindex: -1 }, titel))
 
-  if (k.schritt === 'anmelden') {
-    if (s.hinweis) form.append(h('p', { class: 'warnung', role: 'alert' }, s.hinweis))
+  if (k.grund === 'pause' && (k.schritt === 'entsperren' || k.schritt === 'anmelden')) {
+    form.append(h('p', { class: 'pause', role: 'status' }, `Nach ${t.minuten === 1 ? 'einer Minute' : `${t.minuten} Minuten`} ohne Eingabe gesperrt — zum Schutz Ihrer Daten.`))
+  }
+  if (s.hinweis && k.schritt === 'anmelden') form.append(h('p', { class: 'warnung', role: 'alert' }, s.hinweis))
+
+  if (k.schritt === 'entsperren') {
     form.append(
-      h('p', { class: 'hinweis' }, `Mit der E-Mail-Adresse und dem Passwort, die Sie vom Anbieter bekommen haben. ${PRODUKTNAME} holt sich die Lizenz dann selbst — einen Schlüssel müssen Sie nicht eintragen.`),
-      feld('anmeldung-email', 'E-Mail-Adresse', 'email', k.email, (w) => (k.email = w), { autocomplete: 'username' }),
-      feld('anmeldung-passwort', 'Passwort', 'password', k.passwort, (w) => (k.passwort = w), { autocomplete: 'current-password' }),
+      h('p', { class: 'konto' }, h('span', { class: 'hinweis' }, 'Angemeldet als'), h('strong', { id: 'anmeldung-konto' }, s.email ?? '')),
+      feld('anmeldung-passwort', 'Passwort', 'password', k.passwort, (w) => (k.passwort = w), { autocomplete: 'current-password', autofocus: true }),
       h(
         'p',
         { class: 'fuss' },
-        h('button', { type: 'button', id: 'anmeldung-vergessen', class: 'knopf link', click: () => wechsle('vergessen', 'anmeldung-email') }, 'Passwort vergessen?'),
-        ' · ',
         h(
           'button',
           {
             type: 'button',
-            id: 'anmeldung-schluessel',
+            id: 'anmeldung-vergessen',
             class: 'knopf link',
             click: () => {
-              k.offen = false
-              k.uebersprungen = true
-              t.zumSchluessel()
+              k.email = s.email ?? k.email
+              wechsle('vergessen', 'anmeldung-email')
             },
           },
-          'Ich habe einen Lizenzschlüssel'
+          'Passwort vergessen?'
         )
       )
     )
+  } else if (k.schritt === 'anmelden') {
+    form.append(
+      feld('anmeldung-email', 'E-Mail-Adresse', 'email', k.email, (w) => (k.email = w), { autocomplete: 'username' }),
+      feld('anmeldung-passwort', 'Passwort', 'password', k.passwort, (w) => (k.passwort = w), { autocomplete: 'current-password' }),
+      h('p', { class: 'fuss' }, h('button', { type: 'button', id: 'anmeldung-vergessen', class: 'knopf link', click: () => wechsle('vergessen', 'anmeldung-email') }, 'Passwort vergessen?'))
+    )
   } else if (k.schritt === 'aendern') {
     form.append(
-      h('p', { class: 'hinweis' }, 'Sie melden sich zum ersten Mal an. Bitte ersetzen Sie das Startpasswort durch ein eigenes — mindestens 12 Zeichen, ohne Ihre E-Mail-Adresse. Nur Sie kennen es danach.'),
+      h('p', { class: 'hinweis' }, 'Bitte ersetzen Sie das Startpasswort durch ein eigenes — mindestens 12 Zeichen, ohne Ihre E-Mail-Adresse. Nur Sie kennen es danach.'),
       feld('anmeldung-neu', 'Neues Passwort', 'password', k.neu, (w) => (k.neu = w), { autocomplete: 'new-password' }),
       feld('anmeldung-neu2', 'Wiederholen', 'password', k.neu2, (w) => (k.neu2 = w), { autocomplete: 'new-password' })
     )
@@ -224,79 +273,97 @@ export function anmeldefenster(t: Anmeldeteile, eingerichtet: boolean): HTMLDial
   }
 
   if (k.meldung) form.append(h('p', { class: 'fehler', role: 'alert' }, k.meldung))
-  form.append(
-    h(
-      'div',
-      { class: 'sicher eng' },
-      h('span', { 'aria-hidden': 'true' }, '🔒'),
-      h('div', {}, h('strong', {}, 'Nur die Anmeldung geht ins Internet'), `An den Anbieter gehen E-Mail-Adresse, Passwort und KV-Bezirk — keine Patientendaten. Danach läuft ${PRODUKTNAME} auch ohne Internet; etwa alle 30 Tage prüft es im Hintergrund, ob die Lizenz noch gilt.`)
-    )
-  )
-
-  const knopfText = { anmelden: 'Anmelden', aendern: 'Passwort speichern und anmelden', vergessen: 'Code schicken', code: 'Passwort speichern und anmelden' }[k.schritt]
-  const links: HTMLElement[] = []
-  if (k.schritt !== 'anmelden') links.push(h('button', { type: 'button', id: 'anmeldung-zurueck', class: 'knopf', click: () => wechsle('anmelden', 'anmeldung-passwort') }, 'Zurück'))
-  else {
-    if (test || k.offen) {
-      links.push(
-        h(
-          'button',
-          {
-            type: 'button',
-            id: 'anmeldung-testen',
-            class: 'knopf',
-            click: () => {
-              k.offen = false
-              k.uebersprungen = true
-              k.meldung = null
-              t.zeichne()
-            },
-          },
-          k.offen ? 'Abbrechen' : `Ohne Anmeldung testen (noch ${t.lizenz.tage === 1 ? '1 Tag' : `${t.lizenz.tage} Tage`})`
-        )
-      )
-    }
+  const knopfText = { anmelden: 'Anmelden', entsperren: 'Öffnen', aendern: 'Passwort speichern und öffnen', vergessen: 'Code schicken', code: 'Passwort speichern und öffnen' }[k.schritt]
+  form.append(h('button', { type: 'submit', id: 'anmeldung-los', class: 'knopf haupt breit', disabled: k.laeuft }, k.laeuft ? 'Einen Moment …' : knopfText))
+  if (k.schritt !== 'anmelden' && k.schritt !== 'entsperren') {
+    form.append(h('button', { type: 'button', id: 'anmeldung-zurueck', class: 'knopf breit', click: () => wechsle(zurueckZu, 'anmeldung-passwort') }, 'Zurück'))
   }
-  form.append(h('div', { class: 'leiste unten' }, ...links, h('button', { type: 'submit', id: 'anmeldung-los', class: 'knopf haupt', disabled: k.laeuft }, k.laeuft ? 'Einen Moment …' : knopfText)))
-  if (k.schritt === 'anmelden' && !test && !k.offen && t.lizenz.zustand === 'testende') {
-    form.append(h('p', { class: 'fuss' }, `Der Testzeitraum von ${TESTTAGE} Tagen ist vorbei. Mit der Anmeldung geht es weiter; Ihre Daten auf diesem Rechner bleiben, wie sie sind.`))
+  if (k.schritt === 'anmelden' && !s.angemeldet) {
+    form.append(h('p', { class: 'fuss' }, `Noch keine Zugangsdaten? Wer die Testversion auf der Website lädt, bekommt sie per E-Mail — ${TESTTAGE} Tage kostenlos.`))
+  }
+  if (k.schritt === 'anmelden' || k.schritt === 'entsperren') {
+    form.append(
+      h(
+        'p',
+        { class: 'fuss sicher-zeile' },
+        s.angemeldet
+          ? 'Ohne Internet öffnet das zuletzt verwendete Passwort. Mit Internet gleicht das Programm dabei Ihre Lizenz ab — Patientendaten gehen nicht hinaus.'
+          : 'Bei der Anmeldung gehen nur E-Mail-Adresse, Passwort und KV-Bezirk an den Anbieter — keine Patientendaten. Für die erste Anmeldung braucht es Internet.'
+      )
+    )
   }
 
   return h(
     'dialog',
     {
-      class: 'anmeldung',
+      class: 'willkommen',
       'aria-labelledby': 'anmeldung-titel',
-      // Esc schließt nur, wo es auch einen Knopf zum Schließen gibt.
-      cancel: (e) => {
-        e.preventDefault()
-        if (test || k.offen) {
-          k.offen = false
-          k.uebersprungen = true
-          t.zeichne()
-        }
-      },
+      // Esc schließt die Maske nie.
+      cancel: (e) => e.preventDefault(),
     },
-    form
+    h('div', { class: 'willkommen-innen' }, begruessung, form)
   )
 }
 
-/** Für die Karte „Lizenz“ in den Einstellungen: angemeldet als …, abmelden — oder der Weg zur Anmeldung. */
-export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAbmeldung: () => void): HTMLElement | null {
+// ── Automatisch sperren ──────────────────────────────────────────────────────
+
+let letzteEingabe = Date.now()
+let sperrTakt: ReturnType<typeof setInterval> | null = null
+
+/**
+ * Sperrt nach `minuten()` ohne Maus, Tastatur oder Rollen. Geprüft wird alle
+ * paar Sekunden gegen die Uhr — so zählt auch die Zeit, in der der Rechner schlief.
+ */
+export function richteAutoSperreEin(minuten: () => number, sperre: () => void): void {
+  const merke = () => {
+    letzteEingabe = Date.now()
+  }
+  for (const art of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(art, merke, { capture: true, passive: true })
+  window.addEventListener('scroll', merke, { capture: true, passive: true })
+  if (sperrTakt) clearInterval(sperrTakt)
+  sperrTakt = setInterval(() => {
+    if (!k.stand?.entsperrt) {
+      letzteEingabe = Date.now()
+      return
+    }
+    if (Date.now() - letzteEingabe >= minuten() * 60_000) {
+      letzteEingabe = Date.now()
+      sperre()
+    }
+  }, 5_000)
+}
+
+/** Sperren (Inaktivität oder Knopf): die Maske kommt sofort, der Hauptprozess merkt es sich. */
+export async function sperreJetzt(grund: 'pause' | null): Promise<void> {
+  if (k.stand) k.stand = { ...k.stand, entsperrt: false }
+  k.grund = grund
+  k.schritt = 'entsperren'
+  k.meldung = null
+  leeren()
+  await window.ziffernlotse?.konto.sperren().catch(() => undefined)
+}
+
+// ── In den Einstellungen ─────────────────────────────────────────────────────
+
+/** Für die Karte „Lizenz“: angemeldet als …, abgleichen, sperren, abmelden — oder der Weg zur Anmeldung. */
+export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung: () => void): HTMLElement | null {
   const s = k.stand
   if (!s?.dienst) return null
   const teil = h('div', { class: 'kontoabschnitt' }, h('h3', {}, 'Kundenkonto'))
   if (s.angemeldet) {
+    const geprueft = s.geprueft ? `Zuletzt abgeglichen am ${TT_MM_JJJJ(s.geprueft)} um ${UHRZEIT(s.geprueft)}.` : 'Noch nicht abgeglichen.'
     teil.append(
       h('p', { class: 'erfolg flach', role: 'status' }, `Angemeldet als ${s.email ?? ''}`),
-      h('p', { class: 'hinweis' }, `Die Lizenz kommt über Ihr Kundenkonto — Verlängerungen auch. ${s.geprueft ? `Zuletzt geprüft am ${TT_MM_JJJJ(s.geprueft)}.` : ''} ${PRODUKTNAME} fragt etwa alle 30 Tage im Hintergrund nach; ohne Internet läuft es weiter.`)
+      h('p', { class: 'hinweis' }, `${geprueft} ${PRODUKTNAME} gleicht Tarif, Laufzeit und KV-Bezirk bei jedem Öffnen und alle sechs Stunden mit dem Anbieter ab; ohne Internet gilt die Lizenz bis zu ihrem Datum.`)
     )
+    if (k.abgleich === 'fertig') teil.append(h('p', { class: 'erfolg', role: 'status' }, 'Abgeglichen — die Lizenz ist auf dem Stand des Anbieters.'))
+    if (k.abgleich === 'unerreichbar') teil.append(h('p', { class: 'warnung', role: 'status' }, 'Der Anbieter ist gerade nicht erreichbar. Besteht eine Internetverbindung?'))
     if (k.abmeldenFrage) {
       teil.append(
         h(
           'div',
           { class: 'leiste unten rueckfrage' },
-          h('span', {}, 'Auf diesem Rechner abmelden? Die Lizenz wird hier entfernt; mit E-Mail und Passwort melden Sie sich jederzeit wieder an.'),
+          h('span', {}, 'Auf diesem Rechner abmelden? Die Lizenz wird hier entfernt; mit E-Mail und Passwort melden Sie sich jederzeit wieder an (dafür braucht es Internet).'),
           h(
             'button',
             {
@@ -305,8 +372,8 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAbmeldung:
               click: () => {
                 void window.ziffernlotse?.konto.abmelden().then(() => {
                   k.abmeldenFrage = false
-                  k.uebersprungen = true
-                  nachAbmeldung()
+                  k.schritt = 'anmelden'
+                  nachAenderung()
                 })
               },
             },
@@ -333,6 +400,34 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAbmeldung:
           h(
             'button',
             {
+              id: 'konto-abgleichen',
+              class: 'knopf',
+              disabled: k.abgleich === 'laeuft',
+              click: () => {
+                k.abgleich = 'laeuft'
+                zeichne()
+                void (window.ziffernlotse?.konto.abgleichen() ?? Promise.resolve({ erreicht: false }))
+                  .catch(() => ({ erreicht: false }))
+                  .then((a) => {
+                    k.abgleich = a.erreicht ? 'fertig' : 'unerreichbar'
+                    nachAenderung()
+                  })
+              },
+            },
+            k.abgleich === 'laeuft' ? 'Gleiche ab …' : 'Jetzt abgleichen'
+          ),
+          h(
+            'button',
+            {
+              id: 'konto-sperren',
+              class: 'knopf',
+              click: () => void sperreJetzt(null).then(() => zeichne('anmeldung-passwort')),
+            },
+            'Jetzt sperren'
+          ),
+          h(
+            'button',
+            {
               id: 'konto-abmelden',
               class: 'knopf',
               click: () => {
@@ -348,7 +443,7 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAbmeldung:
   } else {
     if (s.hinweis) teil.append(h('p', { class: 'warnung' }, s.hinweis))
     teil.append(
-      h('p', { class: 'hinweis' }, 'Haben Sie vom Anbieter eine E-Mail-Adresse und ein Passwort bekommen? Dann melden Sie sich an — die Lizenz kommt danach von selbst, auch jede Verlängerung.'),
+      h('p', { class: 'hinweis' }, 'Mit den Zugangsdaten vom Anbieter (E-Mail-Adresse und Passwort) kommt die Lizenz von selbst — auch jede Verlängerung und jede Umstellung.'),
       h(
         'div',
         { class: 'leiste unten' },
@@ -362,7 +457,7 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAbmeldung:
               zeichne('anmeldung-email')
             },
           },
-          'Mit Kundenkonto anmelden'
+          'Anmelden'
         )
       )
     )

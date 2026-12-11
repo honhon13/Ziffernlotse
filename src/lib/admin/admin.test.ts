@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { leseKauf } from '@/lib/paddle'
 import { ladeKunden, ladeLizenzen, ladeZahlungen, naechsteNummer } from './daten'
-import { db, eingebaut, eingebauteErlaubt, setzeDatenbank, zeilen } from './db'
+import { db, eingebaut, eingebauteErlaubt, setzeDatenbank, zeile, zeilen } from './db'
 import { SCHEMA } from './schema'
 import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, leseTestanmeldung, loescheAlteTests, meldeTestAn, vergissSperrliste, zaehleDownload } from './erfassung'
 import { csvZeile, euro, gebuehrFehlt, istGebuehr, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen, zahlt } from './kennzahlen'
@@ -232,11 +232,12 @@ describe('Anmeldung zur Testversion', () => {
       name: '',
       plattform: 'mac',
       kontakt: true,
+      region: 'kvwl',
     })
   })
 
   it('legt Tester an, zählt weitere Downloads und stuft Kunden nicht herab', async () => {
-    const a = { email: 'test@praxis.de', praxis: 'Praxis Sonne', name: 'Dr. Sonne', plattform: 'windows' as const, kontakt: false }
+    const a = { email: 'test@praxis.de', praxis: 'Praxis Sonne', name: 'Dr. Sonne', plattform: 'windows' as const, kontakt: false, region: 'kvwl' }
     const id = await meldeTestAn(a)
     expect(await meldeTestAn({ ...a, plattform: 'mac', kontakt: true })).toBe(id)
     const [k] = await ladeKunden()
@@ -247,11 +248,13 @@ describe('Anmeldung zur Testversion', () => {
     expect((await ladeKunden())[0]).toMatchObject({ status: 'kunde', test_downloads: 3 })
   })
 
-  it('löscht alte Tests ohne Lizenz', async () => {
-    await meldeTestAn({ email: 'alt@praxis.de', praxis: 'Alte Praxis', name: '', plattform: 'windows', kontakt: false })
+  it('löscht alte Tests ohne Lizenz — samt Testlizenz von der Website', async () => {
+    const alt = await meldeTestAn({ email: 'alt@praxis.de', praxis: 'Alte Praxis', name: '', plattform: 'windows', kontakt: false, region: 'kvwl' })
+    await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, quelle) VALUES ('ZL-TEST-ALT', $1, 'basis', '2026-01-30', '2026-01-01', 'test')`, [alt])
     await zeilen(`UPDATE kunden SET test_seit = now() - interval '200 days'`)
     expect(await loescheAlteTests()).toBe(1)
     expect((await ladeKunden()).map((k) => k.praxis)).toEqual(['Praxis Sonne'])
+    expect(await zeile(`SELECT 1 FROM lizenzen WHERE nr = 'ZL-TEST-ALT'`)).toBeNull()
   })
 })
 
