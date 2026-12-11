@@ -224,6 +224,13 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`${zu} && !!document.getElementById('lizenz')`, 'mit dem Passwort geht es dort weiter, wo die Praxis war')
       pruefe(dienstStand.anfragen.some((a) => a.aktion === 'entsperren' && a.passwort === EIGENES), 'mit Internet entscheidet der Dienst')
 
+      // ── Abmelden in der Seitenleiste ──
+      await klick('#leiste-abmelden')
+      await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${EMAIL}'`, '„Abmelden“ in der Seitenleiste bringt die Willkommensmaske')
+      pruefe(!!JSON.parse(datei('konto.json')).ausweis, 'der Rechner bleibt dabei angemeldet — das Passwort öffnet wieder')
+      await entsperre(EIGENES)
+      await bis(zu, 'mit dem Passwort ist das Programm wieder offen')
+
       // ── Inaktivität ──
       await js(`(() => { const s = document.getElementById('sperre-minuten'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
       await warte(300)

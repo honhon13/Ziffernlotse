@@ -256,6 +256,19 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-11-abmelden-leiste',
+    datum: '2026-12-11',
+    art: 'funktion',
+    kurz: 'Abmelden links unten in der Seitenleiste: Das Programm zeigt sofort die Willkommensmaske, Ihr Passwort öffnet es wieder.',
+    tour: [
+      {
+        ziel: '#leiste-abmelden',
+        titel: 'Abmelden',
+        text: 'Wenn Sie den Platz verlassen: ein Klick hier, und die Willkommensmaske verdeckt alles. Mit Ihrem Passwort geht es genau dort weiter.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
