@@ -90,14 +90,19 @@ export interface Bruecke {
   }
   lizenz: {
     stand(): Promise<Lizenzauskunft>
-    setze(schluessel: string): Promise<{ ok: true; stand: Lizenzauskunft } | { ok: false; meldung: string }>
-    entferne(): Promise<{ ok: true; stand: Lizenzauskunft }>
     /** Fragt den Dienst, ob er die Lizenz für die KI annimmt. */
     pruefeKi(): Promise<{ ok: boolean; meldung?: string; eingerichtet?: boolean }>
   }
   konto: {
     stand(): Promise<Kontostand>
+    /** Erste Anmeldung auf diesem Rechner (braucht Internet). */
     anmelden(eingabe: { email: string; passwort: string; neu?: string }): Promise<Kontoergebnis>
+    /** Die Willkommensmaske öffnen — mit Internet fragt der Dienst, sonst der lokale Hash. */
+    entsperren(eingabe: { passwort: string; neu?: string }): Promise<Kontoergebnis>
+    /** Die Maske wieder vorziehen (Inaktivität, „Sperren“). */
+    sperren(): Promise<{ ok: true }>
+    /** Sofort mit dem Admin-Bereich abgleichen. `erreicht`: Der Dienst hat geantwortet. */
+    abgleichen(): Promise<{ erreicht: boolean }>
     /** Schickt einen Code für ein neues Passwort an die Adresse (wenn es sie gibt). */
     code(email: string): Promise<{ ok: boolean; meldung?: string }>
     zuruecksetzen(eingabe: { email: string; code: string; neu: string }): Promise<Kontoergebnis>
@@ -134,7 +139,10 @@ declare global {
 export interface Kontostand {
   /** Dieser Bau kennt einen Dienst — sonst gibt es keine Anmeldung. */
   dienst: boolean
+  /** Dieser Rechner ist mit einem Kundenkonto angemeldet. */
   angemeldet: boolean
+  /** In dieser Sitzung mit dem Passwort geöffnet — sonst zeigt das Fenster die Willkommensmaske. */
+  entsperrt: boolean
   email: string | null
   /** Wann der Dienst zuletzt geantwortet hat (ISO). */
   geprueft: string | null
@@ -143,5 +151,5 @@ export interface Kontostand {
 }
 
 export type Kontoergebnis =
-  | { ok: true; bezirkGewechselt: string | null }
-  | { ok: false; meldung: string | null; mussAendern?: boolean }
+  | { ok: true; bezirkGewechselt: string | null; ohneNetz?: boolean }
+  | { ok: false; meldung: string | null; mussAendern?: boolean; beendet?: boolean }

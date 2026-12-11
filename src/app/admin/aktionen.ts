@@ -7,13 +7,13 @@ import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
 import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
 import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
-import { KUNDENSTATUS, ladeEinenSchluessel, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
+import { KUNDENSTATUS, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
 import { MELDUNGSSTATUS, type Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from '@/lib/admin/db'
 import { gebuehrText, istGebuehr } from '@/lib/admin/kennzahlen'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
-import { sendeSchluessel, sendeZugangsdaten, signiere } from '@/lib/lizenzdienst'
+import { sendeZugangsdaten, signiere } from '@/lib/lizenzdienst'
 import { kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, setzeKonto } from '@/lib/admin/konten'
 import { nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlicheErneut } from '@/lib/admin/rechtstexte'
 import { RECHTSTEXT_MAX, RECHTSTEXTE, hatInhalt, istRechtstextArt, saeubere, type RechtstextArt } from '@/lib/rechtstext'
@@ -266,7 +266,7 @@ export async function lizenzVerlaengern(f: FormData): Promise<void> {
   await zeilen('UPDATE lizenzen SET bis = $2, ausgestellt = $3, geaendert = now() WHERE nr = $1', [nr, bis, lizenz.ausgestellt])
   await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [nr, schluessel, l.tarif, bis])
   await protokolliere(admin.email, 'Neuer Schlüssel', nr, `gültig bis ${bis}`)
-  zurueck(pfad, 'ok', `Neuer Schlüssel bis ${bis} ausgestellt. Die Praxis muss ihn im Programm eintragen.`)
+  zurueck(pfad, 'ok', `Neuer Schlüssel bis ${bis} ausgestellt. Das Programm der Praxis holt ihn beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).`)
 }
 
 export async function lizenzBearbeiten(f: FormData): Promise<void> {
@@ -277,9 +277,27 @@ export async function lizenzBearbeiten(f: FormData): Promise<void> {
   const preis = Number(text(f, 'preis', 12).replace(',', '.'))
   if (!Number.isFinite(preis) || preis < 0) zurueck(pfad, 'fehler', 'Der Preis je Monat ist keine gültige Zahl.')
   const kundeId = Number(text(f, 'kunde', 12)) || null
-  await zeilen('UPDATE lizenzen SET preis_monat_cent = $2, notiz = $3, kunde_id = $4, geaendert = now() WHERE nr = $1', [nr, Math.round(preis * 100), text(f, 'notiz', 2000), kundeId])
-  await protokolliere(admin.email, 'Lizenz geändert', nr)
-  zurueck(pfad, 'ok', 'Gespeichert.')
+  const alt = (await ladeLizenz(nr))!
+  const tarifId = (text(f, 'tarif', 10) || alt.tarif) as TarifId
+  if (!TARIFE.some((t) => t.id === tarifId)) zurueck(pfad, 'fehler', 'Bitte einen Tarif wählen.')
+  const region = text(f, 'region', 20) || alt.region
+  if (region !== alt.region && !bezirk(region)?.verfuegbar) zurueck(pfad, 'fehler', 'Diesen KV-Bezirk gibt es (noch) nicht.')
+  await zeilen('UPDATE lizenzen SET preis_monat_cent = $2, notiz = $3, kunde_id = $4, tarif = $5, region = $6, geaendert = now() WHERE nr = $1', [nr, Math.round(preis * 100), text(f, 'notiz', 2000), kundeId, tarifId, region])
+  // Tarif, Bezirk oder Praxis umgestellt: gleich den passenden Schlüssel ausstellen (sonst tut es der nächste Abgleich des Programms).
+  const umgestellt = tarifId !== alt.tarif || region !== alt.region || kundeId !== alt.kunde_id
+  let zusatz = ''
+  if (umgestellt) {
+    const neu = await ladeLizenz(nr)
+    try {
+      const schluessel = signiere({ nr, kunde: neu?.praxis ?? 'Praxis', bis: alt.bis, merkmale: [...tarif(tarifId).merkmale], regionen: [region], ausgestellt: alsTag(Date.now()) })
+      if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [nr, schluessel, tarifId, alt.bis])
+    } catch {
+      // Dann stellt der Abgleich des Programms den Schlüssel aus.
+    }
+    zusatz = ' Das Programm der Praxis übernimmt die Umstellung beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).'
+  }
+  await protokolliere(admin.email, 'Lizenz geändert', nr, umgestellt ? `${tarif(tarifId).name}, ${bezirk(region)?.kurz ?? region}` : '')
+  zurueck(pfad, 'ok', `Gespeichert.${zusatz}`)
 }
 
 export async function lizenzSperren(f: FormData): Promise<void> {
@@ -293,27 +311,10 @@ export async function lizenzSperren(f: FormData): Promise<void> {
   if (!z) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
   vergissSperrliste()
   await protokolliere(admin.email, sperren ? 'Lizenz gesperrt' : 'Sperre aufgehoben', nr, grund)
-  zurueck(pfad, 'ok', sperren ? 'Gesperrt. Die KI-Frage ist für diese Lizenz innerhalb einer Minute zu.' : 'Sperre aufgehoben.')
+  zurueck(pfad, 'ok', sperren ? 'Gesperrt. Das Programm der Praxis sperrt beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden); die KI-Frage ist innerhalb einer Minute zu.' : 'Sperre aufgehoben. Mit dem nächsten Abgleich ist das Programm wieder offen.')
 }
 
 // ── Schlüssel ────────────────────────────────────────────────────────────────
-
-export async function schluesselSenden(f: FormData): Promise<void> {
-  const admin = await brauchtAdmin()
-  const id = Number(text(f, 'id', 12))
-  const pfad = ziel(f, '/admin/schluessel')
-  const s = id ? await ladeEinenSchluessel(id) : null
-  if (!s) zurueck(pfad, 'fehler', 'Diesen Schlüssel gibt es nicht.')
-  const an = text(f, 'an', 200)
-  if (!MAIL.test(an)) zurueck(pfad, 'fehler', 'Bitte eine gültige E-Mail-Adresse angeben.')
-  const lizenz = pruefeSchluessel(s.schluessel, LIZENZ_OEFFENTLICH)
-  if (!lizenz) zurueck(pfad, 'fehler', 'Das Programm würde diesen Schlüssel nicht annehmen — er wird nicht verschickt.')
-  const ok = await sendeSchluessel({ lizenz, schluessel: s.schluessel, email: an })
-  if (!ok) zurueck(pfad, 'fehler', 'Versand nicht möglich: RESEND_API_KEY und LIZENZ_ABSENDER prüfen.')
-  await zeilen('UPDATE schluessel SET versandt_an = $2, versandt_am = now() WHERE id = $1', [id, an])
-  await protokolliere(admin.email, 'Schlüssel versandt', s.lizenz_nr, an)
-  zurueck(pfad, 'ok', `Schlüssel an ${an} verschickt.`)
-}
 
 export interface Pruefung {
   ok: boolean

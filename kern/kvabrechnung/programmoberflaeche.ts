@@ -88,7 +88,14 @@ export interface Programmeinstellungen {
   praxisangaben: Praxisangaben
   /** Die Einrichtung beim ersten Start ist abgeschlossen (samt Bestätigung des Hinweises zur Verantwortung). */
   eingerichtet: boolean
+  /** Nach so vielen Minuten ohne Eingabe sperrt das Programm (Willkommensmaske, Passwort). */
+  sperreMinuten: Sperrminuten
 }
+
+/** Wählbare Zeiten bis zur automatischen Abmeldung (Minuten). */
+export const SPERRMINUTEN = [1, 2, 5, 10, 15, 30, 60] as const
+export type Sperrminuten = (typeof SPERRMINUTEN)[number]
+export const STANDARD_SPERRMINUTEN: Sperrminuten = 5
 
 export const standardeinstellungen = (): Programmeinstellungen => ({
   fassung: 1,
@@ -105,6 +112,7 @@ export const standardeinstellungen = (): Programmeinstellungen => ({
   praxisname: '',
   praxisangaben: standardpraxisangaben(),
   eingerichtet: false,
+  sperreMinuten: STANDARD_SPERRMINUTEN,
 })
 
 export function leseEinstellungen(roh: unknown): Programmeinstellungen {
@@ -138,6 +146,7 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
     praxisangaben: lesePraxisangaben(r.praxisangaben),
     eingerichtet: r.eingerichtet === true,
+    sperreMinuten: SPERRMINUTEN.includes(r.sperreMinuten as Sperrminuten) ? (r.sperreMinuten as Sperrminuten) : STANDARD_SPERRMINUTEN,
   }
 }
 

@@ -19,6 +19,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-faellig-'))
 app.setPath('userData', ordner)
 
@@ -88,7 +91,6 @@ dienst.listen(0, '127.0.0.1', () => {
     const lade = (dateien) => js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
     const patienten = () => js(`[...document.querySelectorAll('.faellig-person')].map((p) => p.dataset.patient)`)
     const posten = (nr) => js(`[...document.querySelectorAll('.faellig-person[data-patient="${nr}"] .faellig-posten .ziffer')].map((z) => z.textContent)`)
-    await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)

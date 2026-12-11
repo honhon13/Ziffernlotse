@@ -412,27 +412,43 @@ dialog.einrichtung h2:focus { outline: none; }
 .einrichtungsschritte li.jetzt .nummer { background: var(--marke); border-color: var(--marke); color: #fff; }
 .einrichtungsschritte li.erledigt .nummer { background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
 /* Anmeldung mit dem Kundenkonto (src/konto.ts) — wie die Einrichtung, schmaler */
-dialog.anmeldung { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--linie); border-top: 4px solid var(--marke); border-radius: 18px; color: var(--tinte); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); }
-dialog.anmeldung::backdrop { background: rgba(21, 52, 87, 0.55); }
-dialog.anmeldung .inhalt { padding: 22px 24px 20px; overflow-y: auto; }
-dialog.anmeldung h2 { font-size: 22px; margin: 10px 0 6px; }
-dialog.anmeldung h2:focus { outline: none; }
-dialog.anmeldung .hinweis { color: var(--tinte-2); font-size: 14px; }
-dialog.anmeldung .feldzeile { grid-template-columns: 150px minmax(0, 1fr); }
-dialog.anmeldung .feldzeile input { width: 100%; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; font: inherit; }
-dialog.anmeldung .feldzeile input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
-dialog.anmeldung .fuss { margin-top: 10px; font-size: 13px; color: var(--tinte-3); }
-dialog.anmeldung .knopf.link { border: 0; background: none; color: var(--marke); padding: 0; min-height: 0; font-weight: 500; box-shadow: none; text-decoration: underline; cursor: pointer; }
-dialog.anmeldung .sicher { margin: 16px 0 0; }
-dialog.anmeldung .warnung { margin: 6px 0 4px; }
-dialog.anmeldung .leiste.unten { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
-dialog.anmeldung .leiste.unten #anmeldung-los { margin-left: auto; }
-@media (max-width: 620px) { dialog.anmeldung .feldzeile { grid-template-columns: 1fr; } }
+/* ── Willkommensmaske (konto.ts): über dem ganzen Fenster, dahinter nichts ── */
+body.verriegelt > :not(#wurzel) { display: none !important; }
+dialog.willkommen { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--tinte); background: radial-gradient(1200px 600px at 15% 10%, #2c6bb8 0%, transparent 60%), linear-gradient(135deg, #173d70 0%, #1f4e8c 45%, #3a78c2 100%); overflow-y: auto; }
+dialog.willkommen::backdrop { background: #173d70; }
+.willkommen-innen { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(340px, 440px); align-items: center; gap: 48px; padding: 48px clamp(24px, 6vw, 96px); box-sizing: border-box; }
+.willkommen .gruss { color: #fff; max-width: 560px; }
+.willkommen .gruss img { border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); background: #fff; }
+.willkommen .gruss .produktname { margin: 18px 0 4px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; font-weight: 600; }
+.willkommen .gruss h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.15; margin: 0 0 6px; }
+.willkommen .gruss .praxis { font-size: clamp(22px, 2.6vw, 30px); font-weight: 600; margin: 0 0 12px; color: #dbeafe; }
+.willkommen .gruss .unterzeile { font-size: 17px; line-height: 1.55; opacity: 0.92; margin: 10px 0 22px; }
+.willkommen .versprechen { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.willkommen .versprechen li { display: flex; gap: 10px; align-items: center; font-size: 15px; opacity: 0.95; }
+.willkommen .versprechen li::before { content: "✓"; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); font-size: 13px; font-weight: 700; }
+.maskenkarte { background: #fff; border-radius: 20px; padding: 30px 30px 24px; box-shadow: 0 30px 80px rgba(8, 20, 40, 0.35); display: grid; gap: 12px; }
+.maskenkarte h2 { font-size: 24px; margin: 0 0 4px; }
+.maskenkarte h2:focus { outline: none; }
+.maskenkarte .konto { margin: 0; display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--marke-hell); border: 1px solid var(--marke-rand); }
+.maskenkarte .konto .hinweis { font-size: 13px; color: var(--tinte-2); }
+.maskenkarte .konto strong { word-break: break-all; }
+.maskenkarte .pause { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); font-size: 14px; }
+.maskenkarte .hinweis { color: var(--tinte-2); font-size: 14px; margin: 0; }
+.maskenfeld { display: grid; gap: 6px; }
+.maskenfeld label { font-size: 14px; font-weight: 600; color: var(--tinte-2); }
+.maskenfeld input { width: 100%; box-sizing: border-box; min-height: 46px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 14px; background: #fff; font: inherit; font-size: 16px; }
+.maskenfeld input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
+.maskenkarte .knopf.breit { width: 100%; justify-content: center; min-height: 46px; font-size: 16px; }
+.maskenkarte .fuss { margin: 0; font-size: 13px; color: var(--tinte-3); }
+.maskenkarte .sicher-zeile { border-top: 1px solid var(--linie); padding-top: 12px; margin-top: 4px; }
+.maskenkarte .knopf.link { border: 0; background: none; color: var(--marke); padding: 0; min-height: 0; font-weight: 500; box-shadow: none; text-decoration: underline; cursor: pointer; }
+.maskenkarte .fehler, .maskenkarte .warnung, .maskenkarte .erfolg { margin: 0; }
+@media (max-width: 860px) { .willkommen-innen { grid-template-columns: 1fr; gap: 28px; } .willkommen .versprechen { display: none; } }
 .kontoabschnitt { margin: 14px 0 6px; padding: 12px 0 4px; border-top: 1px solid var(--linie); border-bottom: 1px solid var(--linie); }
 .kontoabschnitt h3, #lizenz > h3 { font-size: 15px; margin: 2px 0 8px; }
 #lizenz > h3 { margin-top: 14px; }
 .kontoabschnitt .hinweis { font-size: 13px; color: var(--tinte-2); margin-top: 8px; }
-@media print { dialog.einrichtung, dialog.anmeldung, .lizenzzeile { display: none !important; } }
+@media print { dialog.einrichtung, dialog.willkommen, .lizenzzeile { display: none !important; } }
 
 /* ── Fehler melden, Wünsche äußern (meldung.ts) ───────────────────────────── */
 /* Platz unten, damit der Käfer am Ende der Seite nichts verdeckt. */

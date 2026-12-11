@@ -4,7 +4,9 @@ import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
 import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
 import { tarif } from '@kern/produkt/tarife'
 import { zeile, zeilen } from './db'
-import { hashePasswort, passwortMangel, pruefePasswort } from './passwort'
+import { TESTTAGE } from '@kern/produkt/lizenzstand'
+import { naechsteNummer } from './daten'
+import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
 /**
  * Das Kundenkonto: Anmeldung im Programm mit E-Mail und Passwort.
@@ -19,6 +21,11 @@ import { hashePasswort, passwortMangel, pruefePasswort } from './passwort'
  * Programm gelegentlich im Hintergrund nach (`pruefeGeraet`): Es bekommt den
  * aktuellen Schlüssel (etwa nach einer Verlängerung) — oder erfährt, dass der
  * Zugang beendet ist (Kunde deaktiviert, Lizenz gesperrt, Konto gelöscht).
+ *
+ * Ein Konto entsteht auch von selbst: beim Laden der Testversion auf der
+ * Website (`richteTestzugangEin`, mit einer Testlizenz über TESTTAGE Tage)
+ * und beim Kauf über Paddle (`sorgeFuerKonto`). Die Zugangsdaten gehen per
+ * E-Mail hinaus; einen Lizenzschlüssel bekommt die Praxis nie zu sehen.
  *
  * ── Passwort vergessen ──────────────────────────────────────────────────────
  * Die Praxis bekommt einen Code per E-Mail (30 Minuten gültig, 5 Versuche)
@@ -91,6 +98,35 @@ export async function setzeKonto(kundeId: number, emailRoh: string, passwort: st
 }
 
 /** Löscht das Konto; seine Rechner werden bei der nächsten Prüfung abgemeldet. */
+/**
+ * Legt ein Konto mit zufälligem Startpasswort an, wenn der Kunde noch keins hat (Kauf, Testversion).
+ * Gibt das Startpasswort zurück — `null`, wenn es schon ein Konto gibt oder die Adresse vergeben ist.
+ */
+export async function sorgeFuerKonto(kundeId: number, emailRoh: string): Promise<{ email: string; passwort: string } | null> {
+  const email = emailRoh.trim().toLowerCase()
+  if (!MAIL.test(email) || (await kontoVon(kundeId))) return null
+  if (await zeile('SELECT 1 FROM konten WHERE lower(email) = $1', [email])) return null
+  const passwort = zufallsPasswort(14)
+  return (await setzeKonto(kundeId, email, passwort)) ? null : { email, passwort }
+}
+
+/**
+ * Testversion von der Website: Konto mit Startpasswort und eine kostenlose Testlizenz (Basis,
+ * TESTTAGE Tage) — falls der Kunde noch keine Lizenz hat. Ohne Anmeldung startet das Programm nicht.
+ */
+export async function richteTestzugangEin(kundeId: number, email: string, region: string): Promise<{ email: string; passwort: string } | null> {
+  if (!(await zeile('SELECT 1 FROM lizenzen WHERE kunde_id = $1 LIMIT 1', [kundeId]))) {
+    const heute = alsTag(Date.now())
+    const bis = alsTag(Date.now() + (TESTTAGE - 1) * 86_400_000)
+    const nr = await naechsteNummer(new Date().getFullYear())
+    await zeilen(
+      `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1, $2, 'basis', $3, $4, $5, 'test', 0, 'Testzeitraum (Website)') ON CONFLICT (nr) DO NOTHING`,
+      [nr, kundeId, bis, heute, region]
+    )
+  }
+  return sorgeFuerKonto(kundeId, email)
+}
+
 export const loescheKonto = async (kundeId: number) => (await zeilen('DELETE FROM konten WHERE kunde_id = $1 RETURNING id', [kundeId])).length > 0
 
 /** Meldet alle Rechner des Kontos ab: Sie müssen sich bei der nächsten Prüfung neu anmelden. */
@@ -102,9 +138,10 @@ export const meldeGeraeteAb = async (kundeId: number) =>
 /** Was das Programm zurückbekommt. `status` ist der HTTP-Status der Antwort. */
 export type Antwort =
   | { ok: true; token?: string; schluessel: string; email: string }
-  | { ok: false; status: number; fehler: string; mussAendern?: boolean }
+  | { ok: false; status: number; fehler: string; mussAendern?: boolean; falsch?: boolean }
 
-const nein = (status: number, fehler: string, mehr: { mussAendern?: boolean } = {}): Antwort => ({ ok: false, status, fehler, ...mehr })
+/** `falsch`: nur das Passwort stimmt nicht — der Rechner bleibt angemeldet. */
+const nein = (status: number, fehler: string, mehr: { mussAendern?: boolean; falsch?: boolean } = {}): Antwort => ({ ok: false, status, fehler, ...mehr })
 const BEENDET = 'Ihr Zugang zu Ziffernlotse ist beendet. Bitte wenden Sie sich an den Anbieter.'
 
 interface KontoZeile {
@@ -134,8 +171,22 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
     const gesperrt = await zeile('SELECT 1 FROM lizenzen WHERE kunde_id = $1 AND gesperrt LIMIT 1', [kundeId])
     return gesperrt ? { status: 403, fehler: 'Ihre Lizenz ist gesperrt. Bitte wenden Sie sich an den Anbieter.' } : { status: 403, fehler: 'Zu Ihrem Konto gehört noch keine Lizenz. Bitte wenden Sie sich an den Anbieter.' }
   }
+  // Ein gespeicherter Schlüssel taugt nur, wenn er genau das sagt, was im Admin steht — sonst (Tarif,
+  // KV-Bezirk, Datum oder Praxis umgestellt) einen neuen ausstellen. So kommt jede Umstellung beim nächsten Abgleich an.
+  const merkmale = [...tarif(l.tarif === 'pro' ? 'pro' : 'basis').merkmale].sort()
   const vorhanden = await zeilen<{ schluessel: string }>('SELECT schluessel FROM schluessel WHERE lizenz_nr = $1 AND bis = $2 ORDER BY ausgestellt_am DESC LIMIT 5', [l.nr, l.bis])
-  const echt = vorhanden.find((s) => pruefeSchluessel(s.schluessel, LIZENZ_OEFFENTLICH))
+  const echt = vorhanden.find((s) => {
+    const inhalt = pruefeSchluessel(s.schluessel, LIZENZ_OEFFENTLICH)
+    return (
+      inhalt !== null &&
+      inhalt.nr === l.nr &&
+      inhalt.kunde === l.praxis &&
+      inhalt.bis === l.bis &&
+      inhalt.regionen.length === 1 &&
+      inhalt.regionen[0] === l.region &&
+      [...inhalt.merkmale].sort().join(',') === merkmale.join(',')
+    )
+  })
   if (echt) return { schluessel: echt.schluessel }
   let neu: string | null = null
   try {
@@ -191,19 +242,56 @@ export async function meldeKontoAn(d: Anmeldedaten, signiere: (l: Lizenz) => str
     await vermerkeFehlversuch(merkmale)
     return nein(401, 'E-Mail-Adresse oder Passwort stimmen nicht.')
   }
+  const weiter = await nachPasswort(konto, d, merkmale[0], signiere)
+  if (!('schluessel' in weiter)) return weiter
+  return oeffne(konto, weiter, d.geraet)
+}
+
+/** Was nach einem richtigen Passwort kommt: Startpasswort ersetzen, Schlüssel holen. */
+async function nachPasswort(
+  konto: KontoZeile,
+  d: { passwort: string; neu?: string; region: string },
+  mailMerkmal: string,
+  signiere: (l: Lizenz) => string | null
+): Promise<{ schluessel: string } | Antwort> {
   if (!konto.aktiv) return nein(403, BEENDET)
   if (konto.muss_aendern) {
     if (!d.neu) return nein(409, 'Bitte legen Sie jetzt Ihr eigenes Passwort fest.', { mussAendern: true })
-    const mangel = passwortMangel(d.neu, d.neu, email)
+    const mangel = passwortMangel(d.neu, d.neu, konto.email.toLowerCase())
     if (mangel) return nein(422, mangel, { mussAendern: true })
     if (d.neu === d.passwort) return nein(422, 'Das neue Passwort muss sich vom Startpasswort unterscheiden.', { mussAendern: true })
   }
-  await zeilen(`DELETE FROM admin_versuche WHERE merkmal = $1 OR zeit < now() - interval '1 day'`, [merkmale[0]])
+  await zeilen(`DELETE FROM admin_versuche WHERE merkmal = $1 OR zeit < now() - interval '1 day'`, [mailMerkmal])
   // Erst den Schlüssel — scheitert er, bleibt auch das Passwort, wie es war (die Praxis versucht es einfach noch einmal).
   const s = await aktuellerSchluessel(konto.kunde_id, d.region, signiere)
   if (!('schluessel' in s)) return nein(s.status, s.fehler)
   if (konto.muss_aendern && d.neu) await zeilen('UPDATE konten SET passwort = $2, muss_aendern = false, geaendert = now() WHERE id = $1', [konto.id, await hashePasswort(d.neu)])
-  return oeffne(konto, s, d.geraet)
+  return s
+}
+
+/**
+ * Entsperren bei jedem Öffnen des Programms (und nach der Pause): Der Rechner ist schon
+ * angemeldet und schickt seinen Ausweis mit dem Passwort. Kein neuer Ausweis — nur die
+ * Bestätigung, dass Passwort und Zugang noch gelten, und der aktuelle Schlüssel.
+ */
+export async function entsperreGeraet(
+  token: string,
+  d: { passwort: string; neu?: string; region: string; ip: string },
+  signiere: (l: Lizenz) => string | null
+): Promise<Antwort> {
+  const konto = await zeile<KontoZeile>(`${KONTO_MIT_KUNDE} JOIN konto_geraete g ON g.konto_id = ko.id WHERE g.token_hash = $1`, [sha(token)])
+  if (!konto) return nein(401, 'Diese Anmeldung gilt nicht mehr. Bitte melden Sie sich erneut an.')
+  const merkmale = [`konto-mail:${konto.email.toLowerCase()}`, `konto-ip:${d.ip}`]
+  if (await zuViele(merkmale)) return nein(429, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.')
+  if (!(await pruefePasswort(d.passwort.slice(0, 200), konto.passwort))) {
+    await vermerkeFehlversuch(merkmale)
+    return nein(401, 'Das Passwort stimmt nicht.', { falsch: true })
+  }
+  const weiter = await nachPasswort(konto, d, merkmale[0], signiere)
+  if (!('schluessel' in weiter)) return weiter
+  await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
+  await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
+  return { ok: true, schluessel: weiter.schluessel, email: konto.email }
 }
 
 /** Die Hintergrundprüfung: Gilt der Ausweis noch, und welcher Schlüssel ist aktuell? */

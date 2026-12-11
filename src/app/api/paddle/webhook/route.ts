@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
 import { datenbankEingerichtet } from '@/lib/admin/db'
 import { erfasseAbo, erfasseAusstellung, erfasseErstattung } from '@/lib/admin/erfassung'
-import { sendeSchluessel, stelleKaufAus } from '@/lib/lizenzdienst'
+import { sendeKaufbestaetigung, sendeZugangsdaten, stelleKaufAus } from '@/lib/lizenzdienst'
 import { pruefeSignatur } from '@/lib/paddle'
 
 /**
  * Meldungen von Paddle. Ausgewertet wird nur `transaction.completed`: der
  * erste Kauf, jede jährliche Verlängerung und jeder Tarifwechsel. Daraus
- * entsteht der Lizenzschlüssel, der per E-Mail an die Praxis geht.
+ * entsteht die Lizenz. Hat die Praxis noch kein Kundenkonto, bekommt sie eins
+ * und die Zugangsdaten per E-Mail; sonst eine Bestätigung. Den Schlüssel holt
+ * das Programm mit den Zugangsdaten selbst.
  *
  * Kündigungen brauchen nichts: Der Schlüssel endet mit dem bezahlten Jahr.
  * Erstattungen und Rückbuchungen: im Adminbereich sperren (oder Lizenznummer
@@ -55,9 +57,11 @@ export async function POST(anfrage: Request): Promise<Response> {
       console.warn('[paddle] transaction.completed ohne Lizenz (kein Abo oder fremder Preis).')
       return NextResponse.json({ ok: true, lizenz: false })
     }
-    const versandt = await sendeSchluessel(ausstellung)
-    await erfasseAusstellung(ausstellung, meldung.data, versandt)
-    console.log(`[paddle] Lizenz ${ausstellung.lizenz.nr} ausgestellt, E-Mail ${versandt ? 'versandt' : 'NICHT versandt'}.`)
+    const erfasst = await erfasseAusstellung(ausstellung, meldung.data)
+    const versandt = erfasst?.zugang
+      ? await sendeZugangsdaten(erfasst.zugang.email, ausstellung.lizenz.kunde, erfasst.zugang.passwort)
+      : await sendeKaufbestaetigung(ausstellung)
+    console.log(`[paddle] Lizenz ${ausstellung.lizenz.nr} ausgestellt${erfasst?.zugang ? ', Konto angelegt' : ''}, E-Mail ${versandt ? 'versandt' : 'NICHT versandt'}.`)
     return NextResponse.json({ ok: true, lizenz: true, email: versandt })
   } catch (fehler) {
     console.error(`[paddle] ${fehler instanceof Error ? fehler.message : 'Fehler beim Ausstellen.'}`)

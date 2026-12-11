@@ -41,16 +41,16 @@ function Eingebaut() {
       </p>
 
       <h2>3. Testzeitraum</h2>
-      <p>Ohne Lizenz lässt sich das Programm {TESTTAGE} Tage ab dem ersten Start im Umfang des Tarifs {tarif('basis').name} nutzen, also ohne die KI-Frage. Der Test ist kostenlos und endet von selbst; er verlängert sich nicht in ein Abonnement. Danach sind Prüfung und Zifferneingabe gesperrt; die auf dem Rechner gespeicherten Daten bleiben erhalten und lassen sich löschen.</p>
+      <p>Wer die Testversion über die Website lädt, erhält ein Testkonto (E-Mail-Adresse und Startpasswort) mit einer Testlizenz über {TESTTAGE} Tage im Umfang des Tarifs {tarif('basis').name}, also ohne die KI-Frage. Der Test ist kostenlos und endet von selbst; er verlängert sich nicht in ein Abonnement. Danach sind Prüfung und Zifferneingabe gesperrt; die auf dem Rechner gespeicherten Daten bleiben erhalten und lassen sich löschen.</p>
 
       <h2>4. Lizenz</h2>
       <p>
-        Die Lizenz gilt für eine Praxis, einen KV-Bezirk und einen Tarif bis zu dem Datum, das im Lizenzschlüssel steht — dem Ende des bezahlten Jahres. Nach Ablauf bleibt das Programm noch {KULANZTAGE} Tage nutzbar, danach ist es gesperrt, bis ein neuer Schlüssel eingetragen ist. Anzahl der Arbeitsplätze und Weitergabe: {OFFEN}
+        Die Lizenz gilt für eine Praxis, einen KV-Bezirk und einen Tarif bis zum Ende des bezahlten Jahres. Lizenz, Tarif, KV-Bezirk und Laufzeit verwaltet der Anbieter; das Programm übernimmt sie über das Kundenkonto. Nach Ablauf bleibt das Programm noch {KULANZTAGE} Tage nutzbar, danach ist es gesperrt, bis die Lizenz verlängert ist. Anzahl der Arbeitsplätze und Weitergabe: {OFFEN}
       </p>
 
       <h3>Kundenkonto</h3>
       <p>
-        Statt eines Lizenzschlüssels kann der Anbieter der Praxis ein Kundenkonto einrichten: eine E-Mail-Adresse und ein Startpasswort, das die Praxis bei der ersten Anmeldung im Programm durch ein eigenes ersetzt. Das Programm holt sich die Lizenz dann selbst und fragt etwa alle 30 Tage im Hintergrund nach, ob sie noch gilt; Verlängerungen kommen so von selbst. Die Praxis hält ihr Passwort geheim und gibt es nicht an Dritte weiter. Endet die Lizenz, wird sie gesperrt oder deaktiviert der Anbieter das Kundenkonto, endet der Zugang im Programm spätestens bei der nächsten Prüfung. Ein eingetragener Lizenzschlüssel gilt daneben weiter.
+        Das Programm lässt sich nur mit einem Kundenkonto nutzen: einer E-Mail-Adresse und einem Startpasswort, das die Praxis bei der ersten Anmeldung im Programm durch ein eigenes ersetzt. Bei jedem Öffnen und nach einer einstellbaren Zeit ohne Eingabe fragt das Programm nach dem Passwort. Es holt sich die Lizenz selbst und gleicht sie beim Öffnen und alle sechs Stunden mit dem Anbieter ab; Verlängerungen und Umstellungen kommen so von selbst. Ohne Internet gilt die Lizenz bis zu ihrem Datum. Die Praxis hält ihr Passwort geheim und gibt es nicht an Dritte weiter. Endet die Lizenz, wird sie gesperrt oder deaktiviert der Anbieter das Kundenkonto, endet der Zugang im Programm beim nächsten Abgleich.
       </p>
 
       <h2>5. Tarife</h2>
@@ -62,7 +62,7 @@ function Eingebaut() {
           </li>
         ))}
       </ul>
-      <p>Der Tarif steht im Lizenzschlüssel. Für einen Wechsel stellt der Anbieter einen neuen Schlüssel aus; die Daten im Programm bleiben erhalten.</p>
+      <p>Einen Tarifwechsel stellt der Anbieter ein; das Programm übernimmt ihn beim nächsten Abgleich. Die Daten im Programm bleiben erhalten.</p>
 
       <h2>6. KI-Frage (Tarif {tarif('pro').name})</h2>
       <p>
@@ -78,7 +78,7 @@ function Eingebaut() {
         ))}
       </ul>
       <p>
-        Die Lizenz läuft ein Jahr ab dem Kauf und verlängert sich jeweils um ein weiteres Jahr, wenn sie nicht vor Ablauf gekündigt wird. Die Kündigung ist jederzeit zum Ende des laufenden Jahres möglich, über den Link in den E-Mails von Paddle oder formlos per E-Mail an den Anbieter. Mit jeder Verlängerung erhält die Praxis einen neuen Lizenzschlüssel per E-Mail.
+        Die Lizenz läuft ein Jahr ab dem Kauf und verlängert sich jeweils um ein weiteres Jahr, wenn sie nicht vor Ablauf gekündigt wird. Die Kündigung ist jederzeit zum Ende des laufenden Jahres möglich, über den Link in den E-Mails von Paddle oder formlos per E-Mail an den Anbieter. Jede Verlängerung übernimmt das Programm über das Kundenkonto von selbst.
       </p>
       <p>
         Ein Wechsel von {tarif('basis').name} zu {tarif('pro').name} ist jederzeit auf Wunsch der Praxis möglich; der Unterschied wird für den Rest des Jahres anteilig berechnet, und die Praxis erhält sofort einen neuen Schlüssel. Ein Wechsel von {tarif('pro').name} zu {tarif('basis').name} wird zum Ende des laufenden Jahres wirksam.
@@ -88,7 +88,7 @@ function Eingebaut() {
       <p>
         Den Verkauf und die Zahlungsabwicklung übernimmt Paddle.com Market Limited, Judd House, 18–29 Mora Street, London EC1V 8BT, Vereinigtes Königreich, als Wiederverkäufer (Merchant of Record). Vertragspartner für den Kauf und die Zahlung ist Paddle; es gelten zusätzlich dessen Käuferbedingungen. Paddle stellt die Rechnung aus und führt die Umsatzsteuer ab. Für die Nutzung des Programms, die Lizenz und die KI-Frage gelten diese AGB im Verhältnis zum Anbieter.
       </p>
-      <p>Der Lizenzschlüssel wird nach Eingang der Zahlung automatisch erstellt, auf der Bestätigungsseite angezeigt und per E-Mail an die bei Paddle angegebene Adresse gesandt. Wird eine Zahlung erstattet oder zurückgebucht, endet die Lizenz; der Anbieter kann den Schlüssel dann für die KI-Frage sperren.</p>
+      <p>Die Lizenz wird nach Eingang der Zahlung automatisch eingerichtet. Hat die Praxis noch kein Kundenkonto, erhält sie die Zugangsdaten per E-Mail an die bei Paddle angegebene Adresse. Wird eine Zahlung erstattet oder zurückgebucht, endet die Lizenz; der Anbieter kann sie dann sperren.</p>
 
       <h2>9. Updates und Verfügbarkeit</h2>
       <p>Während der Laufzeit erhält die Praxis die Updates des Programms, darunter neue Fassungen des EBM. Für die Prüfung selbst ist keine Verbindung nötig. Zusagen zur Verfügbarkeit des Update- und KI-Dienstes: {OFFEN}</p>

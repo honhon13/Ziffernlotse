@@ -105,6 +105,9 @@ section.block .einleitung { margin-top: 12px; color: var(--tinte-2); max-width: 
 .text .offen { background: var(--gelb-hell); border: 1px dashed var(--gelb-rand); color: var(--gelb-tinte); border-radius: 8px; padding: 2px 8px; }
 .text .entwurf { margin: 16px 0 6px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
 .text pre.schluessel { margin: 10px 0 14px; padding: 14px; background: var(--grund); border: 1px solid var(--linie); border-radius: 12px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.text dl.zugangsdaten { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: center; margin: 10px 0 14px; padding: 16px; background: var(--grund); border: 1px solid var(--linie); border-radius: 12px; }
+.text dl.zugangsdaten dt { color: var(--tinte-2); }
+.text dl.zugangsdaten code { font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
 .text ol { padding-left: 22px; display: grid; gap: 6px; margin-top: 8px; }
 button.knopf { font: inherit; font-weight: 600; cursor: pointer; }
 button.knopf:disabled { opacity: 0.7; cursor: progress; }
@@ -114,8 +117,8 @@ button.knopf:disabled { opacity: 0.7; cursor: progress; }
 @media (max-width: 760px) { .testangaben { grid-template-columns: 1fr; } }
 .testangaben label { display: grid; gap: 5px; font-size: 15px; font-weight: 600; }
 .testangaben label span { font-weight: 400; color: var(--tinte-3); }
-.testangaben input[type='text'], .testangaben input[type='email'] { font: inherit; font-size: 16px; font-weight: 400; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 12px; min-height: 44px; width: 100%; background: var(--flaeche); color: var(--tinte); }
-.testangaben input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
+.testangaben input[type='text'], .testangaben input[type='email'], .testangaben select { font: inherit; font-size: 16px; font-weight: 400; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 12px; min-height: 44px; width: 100%; background: var(--flaeche); color: var(--tinte); }
+.testangaben input:focus-visible, .testangaben select:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
 .testangaben .haken { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; font-weight: 400; color: var(--tinte-2); }
 .testangaben .haken input { width: 18px; height: 18px; margin-top: 4px; flex: none; accent-color: var(--marke); }
 .testangaben .haken span { color: var(--tinte-2); }

@@ -4,11 +4,11 @@ import { ladeTransaktion, stelleKaufAus, verkaufEingerichtet } from '@/lib/lizen
 
 /**
  * Gleich nach dem Kauf: Die Seite `/lizenz/fertig` fragt hier mit der
- * Transaktionsnummer, die die Kasse von Paddle meldet, nach dem Schlüssel.
- * Er wird aus der Transaktion bei Paddle neu berechnet (derselbe wie in der
- * E-Mail) — nichts wird gespeichert.
+ * Transaktionsnummer, die die Kasse von Paddle meldet, nach der Lizenz.
+ * Den Schlüssel bekommt die Praxis nicht zu sehen — das Programm holt ihn mit
+ * den Zugangsdaten selbst (die gehen per E-Mail hinaus).
  *
- *   200 { schluessel, nr, kunde, bis, tarif }   fertig
+ *   200 { nr, kunde, bis, tarif }               fertig
  *   202 { wartend: true }                       Zahlung noch in Arbeit
  *   404                                         keine passende Transaktion
  */
@@ -29,10 +29,10 @@ export async function GET(anfrage: Request): Promise<Response> {
     if (status !== 'completed' && status !== 'paid') return NextResponse.json({ wartend: true }, { status: 202, headers: KEIN_CACHE })
     const ausstellung = await stelleKaufAus(transaktion)
     if (!ausstellung) return NextResponse.json({ fehler: 'Zu diesem Kauf gehört keine Lizenz.' }, { status: 404, headers: KEIN_CACHE })
-    const { lizenz, schluessel } = ausstellung
-    return NextResponse.json({ schluessel, nr: lizenz.nr, kunde: lizenz.kunde, bis: lizenz.bis, tarif: lizenz.merkmale.includes('ki') ? 'pro' : 'basis' }, { headers: KEIN_CACHE })
+    const { lizenz } = ausstellung
+    return NextResponse.json({ nr: lizenz.nr, kunde: lizenz.kunde, bis: lizenz.bis, tarif: lizenz.merkmale.includes('ki') ? 'pro' : 'basis' }, { headers: KEIN_CACHE })
   } catch (fehler) {
     console.error(`[lizenz] Abholen: ${fehler instanceof Error ? fehler.message : 'Fehler'}`)
-    return NextResponse.json({ fehler: 'Der Schlüssel lässt sich gerade nicht abrufen. Er kommt auch per E-Mail.' }, { status: 503, headers: KEIN_CACHE })
+    return NextResponse.json({ fehler: 'Die Lizenz lässt sich gerade nicht abrufen. Ihre Zugangsdaten kommen per E-Mail.' }, { status: 503, headers: KEIN_CACHE })
   }
 }

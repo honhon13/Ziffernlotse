@@ -21,6 +21,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-meldung-'))
 app.setPath('userData', ordner)
 const vorlagen = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-vorlagen-'))
@@ -82,7 +85,6 @@ dienst.listen(0, '127.0.0.1', () => {
 
     try {
       // Einrichtung überspringen, erfundene Abrechnung laden, Patientenfenster öffnen.
-      await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
       await bis(`!!document.querySelector('dialog.einrichtung[open]')`, 'die Einrichtung erscheint')
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)

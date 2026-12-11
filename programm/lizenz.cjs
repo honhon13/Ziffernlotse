@@ -12,7 +12,8 @@
  *     zuletzt      der späteste Tag, den das Programm gesehen hat. Steht die
  *                  Uhr des Rechners davor, zählt dieser Tag: Zurückstellen
  *                  verlängert nichts.
- *     schluessel   der eingetragene Lizenzschlüssel
+ *     schluessel   der Lizenzschlüssel, den das Kundenkonto geholt hat
+ *                  (`konto.cjs`) — eintippen lässt er sich nicht mehr
  *
  * Geprüft wird ohne jede Verbindung. Der Schlüssel verlässt den Rechner nur
  * als Ausweis für die KI-Frage (`dienste.cjs`) — und nur, wenn die Lizenz die
@@ -71,25 +72,11 @@ function lizenzstand(region, jetzt = Date.now()) {
   return {
     ...stand,
     text: kern.standtext(stand),
-    // Ein Schlüssel ist eingetragen, gilt aber nicht für diesen Bezirk (oder ist mit einem abgelösten Schlüssel unterschrieben).
+    // Ein Schlüssel ist da, gilt aber nicht für diesen Bezirk (oder ist mit einem abgelösten Schlüssel unterschrieben).
     unpassend: merk.schluessel !== null && stand.nr === null,
-    // Solange kein öffentlicher Schlüssel im Programm steckt, lässt sich keine Lizenz eintragen.
+    // Solange kein öffentlicher Schlüssel im Programm steckt, lässt sich keine Lizenz annehmen.
     annahme: OEFFENTLICH.length > 0,
   }
-}
-
-function setzeLizenz(eingabe, region) {
-  if (typeof eingabe !== 'string' || eingabe.trim() === '') return { ok: false, meldung: 'Bitte den Lizenzschlüssel einfügen (er beginnt mit ZL1-).' }
-  if (OEFFENTLICH.length === 0) return { ok: false, meldung: 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.' }
-  const schluessel = kern.normalisiere(eingabe)
-  const lizenz = kern.pruefeSchluessel(schluessel, OEFFENTLICH)
-  if (!lizenz) return { ok: false, meldung: 'Der Lizenzschlüssel ist unvollständig oder nicht echt. Bitte vollständig einfügen — von „ZL1-" bis zum letzten Zeichen.' }
-  const merk = merkzettel()
-  const stand = kern.bewerte({ lizenz, ersterStart: merk.ersterStart, heute: merk.heute, region })
-  if (stand.nr === null) return { ok: false, meldung: 'Diese Lizenz gilt für einen anderen KV-Bezirk als den eingestellten.' }
-  if (stand.zustand === 'abgelaufen') return { ok: false, meldung: `Diese Lizenz ist am ${stand.bis.slice(8, 10)}.${stand.bis.slice(5, 7)}.${stand.bis.slice(0, 4)} abgelaufen. Bitte den Schlüssel der Verlängerung eintragen.` }
-  if (!schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute, schluessel })) return { ok: false, meldung: 'Die Lizenz ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
-  return { ok: true, stand: lizenzstand(region) }
 }
 
 /**
@@ -130,4 +117,4 @@ function meldeAusweis() {
   return merk.schluessel && kern.pruefeSchluessel(merk.schluessel, OEFFENTLICH) ? merk.schluessel : null
 }
 
-module.exports = { lizenzstand, setzeLizenz, uebernimmSchluessel, entferneLizenz, kiAusweis, meldeAusweis }
+module.exports = { lizenzstand, uebernimmSchluessel, entferneLizenz, kiAusweis, meldeAusweis }

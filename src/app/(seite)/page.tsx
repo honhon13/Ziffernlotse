@@ -238,7 +238,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Herunterladen und {TESTTAGE} Tage testen</h2>
           <p className="einleitung">
-            Ohne Zahlungsdaten und ohne Abo — nur Praxis und E-Mail-Adresse, damit wir Ihnen im Test helfen können. Beim ersten Start wählen Sie KV-Bezirk und Fachgruppe — dann laden Sie die Probeabrechnung aus Ihrer Praxissoftware.
+            Ohne Zahlungsdaten und ohne Abo — nur Praxis, E-Mail-Adresse und KV-Bezirk. Sie bekommen gleich Ihre Zugangsdaten (auf der nächsten Seite und per E-Mail), melden sich beim ersten Start an und laden dann die Probeabrechnung aus Ihrer Praxissoftware.
             {stand ? ` Aktuell ist die Fassung ${stand.version}${datum ? ` vom ${datum}` : ''}${stand.ebm ? ` mit dem EBM ${stand.ebm.stand}` : ''}.` : ''}
           </p>
           <form className="testformular" method="post" action="/api/programm/test">
@@ -253,6 +253,16 @@ export default async function Startseite() {
               <input type="email" name="email" required maxLength={200} autoComplete="email" placeholder="praxis@beispiel.de" />
             </label>
             <label>
+              KV-Bezirk
+              <select name="region" defaultValue="kvwl" required>
+                {VERFUEGBARE_REGIONEN.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Ihr Name (freiwillig)
               <input type="text" name="name" maxLength={120} autoComplete="name" />
             </label>
@@ -265,7 +275,7 @@ export default async function Startseite() {
               <span>Ja, Sie dürfen mich während des Tests per E-Mail zu Fragen und kurz vor Testende ansprechen (jederzeit widerrufbar).</span>
             </label>
             <p className="klein">
-              Wir speichern Praxis, E-Mail-Adresse und Zeitpunkt, um Ihren Test zuzuordnen und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
+              Wir speichern Praxis, E-Mail-Adresse, KV-Bezirk und Zeitpunkt, um Ihr Testkonto einzurichten und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
               <a href="/datenschutz#test">Datenschutzerklärung</a>.
             </p>
           </div>
@@ -298,7 +308,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Preise: Basis und Pro</h2>
           <p className="einleitung">
-            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf erhalten Sie sofort Ihren Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
+            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
             <div className="tarife">
@@ -344,8 +354,8 @@ export default async function Startseite() {
               <h3>Gut zu wissen</h3>
               <ul>
                 <li>{TESTTAGE} Tage kostenlos testen — mit allem aus Basis, ohne Anmeldung und ohne Zahlungsdaten.</li>
-                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
-                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
+                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; die Verlängerung übernimmt das Programm von selbst.</li>
+                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. das Programm übernimmt den Wechsel von selbst, Ihre Daten bleiben.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>

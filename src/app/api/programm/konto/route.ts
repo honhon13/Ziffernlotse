@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { REGIONEN } from '@kern/produkt/regionen'
 import { darfAnfragen } from '@kern/ziffernvorschlag/begrenzung'
 import { datenbankEingerichtet } from '@/lib/admin/db'
-import { erzeugeCode, meldeGeraetAb, meldeKontoAn, pruefeGeraet, setzeMitCode, type Antwort } from '@/lib/admin/konten'
+import { entsperreGeraet, erzeugeCode, meldeGeraetAb, meldeKontoAn, pruefeGeraet, setzeMitCode, type Antwort } from '@/lib/admin/konten'
 import { protokolliere } from '@/lib/admin/zugang'
 import { sendeCode, signiere } from '@/lib/lizenzdienst'
 
@@ -11,6 +11,8 @@ import { sendeCode, signiere } from '@/lib/lizenzdienst'
  *
  * Eine Adresse, mehrere Aktionen (POST, JSON):
  *   anmelden       { email, passwort, neu?, region, geraet }   → { token, schluessel, email }
+ *   entsperren     Bearer <Geräteausweis>, { passwort, neu?, region } → { schluessel, email }
+ *                  (bei jedem Öffnen des Programms; 401 mit falsch: true = nur das Passwort falsch)
  *   pruefen        Bearer <Geräteausweis>, { region }          → { schluessel, email }
  *   code           { email }                                   → immer { ok: true }
  *   zuruecksetzen  { email, code, neu, region, geraet }        → { token, schluessel, email }
@@ -28,7 +30,7 @@ const text = (wert: unknown, max: number) => (typeof wert === 'string' ? wert.sl
 
 function antworte(a: Antwort): Response {
   if (a.ok) return NextResponse.json({ ok: true, ...(a.token ? { token: a.token } : {}), schluessel: a.schluessel, email: a.email }, { headers: KEIN_CACHE })
-  return NextResponse.json({ fehler: a.fehler, ...(a.mussAendern ? { mussAendern: true } : {}) }, { status: a.status, headers: KEIN_CACHE })
+  return NextResponse.json({ fehler: a.fehler, ...(a.mussAendern ? { mussAendern: true } : {}), ...(a.falsch ? { falsch: true } : {}) }, { status: a.status, headers: KEIN_CACHE })
 }
 
 export async function POST(anfrage: Request): Promise<Response> {
@@ -57,6 +59,9 @@ export async function POST(anfrage: Request): Promise<Response> {
         if (a.ok) await protokolliere(a.email, 'Im Programm angemeldet', '', geraet)
         return antworte(a)
       }
+      case 'entsperren':
+        if (!token) return NextResponse.json({ fehler: 'Ohne Anmeldung.' }, { status: 401 })
+        return antworte(await entsperreGeraet(token, { passwort: text(k.passwort, 200), neu: text(k.neu, 200) || undefined, region, ip }, signiere))
       case 'pruefen':
         if (!token) return NextResponse.json({ fehler: 'Ohne Anmeldung.' }, { status: 401 })
         return antworte(await pruefeGeraet(token, region, signiere))

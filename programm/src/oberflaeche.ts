@@ -23,7 +23,7 @@ import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEins
 import { seitenleiste, type Ansicht } from './seitenleiste'
 import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
 import { richteMeldungEin } from './meldung'
-import { anmeldefenster, ladeKonto } from './konto'
+import { k as konto, ladeKonto, maskeZeigen, richteAutoSperreEin, sperreJetzt, willkommensmaske } from './konto'
 import { dateiuploadAnsicht, paketdatum, uploadkarte, vergissVergleich } from './dateiupload'
 import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
@@ -1469,8 +1469,47 @@ function aktualisierungsleiste(): HTMLElement | null {
   )
 }
 
+/** Was nach dem Öffnen der Maske noch zu zeigen ist (die Karte „Was ist neu“). */
+let nachDemOeffnen: (() => void) | null = null
+
+/** Nach dem Öffnen der Maske: Der Bezirk kann sich mit der Lizenz geändert haben — alles neu laden. */
+function geoeffnet(): void {
+  void ladeEinstellungen()
+    .then(() => Promise.all([ladeLizenz(), ladeKonto()]))
+    .then(() => {
+      rechne()
+      zeichne()
+      const danach = nachDemOeffnen
+      nachDemOeffnen = null
+      danach?.()
+    })
+}
+
+/** Die Willkommensmaske über dem ganzen Fenster — dahinter wird nichts gezeichnet. */
+function zeichneMaske(wurzel: HTMLElement, fokus?: string): void {
+  // Offene Fenster außerhalb der Wurzel (Neuerungen, Meldung) schließen: Hinter der Maske bleibt nichts stehen.
+  for (const offen of document.querySelectorAll<HTMLDialogElement>('body > dialog[open]')) offen.close()
+  document.body.classList.add('verriegelt')
+  const maske = willkommensmaske({
+    lizenz: lizenz.stand,
+    praxis: einstellungen.werte.praxisname || lizenz.stand?.kunde || '',
+    minuten: einstellungen.werte.sperreMinuten,
+    geoeffnet,
+    zeichne,
+  })
+  wurzel.replaceChildren(maske)
+  maske.showModal()
+  const feld = document.getElementById(fokus ?? (document.getElementById('anmeldung-email') && !konto.email ? 'anmeldung-email' : 'anmeldung-passwort')) as HTMLInputElement | null
+  ;(feld ?? document.getElementById('anmeldung-los'))?.focus()
+}
+
 function zeichne(fokus?: string): void {
   const wurzel = document.getElementById('wurzel')!
+  if (maskeZeigen()) {
+    zeichneMaske(wurzel, fokus)
+    return
+  }
+  document.body.classList.remove('verriegelt')
   const rollstand = window.scrollY
   // Ein ausgeblendeter Reiter kann nicht offen bleiben.
   if (zustand.ansicht !== 'einstellungen' && !sichtbareReiter(einstellungen.werte).includes(zustand.ansicht)) zustand.ansicht = sichtbareReiter(einstellungen.werte)[0]
@@ -1509,7 +1548,7 @@ function zeichne(fokus?: string): void {
     )
   } else if (gesperrt() && zustand.ansicht !== 'regelwerk') {
     // Testzeitraum vorbei oder Lizenz abgelaufen: Prüfung und Zifferneingabe ruhen, das Regelwerk bleibt lesbar.
-    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz, () => zeichne('anmeldung-email')))
+    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz, zeichne))
   } else {
     const ansicht = ANSICHTEN[zustand.ansicht]()
     const abschnitte = ansicht.abschnitte.filter((a): a is HTMLElement => !!a)
@@ -1554,35 +1593,8 @@ function zeichne(fokus?: string): void {
     wurzel.append(ziffernfenster)
     ziffernfenster.showModal()
   }
-  // Beim Start ohne Lizenz: Anmeldung mit dem Kundenkonto — vor der Einrichtung.
-  const anmeldung = lizenz.stand
-    ? anmeldefenster(
-        {
-          lizenz: lizenz.stand,
-          angemeldet: (bezirkGewechselt) => {
-            // Die Lizenz gilt nur für einen anderen KV-Bezirk: Die Einstellungen folgen ihr.
-            if (bezirkGewechselt) aendereEinstellungen({ ...einstellungen.werte, profil: { ...einstellungen.werte.profil, region: bezirkGewechselt } })
-            void Promise.all([ladeLizenz(), ladeKonto()]).then(() => {
-              rechne()
-              zeichne()
-            })
-          },
-          zumSchluessel: () => {
-            wechsle('einstellungen')
-            document.getElementById('lizenz')?.scrollIntoView({ block: 'start' })
-            document.getElementById('lizenz-eingabe')?.focus({ preventScroll: true })
-          },
-          zeichne,
-        },
-        einstellungen.werte.eingerichtet
-      )
-    : null
-  if (anmeldung) {
-    wurzel.append(anmeldung)
-    anmeldung.showModal()
-  }
   // Beim ersten Start: KV-Bezirk, Fachgruppe, Praxissoftware — und der Hinweis zur Verantwortung.
-  const einrichtung = anmeldung ? null : einrichtungsfenster(
+  const einrichtung = einrichtungsfenster(
     einstellungen.werte,
     (neu) => {
       aendereEinstellungen(neu)
@@ -1690,13 +1702,20 @@ window.addEventListener('kv-aktualisierung', (e) => {
 // spränge das Fenster nach dem ersten Bild um.
 void ladeEinstellungen().then(async () => {
   await Promise.all([ladeLizenz(), ladeKonto()])
-  // Endet die Anmeldung im Hintergrund (oder kommt ein neuer Schlüssel), zeigt das Fenster den neuen Stand.
+  // Neuer Schlüssel vom Admin (Tarif, Laufzeit, Bezirk), Zugang beendet oder Rechner gesperrt: neu laden und zeichnen.
   window.ziffernlotse?.konto?.beiAenderung(() => {
-    void Promise.all([ladeLizenz(), ladeKonto()]).then(() => {
-      rechne()
-      zeichne()
-    })
+    void ladeEinstellungen()
+      .then(() => Promise.all([ladeLizenz(), ladeKonto()]))
+      .then(() => {
+        rechne()
+        zeichne()
+      })
   })
+  // Nach der eingestellten Zeit ohne Eingabe: sperren (Willkommensmaske).
+  richteAutoSperreEin(
+    () => einstellungen.werte.sperreMinuten,
+    () => void sperreJetzt('pause').then(() => zeichne())
+  )
   // Die Ärzte (LANR) vor dem ersten Bild — jeder Reiter zeigt sie oben; ändern sie sich, zeichnet alles neu.
   await ladeAerzte()
   aerztequelle.abonniere(() => zeichne())
@@ -1709,7 +1728,11 @@ void ladeEinstellungen().then(async () => {
   if (neu.zeigen.length === 0 && neu.gesehen !== einstellungen.werte.neuerungGesehen) aendereEinstellungen({ ...einstellungen.werte, neuerungGesehen: neu.gesehen })
   zeichne()
   // Nach einem Update: zeigen, was neu ist — aber nicht über die Einrichtung (die kommt zuerst; dann beim nächsten Start).
-  if (neu.zeigen.length && einstellungen.werte.eingerichtet) neuerungenZeigen(neu.zeigen)
+  // Liegt die Willkommensmaske darüber, erst nach dem Öffnen.
+  if (neu.zeigen.length && einstellungen.werte.eingerichtet) {
+    if (maskeZeigen()) nachDemOeffnen = () => neuerungenZeigen(neu.zeigen)
+    else neuerungenZeigen(neu.zeigen)
+  }
   void ladeZiffern(zeichne)
   void ladePakete()
   // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).

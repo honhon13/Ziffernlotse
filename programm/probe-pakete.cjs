@@ -25,6 +25,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow, session } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const phase = Number(process.env.ZL_PROBE_PHASE || 1)
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-pakete-'))
 app.setPath('userData', ordner)
@@ -90,7 +93,6 @@ dienst.listen(0, '127.0.0.1', () => {
     const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label="${gop} bei ${person} erledigt"]`)})?.checked ?? null`)
     const genauEineAktive = (stand) => stand.pakete.filter((p) => p.status === 'aktiv').length === 1 && stand.pakete.find((p) => p.status === 'aktiv').id === stand.aktiv
     // Die Einrichtung beim ersten Start überspringen.
-    await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
