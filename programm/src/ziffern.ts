@@ -180,17 +180,52 @@ function personenname(nummer: string): string {
  * Datei stehen können.
  */
 function gewaehltePerson(): Person | null {
-  const nummer = z.patient
-  if (!nummer) return null
+  return z.patient ? personFuer(z.patient) : null
+}
+
+/** Der letzte Leistungstag der Zählwerte — je Liste einmal gesucht (die Fällig-Liste fragt für jede Person). */
+const letzteTage = new WeakMap<readonly Tagesziffer[], string | null>()
+function letzterTag(ziffern: readonly Tagesziffer[]): string | null {
+  if (!letzteTage.has(ziffern)) letzteTage.set(ziffern, ziffern.reduce<string | null>((max, x) => (max === null || x.tag > max ? x.tag : max), null))
+  return letzteTage.get(ziffern) ?? null
+}
+
+/** Eine Person mit ihren Leistungen aus dem aktiven CON-Paket und den eigenen Einträgen — auch für die Fällig-Liste. */
+export function personFuer(nummer: string): Person {
   return {
     bezeichnung: personenname(nummer),
     fall: (q) => {
-      const g = ausPaket(q)
-      const abgedecktBis = g ? g.ziffern.reduce<string | null>((max, x) => (max === null || x.tag > max ? x.tag : max), null) : null
+      // Für die Person zählt die ganze Praxis — nicht nur der gewählte Arzt.
+      const g = ausPaket(q, null)
+      const abgedecktBis = g ? letzterTag(g.ziffern) : null
       return personenfall(z.stand, nummer, q, quelle.bestand?.fall(nummer, q), g ? { abgedecktBis, stand: g.stand } : null)
     },
   }
 }
+
+/** Für die Fällig-Liste: Das aktive Paket gilt, auch wenn die Zifferneingabe noch nicht offen war. */
+export function verbindeQuelle(bestand: Gesamtbestand | null, paket: ConPaket | null, profil: Profil): void {
+  quelle.bestand = paket ? bestand : null
+  quelle.paket = paket
+  quelle.profil = profil
+}
+
+/** Sind die gespeicherten Einträge geladen? */
+export const ziffernBereit = (): boolean => z.bereit
+
+/** Wie viele Einträge es gibt — ändert sich die Zahl, rechnet die Fällig-Liste neu. */
+export const eintragszahl = (): number => z.stand.eintraege.length
+
+/** Aus der Fällig-Liste: die Zifferneingabe für diesen Patienten und Tag vorbereiten. */
+export function bereitePatientVor(nummer: string, tag: string): void {
+  const heute = heuteInBerlin()
+  waehleTag(tag <= heute ? tag : heute)
+  z.patient = nummer
+  z.patientensuche = ''
+  z.meldung = null
+}
+
+export const heutigerTag = (): string => heuteInBerlin()
 
 /** Wählt einen Tag — und das Quartal, in dem er liegt. */
 function waehleTag(tag: string): void {
@@ -1273,9 +1308,7 @@ export function ziffernansicht(
   /** Springt in „Prüfzeiten GKV“ — auf dieses Quartal und diesen Arzt. */
   zuPruefzeiten: ((quartal: Quartal, lanr: string | null) => void) | null = null
 ): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
-  quelle.bestand = paket ? bestand : null
-  quelle.paket = paket
-  quelle.profil = profil
+  verbindeQuelle(bestand, paket, profil)
   if (!z.bereit) return { abschnitte: [h('section', { class: 'karte' }, h('p', { class: 'hinweis ohne' }, 'Lade die gespeicherten Einträge …'))], fenster: null }
 
   const heute = heuteInBerlin()

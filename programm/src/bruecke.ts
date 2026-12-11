@@ -1,6 +1,7 @@
 import type { Lizenzstand } from '../../kern/produkt/lizenzstand'
 import type { LokalerStand } from '../../kern/ziffernvorschlag/lokal'
 import type { Arzt } from '../../kern/kvabrechnung/arztnummer'
+import type { Bilanz } from '../../kern/kvabrechnung/bilanz'
 import type { ConPaket, Vergleichsart, Vergleichszeile } from '../../kern/kvabrechnung/conpaket'
 
 /** Was das Fenster über die Lizenz erfährt — den Schlüssel selbst nie. */
@@ -30,6 +31,8 @@ export interface Paketstand {
   pakete: ConPaket[]
   aktiv: string | null
   speichert: boolean
+  /** In der Fällig-Liste ausgeblendete Vorschläge (`faelligschluessel`). */
+  faelligAus: string[]
 }
 
 export type Paketantwort = { ok: true; stand: Paketstand } | { ok: false; meldung: string }
@@ -61,6 +64,10 @@ export interface Bruecke {
     setzeErledigt(id: string, schluessel: string[], erledigt: boolean): Promise<{ ok: boolean }>
     loescheErledigt(id: string): Promise<{ ok: boolean }>
     vergleiche(basis: string, neu: string): Promise<Versionsvergleich | { ok: false; meldung: string }>
+    /** Fällig-Liste: Vorschläge ausblenden (`aus`) oder wieder zeigen — gilt über alle Versionen. */
+    setzeFaelligAus(schluessel: string[], aus: boolean): Promise<{ ok: boolean; faelligAus?: string[] }>
+    /** Die Euro-Bilanz eines Prüfquartals aus allen seinen Versionen; ohne Quartal das der aktiven. */
+    bilanz(quartal?: string): Promise<{ ok: true; quartale: string[]; bilanz: Bilanz | null; unlesbar: string[] } | { ok: false; meldung: string }>
     /** Einmal beim Start: bisherige Probeabrechnungen und Haken als Version v01 übernehmen. */
     migriere(erledigt: string[]): Promise<{ ok: boolean; migriert: boolean; gespeichert: boolean; meldung?: string }>
     sichere(): Promise<{ ok: boolean }>

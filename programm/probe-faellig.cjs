@@ -1,0 +1,203 @@
+'use strict'
+
+/**
+ * Abnahme der Reiter „Fällig-Liste" und „Bilanz" im echten Fenster: Ein
+ * erfundenes CON-Paket (1/2026 – 4/2026) wird hochgeladen; die Fällig-Liste
+ * zeigt, was bei wem ansteht, lässt sich filtern, ausblenden und führt in die
+ * Zifferneingabe. Eine zweite Version desselben Quartals bestätigt in der
+ * Bilanz, was umgesetzt ist.
+ *
+ *   ZL_PROBE_ORDNER=<leerer Ordner> npx electron probe-faellig.cjs
+ *   (mit ZL_PROBE_BILDER=<Ordner> zusätzlich Bilder)
+ *
+ * Alle Scheine und Namen sind erfunden (`testhilfe.ts`).
+ */
+
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const { app, BrowserWindow } = require('electron')
+
+const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-faellig-'))
+app.setPath('userData', ordner)
+
+const werkzeug = path.join(ordner, '..', `${path.basename(ordner)}-testhilfe.cjs`)
+require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '..', 'kern', 'kvabrechnung', 'testhilfe.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: werkzeug, logLevel: 'silent' })
+const { baueTestdatei } = require(werkzeug)
+
+const quartale = ['2026-1', '2026-2', '2026-3', '2026-4']
+const tagIm = (q) => `${q.slice(0, 4)}-${String((Number(q.slice(5)) - 1) * 3 + 1).padStart(2, '0')}-12`
+const NAMEN = ['Ahorn', 'Birke', 'Chicorée', 'Dattel', 'Erle', 'Fichte', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde']
+/**
+ * Zwölf Patienten, alle 1950 geboren. Nr. 12 war zuletzt in 3/2026 da.
+ * Nr. 1 hatte in 1/2026 die Gesundheitsuntersuchung (die Praxis rechnet sie also ab).
+ * Grippeimpfung in 4/2026: Nr. 1–3 — in der zweiten Version auch Nr. 4 und 5.
+ */
+const scheine = (q, geimpftBis) =>
+  Array.from({ length: 12 }, (_, i) => i + 1)
+    .filter((nr) => nr !== 12 || q !== '2026-4')
+    .map((nr) => ({
+      patientennummer: String(nr),
+      name: NAMEN[nr - 1],
+      vorname: 'Probe',
+      quartal: q,
+      geburtsdatum: '1950-03-01',
+      leistungen: [{ datum: tagIm(q), gop: '03004' }, ...(nr === 1 && q === '2026-1' ? [{ datum: tagIm(q), gop: '01732' }] : []), ...(q === '2026-4' && nr <= geimpftBis ? [{ datum: tagIm(q), gop: '89111' }] : [])],
+      diagnosen: [['J06.9', 'G']],
+    }))
+const paket = (vorsatz, geimpftBis) => quartale.map((q) => ({ name: `${vorsatz}${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheine(q, geimpftBis)), 'latin1')] }))
+
+const dienst = http.createServer((anfrage, antwort) => {
+  antwort.setHeader('Content-Type', 'application/json')
+  if (anfrage.url === '/api/programm/version') return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
+  antwort.statusCode = 404
+  antwort.end('{}')
+})
+
+const fehler = []
+const pruefe = (bedingung, was) => {
+  console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
+  if (!bedingung) fehler.push(was)
+}
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+dienst.listen(0, '127.0.0.1', () => {
+  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${dienst.address().port}`
+  require('./main.cjs')
+
+  app.whenReady().then(async () => {
+    await warte(1800)
+    const fenster = BrowserWindow.getAllWindows()[0]
+    fenster.setSize(1280, 1100)
+    const js = (code) => fenster.webContents.executeJavaScript(code)
+    const bis = async (code, was, hoechstens = 8000) => {
+      for (let t = 0; t < hoechstens; t += 100) {
+        if (await js(code).catch(() => false)) return pruefe(true, was)
+        await warte(100)
+      }
+      pruefe(false, was)
+    }
+    const bild = async (name) => {
+      if (!process.env.ZL_PROBE_BILDER) return
+      await warte(300)
+      fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
+      fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `${name}.png`), (await fenster.webContents.capturePage()).toPNG())
+    }
+    const reiter = (titel) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(titel)}).click()`)
+    const lade = (dateien) => js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
+    const patienten = () => js(`[...document.querySelectorAll('.faellig-person')].map((p) => p.dataset.patient)`)
+    const posten = (nr) => js(`[...document.querySelectorAll('.faellig-person[data-patient="${nr}"] .faellig-posten .ziffer')].map((z) => z.textContent)`)
+    if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
+      await js(`document.getElementById('einrichtung-verstanden').click()`)
+      await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
+      await warte(300)
+    }
+
+    try {
+      // ── Fällig-Liste ───────────────────────────────────────────────────────
+      pruefe(await js(`['Fällig-Liste', 'Bilanz'].every((t) => [...document.querySelectorAll('.seitenleiste .reiter')].some((b) => b.textContent.trim() === t))`), 'die Seitenleiste hat die Reiter „Fällig-Liste" und „Bilanz"')
+      await reiter('Fällig-Liste')
+      await bis(`!!document.getElementById('faellig-ohne-version')`, 'Fällig-Liste ohne aktive Version: Hinweis und Weg zum Dateiupload')
+      await reiter('Bilanz')
+      await bis(`!!document.getElementById('bilanz-ohne-version')`, 'Bilanz ohne Version: Hinweis und Weg zum Dateiupload')
+
+      const a = await lade(paket('Z01', 3))
+      pruefe(a.ok, `Paket hochgeladen und aktiv (${a.meldung ?? ''})`)
+      await reiter('Prüfung')
+      await warte(600)
+      await reiter('Fällig-Liste')
+      await bis(`!!document.getElementById('faellig-tag')`, 'die Fällig-Liste hat ein Feld für den gedachten Besuchstag')
+      // Fester Besuchstag — die Probe läuft an jedem Datum gleich.
+      await js(`(() => { const f = document.getElementById('faellig-tag'); f.value = '2026-11-20'; f.dispatchEvent(new Event('change')) })()`)
+      await bis(`!!document.getElementById('faellig-kopf')`, 'die Liste ist berechnet')
+      pruefe(!!(await js(`document.getElementById('aktive-version')?.innerText`)), 'oben steht die aktive Version')
+
+      const alle = await patienten()
+      // Nr. 1–3 sind geimpft; bei ihnen bleibt (ohne kurze Vorgeschichte) nichts Sicheres offen — außer weiteren Impfungen.
+      pruefe(['4', '5', '12'].every((nr) => alle.includes(nr)), `Patienten ohne Grippeimpfung stehen auf der Liste (${alle.join(', ')})`)
+      pruefe((await posten('4')).includes('89111'), 'bei Nr. 4 steht die Grippeimpfung 89111')
+      pruefe(!(await posten('1')).includes('89111'), 'bei Nr. 1 (geimpft) steht sie nicht')
+      const kopf = await js(`document.getElementById('faellig-kopf').innerText`)
+      pruefe(/12 Patienten angesehen/.test(kopf) && /1\/2026 bis 4\/2026/.test(kopf), `Kopf nennt Umfang und Grundlage (${kopf.replace(/\n/g, ' | ').slice(0, 160)})`)
+      pruefe(/Chicorée|Dattel/.test(await js(`document.querySelector('.faellig-person[data-patient="4"] h3').textContent`)), 'die Liste nennt den Namen aus der Datei')
+      pruefe(/noch nicht da/.test(await js(`document.querySelector('.faellig-person[data-patient="12"] header p').textContent`)), 'Nr. 12 ist als „in 4/2026 noch nicht da" gekennzeichnet')
+      await bild('faellig-liste')
+
+      // Vorsorge aus kurzer Vorgeschichte ist zunächst verborgen.
+      pruefe(!(await posten('4')).includes('01732'), 'die Gesundheitsuntersuchung aus kurzer Vorgeschichte ist zunächst verborgen')
+      await js(`document.getElementById('faellig-unsicher').click()`)
+      await bis(`[...document.querySelectorAll('.faellig-person[data-patient="4"] .ziffer')].some((z) => z.textContent === '01732')`, 'mit dem Schalter erscheint sie — als „kurze Vorgeschichte" gekennzeichnet')
+      pruefe(await js(`!!document.querySelector('.faellig-person[data-patient="4"] .faellig-unsicher')`), 'der Posten trägt die Marke „kurze Vorgeschichte"')
+      await js(`document.getElementById('faellig-unsicher').click()`)
+      await warte(200)
+
+      // Kacheln: nur Impfungen; nur, wer noch nicht da war.
+      await js(`document.querySelector('#faellig-kacheln [data-gruppe="impfung"]').click()`)
+      await bis(`[...document.querySelectorAll('.faellig-posten .marke:first-child')].every((m) => m.textContent === 'Impfung') && document.querySelectorAll('.faellig-posten').length > 0`, 'Kachel „Impfung": nur Impfungen')
+      await js(`document.querySelector('#faellig-kacheln [data-gruppe="impfung"]').click()`)
+      await js(`document.getElementById('faellig-nicht-da').click()`)
+      await bis(`document.querySelectorAll('.faellig-person').length === 1 && document.querySelector('.faellig-person').dataset.patient === '12'`, 'Kachel „noch nicht da": nur Nr. 12')
+      await js(`document.getElementById('faellig-nicht-da').click()`)
+
+      // Suche nach Name.
+      await js(`(() => { const f = document.getElementById('faellig-suche'); f.value = 'dattel'; f.dispatchEvent(new Event('input')) })()`)
+      await bis(`document.querySelectorAll('.faellig-person').length === 1 && document.querySelector('.faellig-person').dataset.patient === '4'`, 'die Suche findet den Patienten nach Name')
+      await js(`(() => { const f = document.getElementById('faellig-suche'); f.value = ''; f.dispatchEvent(new Event('input')) })()`)
+
+      // Ausblenden — gespeichert, über Versionen hinweg.
+      const vorher = (await posten('5')).length
+      await js(`[...document.querySelectorAll('.faellig-person[data-patient="5"] .faellig-posten')].find((p) => p.querySelector('.ziffer').textContent === '89111').querySelector('.faellig-aus').click()`)
+      await bis(`![...document.querySelectorAll('.faellig-person[data-patient="5"] .ziffer')].some((z) => z.textContent === '89111')`, 'ein ausgeblendeter Vorschlag verschwindet')
+      pruefe((await posten('5')).length === vorher - 1, 'die übrigen Vorschläge des Patienten bleiben')
+      await warte(300)
+      const gespeichert = (await js(`window.ziffernlotse.pakete.stand()`)).faelligAus
+      pruefe(gespeichert.length === 1 && /\|5\|89111$/.test(gespeichert[0]), `das Ausblenden ist gespeichert (${gespeichert.join()})`)
+      await js(`document.getElementById('faellig-ausgeblendete').click()`)
+      await bis(`!!document.querySelector('.faellig-person[data-patient="5"] .faellig-posten.erledigt')`, '„Ausgeblendete zeigen" bringt ihn blass zurück')
+      await js(`document.getElementById('faellig-ausgeblendete').click()`)
+
+      // In die Zifferneingabe: Patient gewählt, Vorschläge dort.
+      await js(`document.querySelector('.faellig-person[data-patient="4"] .faellig-eintragen').click()`)
+      await bis(`document.querySelector('.seitenleiste .reiter[aria-current="page"]')?.textContent.trim() === 'Zifferneingabe'`, '„In der Zifferneingabe öffnen" wechselt den Reiter')
+      await bis(`/Dattel/.test(document.querySelector('main').innerText) && [...document.querySelectorAll('.vorschlaege .ziffer')].some((z) => z.textContent === '89111')`, 'dort ist der Patient gewählt, mit der Grippeimpfung als Vorschlag')
+
+      // ── Bilanz ─────────────────────────────────────────────────────────────
+      const eins = (await js(`window.ziffernlotse.pakete.stand()`)).aktiv
+      const b1 = await js(`window.ziffernlotse.pakete.bilanz()`)
+      pruefe(b1.ok && b1.bilanz.quartal === '2026-4' && b1.bilanz.versionen.length === 1 && b1.bilanz.umgesetztCent === 0, 'Bilanz mit einer Version ohne Haken: nichts umgesetzt')
+      const offenVorher = b1.bilanz.mehr.offen.anzahl
+      pruefe(offenVorher >= 2, `die Prüfung hat offene Hinweise mit Honorar (${offenVorher})`)
+      // Ein Haken in der Prüfung: Grippeimpfung bei Nr. 6.
+      const h1 = await js(`window.ziffernlotse.pakete.setzeErledigt(${JSON.stringify(eins)}, ['IMPFUNG_GRIPPE_MOEGLICH|6|2026-4|89111'], true)`)
+      pruefe(h1.ok, 'ein Haken „erledigt" gesetzt')
+      await reiter('Bilanz')
+      await bis(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="abgehakt"] b')?.textContent === '1'`, 'Bilanz: ein Hinweis abgehakt')
+      pruefe(Number(await js(`document.getElementById('bilanz-kopf').dataset.umgesetztCent`)) > 0, 'der abgehakte Hinweis zählt in Euro')
+      pruefe(/Eine Version/.test(await js(`document.getElementById('bilanz-versionen').innerText`)), 'die Grundlage nennt die eine Version — und dass erst eine neuere Datei bestätigt')
+      pruefe(/Testzeitraum/.test(await js(`document.getElementById('bilanz-kopf').innerText`)) && (await js(`document.getElementById('bilanz-kopf').dataset.lizenzCent`)) === '15000', 'ohne Lizenz: Tarif Basis als Maß (150 € im Quartal), als Annahme benannt')
+
+      // Zweite Version desselben Quartals: Nr. 4 und 5 sind jetzt geimpft → in der Datei bestätigt.
+      const b = await lade(paket('Z02', 5))
+      pruefe(b.ok, `zweite Version hochgeladen und aktiv (${b.meldung ?? ''})`)
+      await reiter('Prüfung')
+      await warte(600)
+      await reiter('Bilanz')
+      await bis(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="bestaetigt"] b')?.textContent === '2'`, 'Bilanz: zwei Hinweise in der Datei bestätigt (Nr. 4 und 5)')
+      pruefe((await js(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="abgehakt"] b').textContent`)) === '1', 'der Haken aus der ersten Version gilt weiter')
+      pruefe((await js(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="offen"] b').textContent`)) === String(offenVorher - 3), 'offen ist, was weder bestätigt noch abgehakt ist')
+      pruefe(/2 Versionen/.test(await js(`document.getElementById('bilanz-versionen').innerText`)), 'die Grundlage nennt beide Versionen')
+      pruefe(await js(`!!document.querySelector('#bilanz-regeln li')`), 'die Bilanz nennt, womit das meiste erreicht wurde')
+      await bild('bilanz')
+      await js(`document.getElementById('bilanz-offen').click()`)
+      await bis(`document.querySelector('.seitenleiste .reiter[aria-current="page"]')?.textContent.trim() === 'Prüfung'`, 'die Kachel „Noch offen" führt in die Prüfung')
+
+      // Das Ausblenden hat den zweiten Upload überstanden.
+      pruefe((await js(`window.ziffernlotse.pakete.stand()`)).faelligAus.length === 1, 'das Ausblenden in der Fällig-Liste gilt auch für die neue Version')
+    } catch (e) {
+      pruefe(false, `Ausnahme: ${e.message}`)
+    }
+    console.log(fehler.length ? `\nPROBE FAELLIG: ${fehler.length} FEHLT` : '\nPROBE FAELLIG: in Ordnung')
+    app.exit(fehler.length ? 1 : 0)
+  })
+})

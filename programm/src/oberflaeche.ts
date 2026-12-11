@@ -28,6 +28,8 @@ import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
 import { vorhalteansicht } from './vorhaltepauschale'
 import { pruefzeitansicht, waehlePruefzeiten } from './pruefzeiten'
+import { faelligansicht } from './faellig'
+import { bilanzansicht, vergissBilanz } from './bilanz'
 import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
 import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
 import { aerztekarte, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
@@ -386,7 +388,9 @@ function wechsle(ansicht: Ansicht): void {
   zeichne()
   window.scrollTo(0, 0)
   // Was sich an den Versionen geändert hat (Upload, Aktivierung, Vergleich), gilt sofort.
-  if ((ansicht === 'pruefung' || ansicht === 'dateiupload' || ansicht === 'vorhaltepauschale' || ansicht === 'pruefzeiten') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
+  // Die Bilanz rechnet beim Öffnen neu: Haken und Versionen können sich geändert haben.
+  vergissBilanz()
+  if ((ansicht === 'pruefung' || ansicht === 'dateiupload' || ansicht === 'faellig' || ansicht === 'vorhaltepauschale' || ansicht === 'pruefzeiten') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
 }
 
 const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h('h1', {}, reiter(id).titel), h('p', { class: 'fuss' }, reiter(id).hinweis))
@@ -436,16 +440,48 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
     ],
   }),
+  faellig: () => ({
+    abschnitte: [
+      seitentitel('faellig'),
+      ...faelligansicht({
+        bestand: zustand.bestand,
+        paket: zustand.aktiv,
+        profil: einstellungen.werte.profil,
+        ausgeblendet: zustand.stand?.faelligAus ?? [],
+        blende: blendeFaellig,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+        zurZifferneingabe: () => wechsle('ziffern'),
+      }),
+    ],
+  }),
   ziffern: () =>
     ziffernansicht(zustand.bestand, zustand.aktiv, einstellungen.werte.profil, (quartal, lanr) => {
       waehlePruefzeiten(quartal, lanr)
       wechsle('pruefzeiten')
     }),
+  bilanz: () => ({
+    abschnitte: [seitentitel('bilanz'), ...bilanzansicht({ tarifId: lizenz.stand?.tarif ?? null, zeichne, zumUpload: () => wechsle('dateiupload'), zurPruefung: () => wechsle('pruefung') })],
+  }),
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 
+/** Fällig-Liste: Vorschläge ausblenden oder wieder zeigen — sofort im Fenster, gespeichert im Hauptprozess. */
+function blendeFaellig(schluessel: string[], aus: boolean): void {
+  if (zustand.stand) {
+    const menge = new Set(zustand.stand.faelligAus ?? [])
+    for (const s of schluessel) {
+      if (aus) menge.add(s)
+      else menge.delete(s)
+    }
+    zustand.stand = { ...zustand.stand, faelligAus: [...menge] }
+  }
+  zeichne()
+  void window.ziffernlotse?.pakete.setzeFaelligAus(schluessel, aus).catch(() => {})
+}
+
 /** Reiter, die mit der aktiven Version rechnen — oben steht, welche es ist. */
-const VERSIONS_REITER: readonly Reiterkennung[] = ['pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern']
+const VERSIONS_REITER: readonly Reiterkennung[] = ['pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern']
 
 /**
  * Eine Zeile der Bezugsleiste: gegen welche Version der Reiter rechnet. Die
