@@ -83,6 +83,10 @@ export interface Patientenvorschlag {
   gop: string
   text: string
   fundstelle: string
+  /** Bewertung in Punkten, wie die Regel sie nennt — 0, wo sie keine führt. */
+  punkte: number
+  /** Nur aus kurzer Vorgeschichte geschlossen (Vorsorge mit Frist über Jahre): Ältere Quartale sind nicht geladen. */
+  unsicher: boolean
 }
 
 export interface Vorschlagsergebnis {
@@ -172,14 +176,16 @@ export function vorschlaegeFuerPatient(
       let treffer: Treffer[] = regel.pruefe(fall, bestand)
       let text = (t: Treffer) => hinweistext(regel.id, t.gop, t.angaben ?? {})
       const lang = KURZE_VORGESCHICHTE[regel.id]
+      let unsicher = false
       if (treffer.length === 0 && lang && seit && vorquartale >= MINDESTENS_VORQUARTALE) {
         treffer = regel.pruefe(fall, kurz)
+        unsicher = true
         text = () => `In den Quartalen ab ${quartalAlsText(seit!)} ${lang.was} abgerechnet; ältere Quartale sind nicht geladen. ${lang.anspruch} — ob sie davor oder andernorts stattfand, zeigt die Akte.`
       }
       for (const t of treffer) {
         const gop = eintragsziffer(regel.id, t.gop, fall, bestand)
         if (inAuswahl.has(grundziffer(gop)) || ergebnis.has(gop) || !zulaessig(gop)) continue
-        ergebnis.set(gop, { regel: regel.id, gruppe, titel: regel.titel, gop, text: text(t), fundstelle: regel.fundstelle })
+        ergebnis.set(gop, { regel: regel.id, gruppe, titel: regel.titel, gop, text: text(t), fundstelle: regel.fundstelle, punkte: Math.max(0, Math.round(t.punkte)), unsicher })
       }
     }
     const reihenfolge: Vorschlagsgruppe[] = ['impfung', 'vorsorge', 'weitere']

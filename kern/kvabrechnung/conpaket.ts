@@ -86,6 +86,12 @@ export interface Paketbestand {
   erledigt: Record<string, string[]>
   /** Haken aus der Zeit vor den Paketen, für die es keine gespeicherte Datei gab — sie gehen an das erste neue Paket. */
   altErledigt?: string[]
+  /**
+   * In der Fällig-Liste ausgeblendete Vorschläge (`faelligschluessel`:
+   * Regel, Patientennummer, Ziffer) — unabhängig von der Version, damit die
+   * Entscheidung einen neuen Upload übersteht.
+   */
+  faelligAus?: string[]
 }
 
 export const leerBestand = (): Paketbestand => ({ fassung: 1, pakete: [], erledigt: {} })
@@ -244,7 +250,7 @@ export function legeAn(
   if (eingabe.aktivieren || keineAktive) pakete = nurAktiv(pakete, paket.id)
   const erledigt = { ...bestand.erledigt }
   if (bestand.altErledigt?.length) erledigt[paket.id] = [...bestand.altErledigt]
-  return { bestand: { fassung: 1, pakete, erledigt }, paket: pakete.find((p) => p.id === paket.id)! }
+  return { bestand: { fassung: 1, pakete, erledigt, ...(bestand.faelligAus?.length ? { faelligAus: bestand.faelligAus } : {}) }, paket: pakete.find((p) => p.id === paket.id)! }
 }
 
 export function aktiviere(bestand: Paketbestand, id: string): { ok: true; bestand: Paketbestand } | { ok: false; meldung: string } {
@@ -263,6 +269,17 @@ export function setzeErledigt(bestand: Paketbestand, id: string, schluessel: rea
     else bisher.delete(s)
   }
   return { ...bestand, erledigt: { ...bestand.erledigt, [id]: [...bisher] } }
+}
+
+/** Blendet Vorschläge der Fällig-Liste aus oder wieder ein. */
+export function setzeFaelligAus(bestand: Paketbestand, schluessel: readonly string[], aus: boolean): Paketbestand {
+  const bisher = new Set(bestand.faelligAus ?? [])
+  for (const s of schluessel) {
+    if (aus) bisher.add(s)
+    else bisher.delete(s)
+  }
+  const { faelligAus: _weg, ...rest } = bestand
+  return bisher.size > 0 ? { ...rest, faelligAus: [...bisher] } : rest
 }
 
 export const aktivesPaket = (bestand: Paketbestand): ConPaket | null => bestand.pakete.find((p) => p.status === 'aktiv') ?? null
@@ -334,6 +351,8 @@ export function leseBestand(roh: unknown): Paketbestand {
   }
   const bestand: Paketbestand = { fassung: 1, pakete: repariert, erledigt }
   if (Array.isArray(r.altErledigt) && r.altErledigt.length > 0) bestand.altErledigt = r.altErledigt.filter((s): s is string => text(s, 200))
+  const faelligAus = Array.isArray(r.faelligAus) ? [...new Set(r.faelligAus.filter((s): s is string => text(s, 200)))] : []
+  if (faelligAus.length > 0) bestand.faelligAus = faelligAus
   return bestand
 }
 

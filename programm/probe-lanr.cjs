@@ -65,9 +65,11 @@ const BERT = { name: 'Bert Muster', lanr: '250000703', umfang: 1 }
 const REITER = [
   ['dateiupload', 'Dateiupload'],
   ['pruefung', 'Prüfung'],
+  ['faellig', 'Fällig-Liste'],
   ['vorhaltepauschale', 'Vorhaltepauschale'],
   ['pruefzeiten', 'Prüfzeiten GKV'],
   ['ziffern', 'Zifferneingabe'],
+  ['bilanz', 'Bilanz'],
 ]
 
 const dienst = http.createServer((anfrage, antwort) => {

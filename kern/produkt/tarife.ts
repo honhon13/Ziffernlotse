@@ -36,6 +36,8 @@ const GEMEINSAM = [
   'Vorhaltepauschale: die zehn Kriterien je Quartal (KV Westfalen-Lippe)',
   'Prüfzeiten GKV: Tages- und Quartalsprofil je Arzt',
   'Zifferneingabe mit Tagesprofil aus den CON-Dateien',
+  'Fällig-Liste: was bei welchem Patienten beim nächsten Besuch ansteht',
+  'Bilanz: was die Hinweise im Quartal gebracht haben, in Euro',
   'Alle Updates — neue EBM-Fassungen und neue Regeln',
   'Arbeitet ohne Verbindung: Abrechnungsdaten bleiben auf dem Rechner',
 ] as const

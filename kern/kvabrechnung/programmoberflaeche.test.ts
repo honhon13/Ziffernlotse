@@ -13,40 +13,44 @@ describe('Einstellungen des Programms', () => {
     for (const unsinn of [null, undefined, 3, 'x', [], { reihenfolge: 'nein', ausgeblendet: 7, start: {}, schrift: 'riesig' }]) expect(leseEinstellungen(unsinn)).toEqual(standardeinstellungen())
     // Eine ältere Datei kennt einen neuen Reiter noch nicht: Er kommt an seinen Platz im Standard. Ein abgeschaffter fällt weg.
     const alt = leseEinstellungen({ reihenfolge: ['ziffern', 'gibt-es-nicht', 'ziffern', 'pruefung'], ausgeblendet: ['gibt-es-nicht'], start: 'gibt-es-nicht' })
-    expect(alt.reihenfolge).toEqual(['vorhaltepauschale', 'pruefzeiten', 'ziffern', 'dateiupload', 'pruefung', 'regelwerk'])
+    expect(alt.reihenfolge).toEqual(['faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'dateiupload', 'pruefung', 'bilanz', 'regelwerk'])
     expect(alt.ausgeblendet).toEqual([])
     expect(alt.start).toBe('pruefung')
     // Die Reihenfolge vor diesem Release: Der Dateiupload steht vor der Prüfung.
     // Die Vorhaltepauschale kommt nach der Prüfung dazu, vor die Zifferneingabe.
-    expect(leseEinstellungen({ reihenfolge: ['pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'])
-    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'])
-    expect(leseEinstellungen({ reihenfolge: ['regelwerk', 'ziffern'] }).reihenfolge).toEqual(['regelwerk', 'dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern'])
+    expect(leseEinstellungen({ reihenfolge: ['pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    // Fällig-Liste und Bilanz kommen in einer Datei von vor ihrem Release an ihren Platz: nach der Prüfung und vor das Regelwerk.
+    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['regelwerk', 'ziffern'] }).reihenfolge).toEqual(['bilanz', 'regelwerk', 'dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern'])
     // Alles ausgeblendet gibt es nicht.
-    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'] }))).toHaveLength(6)
+    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'] }))).toHaveLength(8)
     // Ein ausgeblendeter Reiter kann nicht der feste Start sein.
     expect(leseEinstellungen({ ausgeblendet: ['pruefung'], start: 'pruefung' }).start).toBe('dateiupload')
   })
 
   it('verschiebt Reiter und bleibt an den Rändern stehen', () => {
     let e = verschiebe(standardeinstellungen(), 'ziffern', -1)
-    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'ziffern', 'pruefzeiten', 'regelwerk'])
-    for (let i = 0; i < 3; i++) e = verschiebe(e, 'ziffern', -1)
-    expect(e.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'regelwerk'])
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'ziffern', 'pruefzeiten', 'bilanz', 'regelwerk'])
+    for (let i = 0; i < 4; i++) e = verschiebe(e, 'ziffern', -1)
+    expect(e.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'bilanz', 'regelwerk'])
     expect(verschiebe(e, 'ziffern', -1)).toBe(e)
-    for (let i = 0; i < 5; i++) e = verschiebe(e, 'ziffern', 1)
-    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'regelwerk', 'ziffern'])
+    for (let i = 0; i < 7; i++) e = verschiebe(e, 'ziffern', 1)
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'bilanz', 'regelwerk', 'ziffern'])
     expect(verschiebe(e, 'ziffern', 1)).toBe(e)
   })
 
   it('blendet aus, aber nie den letzten Reiter', () => {
     let e = setzeSichtbar(standardeinstellungen(), 'pruefung', false)
-    expect(sichtbareReiter(e)).toEqual(['dateiupload', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'])
+    expect(sichtbareReiter(e)).toEqual(['dateiupload', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
     // Der feste Startreiter weicht aus.
     expect(e.start).toBe('dateiupload')
     e = setzeSichtbar(e, 'regelwerk', false)
     e = setzeSichtbar(e, 'dateiupload', false)
     e = setzeSichtbar(e, 'vorhaltepauschale', false)
     e = setzeSichtbar(e, 'pruefzeiten', false)
+    e = setzeSichtbar(e, 'faellig', false)
+    e = setzeSichtbar(e, 'bilanz', false)
     expect(setzeSichtbar(e, 'ziffern', false)).toBe(e)
     expect(sichtbareReiter(setzeSichtbar(e, 'pruefung', true))).toEqual(['pruefung', 'ziffern'])
   })

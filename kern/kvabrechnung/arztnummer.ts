@@ -100,7 +100,7 @@ export function leseAerzte(roh: unknown): Arzt[] {
 // ── In den Reitern ──────────────────────────────────────────────────────────
 
 /** Die Reiter, die eine LANR zeigen oder brauchen. Jeder zeigt oben die Leiste mit den Ärzten. */
-export const LANR_REITER: readonly Reiterkennung[] = ['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern']
+export const LANR_REITER: readonly Reiterkennung[] = ['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz']
 
 /** Wozu der Reiter die LANR braucht — steht in der Leiste. */
 const ZWECK: Record<string, string> = {
@@ -109,6 +109,8 @@ const ZWECK: Record<string, string> = {
   vorhaltepauschale: 'Zahl der Hausärzte, Zusammenarbeit und Sprechzeiten stehen ebenfalls in den Einstellungen.',
   pruefzeiten: 'Die Prüfzeiten gelten je LANR; Namen und Versorgungsauftrag kommen aus dieser Liste.',
   ziffern: 'Die Prüfzeiten der Zifferneingabe gelten je Arzt (LANR).',
+  faellig: 'Die Fällig-Liste gilt für die Patienten dieser Ärzte — praxisweit, nicht je LANR.',
+  bilanz: 'Die Bilanz rechnet praxisweit über die Abrechnung dieser Ärzte.',
 }
 
 export interface Lanrleiste {
