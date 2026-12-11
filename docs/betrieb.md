@@ -161,6 +161,18 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 
 `npm run lizenz -- pruefen "<Schlüssel>"` zeigt, was in einem Schlüssel steht.
 
+## 4a. Kundenkonto (Anmeldung im Programm)
+
+Statt den Schlüssel abzutippen, meldet sich die Praxis im Programm mit E-Mail und Passwort an. Eingerichtet wird das im Adminbereich:
+
+- **Lizenz ausstellen** (`/admin/lizenzen/neu`): Abschnitt „Anmeldung im Programm“ — E-Mail (vorbelegt mit der des Kunden) und ein zufälliges Startpasswort. Hat der Kunde schon ein Konto, bleibt es; auf Wunsch mit neuem Startpasswort.
+- **Kunde** (`/admin/kunden/<id>`): Karte „Anmeldung im Programm“ — E-Mail ändern, neues Startpasswort, alle Rechner abmelden, Konto löschen.
+- Mit `RESEND_API_KEY` und `LIZENZ_ABSENDER` gehen die Zugangsdaten auf Wunsch per E-Mail an die Praxis, ebenso der Code für „Passwort vergessen“. Ohne sie: Startpasswort selbst weitergeben; „Passwort vergessen“ geht dann nicht.
+
+Ablauf im Programm: Beim Start ohne Lizenz (erster Start, nach dem Testzeitraum, oder wenn der Dienst den Zugang beendet hat) erscheint die Anmeldung. Beim ersten Mal ersetzt die Praxis das Startpasswort durch ein eigenes. Danach holt das Programm den Schlüssel der Lizenz des Kunden (bevorzugt für den eingestellten KV-Bezirk; fehlt zum aktuellen Datum ein Schlüssel, stellt der Dienst ihn mit `LIZENZ_PRIVAT` aus). Etwa alle 30 Tage, kurz vor Ablauf täglich, fragt es im Hintergrund nach — so kommen Verlängerungen von selbst. Ist der Kunde deaktiviert, sind seine Lizenzen gesperrt oder ist das Konto gelöscht, entfernt das Programm bei dieser Prüfung den Schlüssel. Ohne Netz läuft es weiter wie bisher.
+
+Gespeichert: Tabelle `konten` (E-Mail, Passwort nur als scrypt-Hash) und `konto_geraete` (je Rechner nur der SHA-256 eines Zufallswerts). Der bisherige Weg mit Schlüssel bleibt gültig. Paddle-Käufe bekommen (noch) kein Konto von selbst — dort weiter der Schlüssel per E-Mail.
+
 ## 5. Was das Programm nach außen sendet
 
 | Wann | Wohin | Was |
@@ -168,9 +180,10 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
 | KI-Frage, „KI-Verbindung prüfen" (nur Tarif Pro, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
+| Anmeldung mit Kundenkonto; danach etwa alle 30 Tage im Hintergrund | `/api/programm/konto` | E-Mail und Passwort (nur bei der Anmeldung), KV-Bezirk, System und Version; bei der Prüfung nur der Ausweis des Rechners |
 | Fehler melden / Wunsch äußern (Käfer unten rechts, nur auf Knopfdruck) | `/api/programm/meldung` | Beschreibung, Art, auf Wunsch ein Bild des Programmfensters (Namen und Nummern abgedeckt), E-Mail für Rückfragen, Version und Reiter, ein eingetragener Lizenzschlüssel |
 
-Die Lizenz selbst wird ohne Verbindung geprüft. Der Dienst speichert dabei nichts außer den Meldungen (Adminbereich → Fehler und Wünsche; Bilder erledigter Meldungen nach 90 Tagen gelöscht); Downloads werden nur gezählt (Tag, Plattform, Land). In seinen Logs stehen Statuscodes und Zahlen.
+Die Lizenz selbst wird ohne Verbindung geprüft (mit Kundenkonto fragt das Programm zusätzlich gelegentlich nach, ob sie noch gilt). Der Dienst speichert dabei nichts außer den Meldungen (Adminbereich → Fehler und Wünsche; Bilder erledigter Meldungen nach 90 Tagen gelöscht); Downloads werden nur gezählt (Tag, Plattform, Land). In seinen Logs stehen Statuscodes und Zahlen.
 
 ## 6. EBM
 

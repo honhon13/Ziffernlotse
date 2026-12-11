@@ -185,4 +185,31 @@ UPDATE kunden k SET gebuehr_monat_cent = (
     FROM lizenzen l WHERE l.kunde_id = k.id AND l.preis_monat_cent > 0 ORDER BY l.bis DESC LIMIT 1)
   WHERE k.status = 'kunde' AND k.gebuehr_monat_cent IS NULL
     AND EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id AND l.preis_monat_cent > 0);
+
+-- Kundenkonto für die Anmeldung im Programm (2026-12-11).
+-- Ein Konto je Kunde; E-Mail und Startpasswort vergibt der Admin bei der Lizenzvergabe.
+-- Passwort nur als scrypt-Hash. muss_aendern: Startpasswort, bei der ersten Anmeldung zu ändern.
+-- Geräte: je angemeldetem Rechner ein Zufallswert, in der Datenbank nur sein SHA-256.
+CREATE TABLE IF NOT EXISTS konten (
+  id            serial PRIMARY KEY,
+  kunde_id      integer NOT NULL UNIQUE REFERENCES kunden(id) ON DELETE CASCADE,
+  email         text NOT NULL,
+  passwort      text NOT NULL,
+  muss_aendern  boolean NOT NULL DEFAULT true,
+  ruecksetz_hash text,
+  ruecksetz_ablauf timestamptz,
+  letzte_anmeldung timestamptz,
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  geaendert     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS konten_email ON konten (lower(email));
+
+CREATE TABLE IF NOT EXISTS konto_geraete (
+  token_hash    text PRIMARY KEY,
+  konto_id      integer NOT NULL REFERENCES konten(id) ON DELETE CASCADE,
+  geraet        text NOT NULL DEFAULT '',
+  angelegt      timestamptz NOT NULL DEFAULT now(),
+  zuletzt       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS konto_geraete_konto ON konto_geraete (konto_id);
 `

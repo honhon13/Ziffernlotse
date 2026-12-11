@@ -62,6 +62,9 @@ function Eingebaut() {
         <li>
           <strong>Fehler melden:</strong> Nur wenn Sie im Programm über den Käfer unten rechts einen Fehler oder Wunsch absenden, erhalten wir Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem das Programm Namen und Patientennummern vorher abdeckt (Abschnitt 7).
         </li>
+        <li>
+          <strong>Kundenkonto:</strong> Melden Sie sich im Programm mit E-Mail-Adresse und Passwort an, gehen nur diese (bei der Anmeldung), der KV-Bezirk und eine Gerätebezeichnung an uns — keine Patientendaten. Danach fragt das Programm etwa alle 30 Tage, ob die Lizenz noch gilt (Abschnitt 6).
+        </li>
         <li>Die Website setzt keine Cookies und misst keine Reichweite. Erst wenn Sie auf „kaufen“ klicken, wird die Kasse von Paddle geladen.</li>
       </ul>
 
@@ -82,10 +85,11 @@ function Eingebaut() {
       <ul>
         <li>auf Wunsch die geladenen Probeabrechnungen (abschaltbar; unter Windows mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS im Schutz der Festplattenverschlüsselung),</li>
         <li>die Erledigt-Haken, die Einträge der Zifferneingabe und Ihre Einstellungen,</li>
-        <li>den Lizenzschlüssel und das Datum des ersten Starts (für den {TESTTAGE}-Tage-Test).</li>
+        <li>den Lizenzschlüssel und das Datum des ersten Starts (für den {TESTTAGE}-Tage-Test),</li>
+        <li>bei Anmeldung mit dem Kundenkonto: Ihre E-Mail-Adresse, einen zufälligen Ausweis dieses Rechners und den Zeitpunkt der letzten Prüfung — nicht das Passwort.</li>
       </ul>
       <p>
-        Diese Daten verarbeitet die Praxis selbst und in eigener Verantwortung; wir haben darauf keinen Zugriff. Sie lassen sich im Programm jederzeit löschen. Auch die Lizenz wird auf Ihrem Rechner geprüft — dafür findet keine Verbindung statt.
+        Diese Daten verarbeitet die Praxis selbst und in eigener Verantwortung; wir haben darauf keinen Zugriff. Sie lassen sich im Programm jederzeit löschen. Auch die Lizenz wird auf Ihrem Rechner geprüft — mit einem eingetragenen Lizenzschlüssel findet dafür keine Verbindung statt; mit Kundenkonto nur die in Abschnitt 6 beschriebene.
       </p>
 
       <h2>4. Update-Anfrage (beide Tarife)</h2>
@@ -134,6 +138,9 @@ function Eingebaut() {
       </p>
       <p>
         <strong>Versand der E-Mail:</strong> Die E-Mail mit dem Lizenzschlüssel versenden wir über Resend (Plus Five Five, Inc., San Francisco, USA) als Auftragsverarbeiter; übermittelt werden E-Mail-Adresse, Name der Praxis, Lizenznummer, Laufzeit und der Schlüssel. Grundlage der Übermittlung in die USA: {OFFEN}
+      </p>
+      <p id="kundenkonto">
+        <strong>Kundenkonto für die Anmeldung im Programm:</strong> Auf Wunsch richten wir Ihrer Praxis ein Kundenkonto ein (E-Mail-Adresse und Startpasswort, das Sie bei der ersten Anmeldung ändern). Wir speichern dazu die E-Mail-Adresse, das Passwort nur als nicht umkehrbaren Hash (scrypt), den Zeitpunkt der letzten Anmeldung und je angemeldetem Rechner einen Zufallswert (nur als SHA-256-Hash) mit einer kurzen Gerätebezeichnung (Betriebssystem und Programmversion) und dem Zeitpunkt der letzten Prüfung. Bei der Anmeldung schickt das Programm E-Mail-Adresse, Passwort und den eingestellten KV-Bezirk; bei der Prüfung im Hintergrund (etwa alle 30 Tage, kurz vor Ablauf der Lizenz täglich) nur den Zufallswert und den KV-Bezirk. Unser Dienst antwortet mit dem aktuellen Lizenzschlüssel oder damit, dass der Zugang beendet ist. Fehlversuche bei der Anmeldung zählen wir je E-Mail-Adresse und IP-Adresse für 15 Minuten, um Passwörter vor Ausprobieren zu schützen. Für „Passwort vergessen“ schicken wir einen Code (30 Minuten gültig) über Resend an die hinterlegte Adresse. Patientendaten oder Inhalte aus dem Programm werden dabei nicht übertragen. Die Anmeldung ist freiwillig; ein Lizenzschlüssel funktioniert ohne sie. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der Lizenz) und lit. f DSGVO (Schutz des Kontos vor Missbrauch). Speicherdauer: solange das Kundenkonto besteht; Abmelden im Programm löscht den Ausweis des Rechners, das Konto löschen wir auf Wunsch oder mit dem Ende der Geschäftsbeziehung. Konkrete Frist: {OFFEN}
       </p>
       <p>
         <strong>Sperrliste:</strong> Wird eine Lizenz erstattet, zurückgebucht oder unberechtigt weitergegeben, nehmen wir ihre Lizenznummer in eine Sperrliste auf, die unser Dienst für die KI-Frage prüft. Die Sperrliste enthält nur Lizenznummern.

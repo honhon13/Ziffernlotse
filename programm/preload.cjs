@@ -17,6 +17,10 @@
  *   programm   nach Updates suchen, den Datenordner im Dateimanager öffnen
  *   lizenz     den Lizenzschlüssel eintragen und entfernen, den Stand erfahren
  *              — lesen kann das Fenster den Schlüssel nicht
+ *   konto      mit E-Mail und Passwort anmelden (beim ersten Mal mit neuem
+ *              Passwort), Code für ein neues Passwort anfordern, abmelden,
+ *              den Stand erfahren und hören, wenn er sich ändert — den
+ *              Ausweis des Rechners sieht das Fenster nicht
  *   ki         eine Frage stellen, abbrechen, die Antwort Stück für Stück hören
  *   meldung    ein Bild dieses Fensters aufnehmen, einen Fehler oder Wunsch senden
  *
@@ -66,6 +70,16 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     setze: (schluessel) => ipcRenderer.invoke('lizenz:setze', schluessel),
     entferne: () => ipcRenderer.invoke('lizenz:entferne'),
     pruefeKi: () => ipcRenderer.invoke('lizenz:pruefeKi'),
+  },
+  konto: {
+    stand: () => ipcRenderer.invoke('konto:stand'),
+    anmelden: (eingabe) => ipcRenderer.invoke('konto:anmelden', eingabe),
+    code: (email) => ipcRenderer.invoke('konto:code', email),
+    zuruecksetzen: (eingabe) => ipcRenderer.invoke('konto:zuruecksetzen', eingabe),
+    abmelden: () => ipcRenderer.invoke('konto:abmelden'),
+    beiAenderung: (hoerer) => {
+      ipcRenderer.on('konto:geaendert', () => hoerer())
+    },
   },
   meldung: {
     verfuegbar: () => ipcRenderer.invoke('meldung:verfuegbar'),

@@ -1,0 +1,115 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Lizenz } from '@kern/produkt/lizenz'
+import { eingebaut, setzeDatenbank, zeile, zeilen } from './db'
+import { erzeugeCode, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, meldeKontoAn, pruefeGeraet, setzeKonto, setzeMitCode } from './konten'
+
+/** Im Test unterschreibt ein Stellvertreter — er schreibt Nummer, Bezirk und Datum in den „Schlüssel“. */
+const ausgestellt: Lizenz[] = []
+const signiere = (l: Lizenz) => {
+  ausgestellt.push(l)
+  return `ZL1-test.${l.nr}.${l.regionen[0]}.${l.bis}`
+}
+const START = 'start-Passwort-2027'
+const anmeldung = (mehr: Partial<Parameters<typeof meldeKontoAn>[0]> = {}) => ({ email: 'Praxis@Beispiel.de', passwort: START, region: 'kvwl', geraet: 'Windows 1.0', ip: '10.0.0.1', ...mehr })
+
+describe('Kundenkonto', () => {
+  let kunde = 0
+  beforeAll(async () => {
+    setzeDatenbank(await eingebaut())
+    kunde = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, status) VALUES ('Praxis Beispiel', 'praxis@beispiel.de', 'kunde') RETURNING id`))!.id
+    await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region) VALUES ('ZL-1', $1, 'basis', '2099-12-31', '2026-12-11', 'kvwl'), ('ZL-2', $1, 'pro', '2099-06-30', '2026-12-11', 'kvb')`, [kunde])
+  })
+  afterAll(() => setzeDatenbank(null))
+
+  it('verlangt E-Mail und ein ordentliches Startpasswort', async () => {
+    expect(await kontoMangel(kunde, 'keine-mail', START)).toMatch(/E-Mail/)
+    expect(await kontoMangel(kunde, 'praxis@beispiel.de', '')).toMatch(/Startpasswort/)
+    expect(await kontoMangel(kunde, 'praxis@beispiel.de', 'kurz')).toMatch(/Startpasswort braucht mindestens/)
+    expect(await setzeKonto(kunde, 'Praxis@Beispiel.de', START)).toBeNull()
+    expect(await kontoVon(kunde)).toMatchObject({ email: 'praxis@beispiel.de', muss_aendern: true, geraete: 0 })
+    const andere = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis) VALUES ('Andere') RETURNING id`))!.id
+    expect(await kontoMangel(andere, 'praxis@beispiel.de', START)).toMatch(/anderer Kunde/)
+  })
+
+  it('lässt das Startpasswort stehen, wenn kein Schlüssel ausgestellt werden kann', async () => {
+    expect(await meldeKontoAn(anmeldung({ neu: 'Eigenes-Passwort-99' }), () => null)).toMatchObject({ ok: false, status: 503 })
+    expect(await kontoVon(kunde)).toMatchObject({ muss_aendern: true, geraete: 0 })
+  })
+
+  it('lässt beim ersten Mal nur mit neuem Passwort hinein', async () => {
+    expect(await meldeKontoAn(anmeldung({ passwort: 'falsch-falsch-falsch' }), signiere)).toMatchObject({ ok: false, status: 401 })
+    expect(await meldeKontoAn(anmeldung({ email: 'gibt-es@nicht.de' }), signiere)).toMatchObject({ ok: false, status: 401 })
+    expect(await meldeKontoAn(anmeldung(), signiere)).toMatchObject({ ok: false, status: 409, mussAendern: true })
+    expect(await meldeKontoAn(anmeldung({ neu: START }), signiere)).toMatchObject({ ok: false, status: 422 })
+    expect(await meldeKontoAn(anmeldung({ neu: 'kurz' }), signiere)).toMatchObject({ ok: false, status: 422 })
+    const a = await meldeKontoAn(anmeldung({ neu: 'Eigenes-Passwort-99' }), signiere)
+    expect(a).toMatchObject({ ok: true, email: 'praxis@beispiel.de', schluessel: 'ZL1-test.ZL-1.kvwl.2099-12-31' })
+    expect(a.ok && a.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    // Das Startpasswort gilt nicht mehr.
+    expect(await meldeKontoAn(anmeldung(), signiere)).toMatchObject({ ok: false, status: 401 })
+    expect(await kontoVon(kunde)).toMatchObject({ muss_aendern: false, geraete: 1 })
+  })
+
+  it('wählt die Lizenz des Bezirks und stellt fehlende Schlüssel einmal aus', async () => {
+    const vorher = ausgestellt.length
+    const bayern = await meldeKontoAn(anmeldung({ passwort: 'Eigenes-Passwort-99', region: 'kvb' }), signiere)
+    expect(bayern).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-2.kvb.2099-06-30' })
+    expect(ausgestellt.length).toBe(vorher + 1)
+    // Ohne passenden Bezirk: die am längsten gültige.
+    expect(await meldeKontoAn(anmeldung({ passwort: 'Eigenes-Passwort-99', region: 'kvno' }), signiere)).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-1.kvwl.2099-12-31' })
+  })
+
+  it('prüft im Hintergrund und beendet den Zugang bei Deaktivierung, Sperre und Abmeldung', async () => {
+    const a = await meldeKontoAn(anmeldung({ passwort: 'Eigenes-Passwort-99' }), signiere)
+    const token = a.ok ? a.token! : ''
+    expect(await pruefeGeraet(token, 'kvwl', signiere)).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-1.kvwl.2099-12-31' })
+    expect(await pruefeGeraet('unbekannt-unbekannt-unbekannt', 'kvwl', signiere)).toMatchObject({ ok: false, status: 401 })
+
+    // Verlängert: Die Prüfung bringt den neuen Schlüssel mit.
+    await zeilen(`UPDATE lizenzen SET bis = '2100-12-31' WHERE nr = 'ZL-1'`)
+    expect(await pruefeGeraet(token, 'kvwl', signiere)).toMatchObject({ ok: true, schluessel: 'ZL1-test.ZL-1.kvwl.2100-12-31' })
+
+    await zeilen('UPDATE kunden SET aktiv = false WHERE id = $1', [kunde])
+    expect(await pruefeGeraet(token, 'kvwl', signiere)).toMatchObject({ ok: false, status: 403 })
+    expect(await meldeKontoAn(anmeldung({ passwort: 'Eigenes-Passwort-99' }), signiere)).toMatchObject({ ok: false, status: 403 })
+    await zeilen('UPDATE kunden SET aktiv = true WHERE id = $1', [kunde])
+
+    await zeilen('UPDATE lizenzen SET gesperrt = true WHERE kunde_id = $1', [kunde])
+    expect(await pruefeGeraet(token, 'kvwl', signiere)).toMatchObject({ ok: false, status: 403, fehler: expect.stringMatching(/gesperrt/) })
+    await zeilen('UPDATE lizenzen SET gesperrt = false WHERE kunde_id = $1', [kunde])
+
+    expect(await meldeGeraeteAb(kunde)).toBeGreaterThan(0)
+    expect(await pruefeGeraet(token, 'kvwl', signiere)).toMatchObject({ ok: false, status: 401 })
+  })
+
+  it('setzt mit einem Code aus der E-Mail ein neues Passwort', async () => {
+    expect(await erzeugeCode('gibt-es@nicht.de')).toBeNull()
+    const c = await erzeugeCode('PRAXIS@beispiel.de')
+    expect(c?.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    const daten = { email: 'praxis@beispiel.de', neu: 'Ganz-neues-Passwort-1', region: 'kvwl', geraet: 'Mac' }
+    expect(await setzeMitCode({ ...daten, code: 'AAAA-AAAA' }, signiere)).toMatchObject({ ok: false, status: 401 })
+    const a = await setzeMitCode({ ...daten, code: c!.code.toLowerCase().replace('-', ' ') }, signiere)
+    expect(a).toMatchObject({ ok: true })
+    // Ein Code gilt nur einmal.
+    expect(await setzeMitCode({ ...daten, code: c!.code }, signiere)).toMatchObject({ ok: false, status: 401 })
+    expect(await meldeKontoAn(anmeldung({ passwort: 'Ganz-neues-Passwort-1', ip: '10.0.0.2' }), signiere)).toMatchObject({ ok: true })
+  })
+
+  it('verwirft einen Code nach fünf falschen Versuchen', async () => {
+    const c = await erzeugeCode('praxis@beispiel.de')
+    const daten = { email: 'praxis@beispiel.de', neu: 'Noch-ein-Passwort-22', region: 'kvwl', geraet: 'Mac' }
+    for (let i = 0; i < 5; i++) await setzeMitCode({ ...daten, code: 'BBBB-BBBB' }, signiere)
+    expect(await setzeMitCode({ ...daten, code: c!.code }, signiere)).toMatchObject({ ok: false, status: 401 })
+  })
+
+  it('bremst nach zehn Fehlversuchen', async () => {
+    for (let i = 0; i < 10; i++) await meldeKontoAn(anmeldung({ passwort: 'falsch-falsch-falsch', ip: '10.0.0.9' }), signiere)
+    expect(await meldeKontoAn(anmeldung({ passwort: 'Ganz-neues-Passwort-1', ip: '10.0.0.3' }), signiere)).toMatchObject({ ok: false, status: 429 })
+  })
+
+  it('löscht das Konto mit dem Kunden oder allein', async () => {
+    expect(await loescheKonto(kunde)).toBe(true)
+    expect(await kontoVon(kunde)).toBeNull()
+    expect(await loescheKonto(kunde)).toBe(false)
+  })
+})

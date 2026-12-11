@@ -411,7 +411,28 @@ dialog.einrichtung h2:focus { outline: none; }
 .einrichtungsschritte li.jetzt { color: var(--tinte); font-weight: 600; }
 .einrichtungsschritte li.jetzt .nummer { background: var(--marke); border-color: var(--marke); color: #fff; }
 .einrichtungsschritte li.erledigt .nummer { background: var(--gruen-hell); border-color: var(--gruen-rand); color: var(--gruen-tinte); }
-@media print { dialog.einrichtung, .lizenzzeile { display: none !important; } }
+/* Anmeldung mit dem Kundenkonto (src/konto.ts) — wie die Einrichtung, schmaler */
+dialog.anmeldung { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--linie); border-top: 4px solid var(--marke); border-radius: 18px; color: var(--tinte); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); }
+dialog.anmeldung::backdrop { background: rgba(21, 52, 87, 0.55); }
+dialog.anmeldung .inhalt { padding: 22px 24px 20px; overflow-y: auto; }
+dialog.anmeldung h2 { font-size: 22px; margin: 10px 0 6px; }
+dialog.anmeldung h2:focus { outline: none; }
+dialog.anmeldung .hinweis { color: var(--tinte-2); font-size: 14px; }
+dialog.anmeldung .feldzeile { grid-template-columns: 150px minmax(0, 1fr); }
+dialog.anmeldung .feldzeile input { width: 100%; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; font: inherit; }
+dialog.anmeldung .feldzeile input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+dialog.anmeldung .fuss { margin-top: 10px; font-size: 13px; color: var(--tinte-3); }
+dialog.anmeldung .knopf.link { border: 0; background: none; color: var(--marke); padding: 0; min-height: 0; font-weight: 500; box-shadow: none; text-decoration: underline; cursor: pointer; }
+dialog.anmeldung .sicher { margin: 16px 0 0; }
+dialog.anmeldung .warnung { margin: 6px 0 4px; }
+dialog.anmeldung .leiste.unten { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
+dialog.anmeldung .leiste.unten #anmeldung-los { margin-left: auto; }
+@media (max-width: 620px) { dialog.anmeldung .feldzeile { grid-template-columns: 1fr; } }
+.kontoabschnitt { margin: 14px 0 6px; padding: 12px 0 4px; border-top: 1px solid var(--linie); border-bottom: 1px solid var(--linie); }
+.kontoabschnitt h3, #lizenz > h3 { font-size: 15px; margin: 2px 0 8px; }
+#lizenz > h3 { margin-top: 14px; }
+.kontoabschnitt .hinweis { font-size: 13px; color: var(--tinte-2); margin-top: 8px; }
+@media print { dialog.einrichtung, dialog.anmeldung, .lizenzzeile { display: none !important; } }
 
 /* ── Fehler melden, Wünsche äußern (meldung.ts) ───────────────────────────── */
 /* Platz unten, damit der Käfer am Ende der Seite nichts verdeckt. */

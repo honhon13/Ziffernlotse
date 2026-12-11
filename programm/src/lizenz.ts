@@ -5,6 +5,7 @@ import { FACHGRUPPEN, PRAXISSOFTWARE, REGIONEN, praxissoftware, type Profil } fr
 import type { Programmeinstellungen } from '../../kern/kvabrechnung/programmoberflaeche'
 import type { Lizenzauskunft } from './bruecke'
 import { h } from './dom'
+import { k as konto, kontoabschnitt, ladeKonto, oeffneAnmeldung } from './konto'
 
 /**
  * Lizenz und Einrichtung im Fenster.
@@ -76,7 +77,7 @@ export function lizenzleiste(oeffne: () => void): HTMLElement | null {
 }
 
 /** Was statt Prüfung und Zifferneingabe steht, wenn gesperrt ist. */
-export function sperrseite(oeffne: () => void): HTMLElement {
+export function sperrseite(oeffne: () => void, anmelden?: () => void): HTMLElement {
   const s = l.stand!
   const abgelaufen = s.zustand === 'abgelaufen'
   return h(
@@ -87,11 +88,29 @@ export function sperrseite(oeffne: () => void): HTMLElement {
       'p',
       {},
       abgelaufen
-        ? `Die Lizenz für „${s.kunde}“ galt bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis der Schlüssel der Verlängerung eingetragen ist.`
+        ? `Die Lizenz für „${s.kunde}“ galt bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis die Verlängerung da ist${konto.stand?.angemeldet ? ' — mit Kundenkonto kommt sie von selbst, sobald der Anbieter verlängert hat' : ''}.`
         : `${PRODUKTNAME} lässt sich ${TESTTAGE} Tage kostenlos nutzen. Diese Zeit ist vorbei: Prüfung und Zifferneingabe sind gesperrt, bis eine Lizenz eingetragen ist.`
     ),
     h('p', { class: 'hinweis' }, 'Ihre Daten sind unverändert auf diesem Rechner: die Einträge der Zifferneingabe, die Erledigt-Haken und gespeicherte Probeabrechnungen. In den Einstellungen lassen sie sich ansehen (Datenordner) und löschen.'),
-    h('div', { class: 'leiste unten' }, h('button', { class: 'knopf haupt', click: oeffne }, 'Lizenz eintragen'))
+    h(
+      'div',
+      { class: 'leiste unten' },
+      konto.stand?.dienst && !konto.stand.angemeldet && anmelden
+        ? h(
+            'button',
+            {
+              id: 'sperre-anmelden',
+              class: 'knopf haupt',
+              click: () => {
+                oeffneAnmeldung()
+                anmelden()
+              },
+            },
+            'Mit Kundenkonto anmelden'
+          )
+        : null,
+      h('button', { class: konto.stand?.dienst && !konto.stand.angemeldet && anmelden ? 'knopf' : 'knopf haupt', click: oeffne }, 'Lizenz eintragen')
+    )
   )
 }
 
@@ -103,7 +122,13 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     karte.append(h('p', { class: 'hinweis' }, 'Die Lizenz lässt sich in dieser Umgebung nicht prüfen.'))
     return karte
   }
-  karte.append(h('p', { class: 'hinweis' }, `Die Lizenz wird auf diesem Rechner geprüft — ${PRODUKTNAME} meldet sich dafür nirgends. Ohne Lizenz läuft das Programm ${TESTTAGE} Tage zum Testen.`))
+  karte.append(
+    h(
+      'p',
+      { class: 'hinweis' },
+      `Die Lizenz wird auf diesem Rechner geprüft. ${konto.stand?.dienst ? `Mit Kundenkonto fragt ${PRODUKTNAME} etwa alle 30 Tage beim Anbieter nach, ob sie noch gilt; mit einem eingetragenen Schlüssel meldet es sich dafür nirgends.` : `${PRODUKTNAME} meldet sich dafür nirgends.`} Ohne Lizenz läuft das Programm ${TESTTAGE} Tage zum Testen.`
+    )
+  )
   karte.append(h('p', { class: s.gesperrt ? 'fehler flach' : s.zustand === 'aktiv' ? 'erfolg flach' : 'vorschau flach', role: 'status' }, s.text))
 
   if (s.nr) {
@@ -132,6 +157,15 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     return karte
   }
 
+  // Kundenkonto: angemeldet (Lizenz kommt vom Dienst) — oder der Weg zur Anmeldung.
+  const kontoTeil = kontoabschnitt(zeichne, () => {
+    void Promise.all([ladeLizenz(), ladeKonto()]).then(() => zeichne())
+  })
+  if (kontoTeil) karte.append(kontoTeil)
+  // Angemeldet: Der Schlüssel kommt vom Dienst — kein Feld zum Eintragen, kein Entfernen (dafür „Abmelden“).
+  const mitKonto = konto.stand?.angemeldet === true
+  if (kontoTeil && !mitKonto) karte.append(h('h3', {}, 'Oder: Lizenzschlüssel'))
+
   const trage = async () => {
     const bruecke = window.ziffernlotse
     if (!bruecke || l.laeuft) return
@@ -152,8 +186,10 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
   }
 
   karte.append(
-    h('label', { class: 'beschriftung', for: 'lizenz-eingabe' }, s.nr ? 'Neuen Lizenzschlüssel eintragen (Verlängerung)' : 'Lizenzschlüssel'),
-    h('textarea', {
+    mitKonto ? '' : h('label', { class: 'beschriftung', for: 'lizenz-eingabe' }, s.nr ? 'Neuen Lizenzschlüssel eintragen (Verlängerung)' : 'Lizenzschlüssel'),
+    mitKonto
+      ? ''
+      : h('textarea', {
       id: 'lizenz-eingabe',
       class: 'code lizenzfeld',
       rows: 3,
@@ -166,11 +202,11 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
         if (knopf) knopf.disabled = l.eingabe.trim() === ''
       },
     }),
-    h('p', { class: 'fuss' }, 'Den Schlüssel vollständig einfügen (Strg+V bzw. ⌘V) — von „ZL1-“ bis zum letzten Zeichen. Zeilenumbrüche stören nicht.'),
+    mitKonto ? '' : h('p', { class: 'fuss' }, 'Den Schlüssel vollständig einfügen (Strg+V bzw. ⌘V) — von „ZL1-“ bis zum letzten Zeichen. Zeilenumbrüche stören nicht.'),
     h(
       'div',
       { class: 'leiste unten' },
-      h('button', { id: 'lizenz-eintragen', class: 'knopf haupt', disabled: l.laeuft || l.eingabe.trim() === '', click: () => void trage() }, l.laeuft ? 'Prüfe …' : 'Lizenz eintragen'),
+      mitKonto ? null : h('button', { id: 'lizenz-eintragen', class: 'knopf haupt', disabled: l.laeuft || l.eingabe.trim() === '', click: () => void trage() }, l.laeuft ? 'Prüfe …' : 'Lizenz eintragen'),
       s.ki && s.dienst
         ? h(
             'button',
@@ -197,7 +233,7 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
             l.kiPrueft ? 'Frage den Dienst …' : 'KI-Verbindung prüfen'
           )
         : null,
-      s.nr || s.unpassend
+      (s.nr || s.unpassend) && !mitKonto
         ? l.entfernenFrage
           ? null
           : h(
@@ -216,7 +252,8 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     )
   )
   // Der Text des Feldes wird gesetzt, nicht als Attribut geschrieben.
-  ;(karte.querySelector('#lizenz-eingabe') as HTMLTextAreaElement).value = l.eingabe
+  const feld = karte.querySelector('#lizenz-eingabe') as HTMLTextAreaElement | null
+  if (feld) feld.value = l.eingabe
   if (l.entfernenFrage) {
     karte.append(
       h(
@@ -376,7 +413,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
         'div',
         { class: 'sicher eng' },
         h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten — und, auf Knopfdruck, der Text einer KI-Frage, falls Ihre Lizenz sie enthält.')
+        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten —, mit Kundenkonto die Anmeldung und, auf Knopfdruck, der Text einer KI-Frage, falls Ihre Lizenz sie enthält.')
       ),
       h(
         'label',

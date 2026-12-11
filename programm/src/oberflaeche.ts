@@ -23,6 +23,7 @@ import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEins
 import { seitenleiste, type Ansicht } from './seitenleiste'
 import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
 import { richteMeldungEin } from './meldung'
+import { anmeldefenster, ladeKonto } from './konto'
 import { dateiuploadAnsicht, paketdatum, uploadkarte, vergissVergleich } from './dateiupload'
 import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
@@ -1508,7 +1509,7 @@ function zeichne(fokus?: string): void {
     )
   } else if (gesperrt() && zustand.ansicht !== 'regelwerk') {
     // Testzeitraum vorbei oder Lizenz abgelaufen: Prüfung und Zifferneingabe ruhen, das Regelwerk bleibt lesbar.
-    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz))
+    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz, () => zeichne('anmeldung-email')))
   } else {
     const ansicht = ANSICHTEN[zustand.ansicht]()
     const abschnitte = ansicht.abschnitte.filter((a): a is HTMLElement => !!a)
@@ -1553,8 +1554,35 @@ function zeichne(fokus?: string): void {
     wurzel.append(ziffernfenster)
     ziffernfenster.showModal()
   }
+  // Beim Start ohne Lizenz: Anmeldung mit dem Kundenkonto — vor der Einrichtung.
+  const anmeldung = lizenz.stand
+    ? anmeldefenster(
+        {
+          lizenz: lizenz.stand,
+          angemeldet: (bezirkGewechselt) => {
+            // Die Lizenz gilt nur für einen anderen KV-Bezirk: Die Einstellungen folgen ihr.
+            if (bezirkGewechselt) aendereEinstellungen({ ...einstellungen.werte, profil: { ...einstellungen.werte.profil, region: bezirkGewechselt } })
+            void Promise.all([ladeLizenz(), ladeKonto()]).then(() => {
+              rechne()
+              zeichne()
+            })
+          },
+          zumSchluessel: () => {
+            wechsle('einstellungen')
+            document.getElementById('lizenz')?.scrollIntoView({ block: 'start' })
+            document.getElementById('lizenz-eingabe')?.focus({ preventScroll: true })
+          },
+          zeichne,
+        },
+        einstellungen.werte.eingerichtet
+      )
+    : null
+  if (anmeldung) {
+    wurzel.append(anmeldung)
+    anmeldung.showModal()
+  }
   // Beim ersten Start: KV-Bezirk, Fachgruppe, Praxissoftware — und der Hinweis zur Verantwortung.
-  const einrichtung = einrichtungsfenster(
+  const einrichtung = anmeldung ? null : einrichtungsfenster(
     einstellungen.werte,
     (neu) => {
       aendereEinstellungen(neu)
@@ -1661,7 +1689,14 @@ window.addEventListener('kv-aktualisierung', (e) => {
 // Erst die Einstellungen (Startreiter, Darstellung), dann zeichnen — sonst
 // spränge das Fenster nach dem ersten Bild um.
 void ladeEinstellungen().then(async () => {
-  await ladeLizenz()
+  await Promise.all([ladeLizenz(), ladeKonto()])
+  // Endet die Anmeldung im Hintergrund (oder kommt ein neuer Schlüssel), zeigt das Fenster den neuen Stand.
+  window.ziffernlotse?.konto?.beiAenderung(() => {
+    void Promise.all([ladeLizenz(), ladeKonto()]).then(() => {
+      rechne()
+      zeichne()
+    })
+  })
   // Die Ärzte (LANR) vor dem ersten Bild — jeder Reiter zeigt sie oben; ändern sie sich, zeichnet alles neu.
   await ladeAerzte()
   aerztequelle.abonniere(() => zeichne())

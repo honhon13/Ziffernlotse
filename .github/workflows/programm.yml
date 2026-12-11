@@ -295,6 +295,9 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/neuerungsprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-neuerungen.cjs 2>&1 | tee probe11.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE NEUERUNGEN: in Ordnung" probe11.log
+          # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden (probe-konto.cjs).
+          npx electron probe-konto.cjs 2>&1 | tee probe14.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14.log
 
       - name: Probe der stillen Einrichtung (Windows)
         if: matrix.ziel == 'win'

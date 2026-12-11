@@ -90,6 +90,7 @@ dienst.listen(0, '127.0.0.1', () => {
     const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label="${gop} bei ${person} erledigt"]`)})?.checked ?? null`)
     const genauEineAktive = (stand) => stand.pakete.filter((p) => p.status === 'aktiv').length === 1 && stand.pakete.find((p) => p.status === 'aktiv').id === stand.aktiv
     // Die Einrichtung beim ersten Start überspringen.
+    await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)

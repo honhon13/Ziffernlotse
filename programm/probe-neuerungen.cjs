@@ -81,6 +81,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
     try {
       // ── 1. Allererster Start ──
+      await js(`document.getElementById('anmeldung-testen')?.click()`)  // Die Anmeldung (Kundenkonto) überspringen.
       if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
         await js(`document.getElementById('einrichtung-verstanden').click()`)
         await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
