@@ -10,7 +10,7 @@ import { lizenzzeile } from './lizenz'
  */
 
 /** Linienzeichnungen auf 24 × 24 — ein Pfad je Symbol. */
-const SYMBOLE: Record<Reiterkennung | 'einstellungen' | 'schmaler' | 'breiter', string> = {
+const SYMBOLE: Record<Reiterkennung | 'einstellungen' | 'schmaler' | 'breiter' | 'abmelden', string> = {
   dateiupload: 'M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
   pruefung: 'M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M9 3h6v4H9zM9 14l2 2 4-4',
   faellig: 'M8 3v4M16 3v4M4 9h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9 15l2 2 4-4',
@@ -22,6 +22,7 @@ const SYMBOLE: Record<Reiterkennung | 'einstellungen' | 'schmaler' | 'breiter', 
   einstellungen: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   schmaler: 'M14 7l-5 5 5 5',
   breiter: 'M10 7l5 5-5 5',
+  abmelden: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10',
 }
 
 export function symbol(name: keyof typeof SYMBOLE): SVGElement {
@@ -42,12 +43,15 @@ export function seitenleiste({
   version,
   wechsle,
   schalteBreite,
+  abmelden,
 }: {
   einstellungen: Programmeinstellungen
   aktiv: Ansicht
   version: string
   wechsle: (ansicht: Ansicht) => void
   schalteBreite: () => void
+  /** Mit Kundenkonto: zurück zur Willkommensmaske (das Passwort öffnet wieder). `null` ohne Konto. */
+  abmelden: (() => void) | null
 }): HTMLElement {
   const eintrag = (id: Ansicht, titel: string, hinweis: string) =>
     h(
@@ -75,6 +79,9 @@ export function seitenleiste({
       { class: 'unten' },
       lizenzzeile(einstellungen.schmal, () => wechsle('einstellungen')),
       eintrag('einstellungen', 'Einstellungen', 'Praxis, Lizenz, Reiter, Darstellung, Updates, Daten'),
+      abmelden
+        ? h('button', { id: 'leiste-abmelden', class: 'reiter leise', title: 'Abmelden — das Programm zeigt die Willkommensmaske; mit dem Passwort geht es weiter', 'aria-label': 'Abmelden', click: abmelden }, symbol('abmelden'), h('span', { class: 'name' }, 'Abmelden'))
+        : null,
       h('button', { class: 'reiter leise', title: einstellungen.schmal ? 'Seitenleiste verbreitern' : 'Seitenleiste auf Symbole verkleinern', 'aria-label': einstellungen.schmal ? 'Seitenleiste verbreitern' : 'Seitenleiste verkleinern', click: schalteBreite }, symbol(einstellungen.schmal ? 'breiter' : 'schmaler'), h('span', { class: 'name' }, 'Einklappen')),
       h('p', { class: 'fassung' }, einstellungen.schmal ? version : `Version ${version}`)
     )
