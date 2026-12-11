@@ -49,7 +49,12 @@ const LIZENZFARBE: Record<Lizenzstatus, string> = { aktiv: 'gut', laeuftAus: 'wa
 export const LizenzMarke = ({ status }: { status: Lizenzstatus }) => <span className={`stand ${LIZENZFARBE[status]}`}>{STATUSTEXT[status]}</span>
 
 const KUNDENFARBE: Record<Kundenstatus, string> = { interessent: 'neutral', test: 'blau', kunde: 'gut', ehemalig: 'neutral' }
-export const KundenMarke = ({ status }: { status: Kundenstatus }) => <span className={`stand ${KUNDENFARBE[status] ?? 'neutral'}`}>{KUNDENSTATUS[status] ?? status}</span>
+export const KundenMarke = ({ status, aktiv = true }: { status: Kundenstatus; aktiv?: boolean }) => (
+  <>
+    <span className={`stand ${aktiv ? (KUNDENFARBE[status] ?? 'neutral') : 'neutral'}`}>{KUNDENSTATUS[status] ?? status}</span>
+    {aktiv ? null : <span className="stand schlecht" style={{ marginLeft: 6 }}>Deaktiviert</span>}
+  </>
+)
 
 const MELDUNGSFARBE: Record<Meldungsstatus, string> = { neu: 'blau', arbeit: 'warn', erledigt: 'gut', abgelehnt: 'neutral' }
 export const MeldungsMarke = ({ status }: { status: Meldungsstatus }) => <span className={`stand ${MELDUNGSFARBE[status] ?? 'neutral'}`}>{MELDUNGSSTATUS[status] ?? status}</span>

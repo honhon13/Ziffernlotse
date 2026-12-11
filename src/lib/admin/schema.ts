@@ -5,6 +5,8 @@
  *
  * Tage stehen als Text `JJJJ-MM-TT` (wie im Lizenzschlüssel), Beträge in Cent.
  */
+import { tarif } from '@kern/produkt/tarife'
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kunden (
   id            serial PRIMARY KEY,
@@ -172,4 +174,15 @@ CREATE TABLE IF NOT EXISTS rechtstexte (
   angelegt      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS rechtstexte_art ON rechtstexte (art, id DESC);
+
+-- Kunden deaktivieren und monatliche Gebühr je Kunde (2026-12-11).
+-- Die MRR rechnet nur noch aus Kunden mit Status „kunde", aktiv und mit Gebühr.
+-- Bestehende zahlende Kunden bekommen einmalig die Gebühr ihres Tarifs.
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS aktiv boolean NOT NULL DEFAULT true;
+ALTER TABLE kunden ADD COLUMN IF NOT EXISTS gebuehr_monat_cent integer;
+UPDATE kunden k SET gebuehr_monat_cent = (
+    SELECT CASE WHEN l.tarif = 'pro' THEN ${tarif('pro').preisMonat * 100} ELSE ${tarif('basis').preisMonat * 100} END
+    FROM lizenzen l WHERE l.kunde_id = k.id AND l.preis_monat_cent > 0 ORDER BY l.bis DESC LIMIT 1)
+  WHERE k.status = 'kunde' AND k.gebuehr_monat_cent IS NULL
+    AND EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id AND l.preis_monat_cent > 0);
 `

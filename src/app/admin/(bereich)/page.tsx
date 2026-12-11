@@ -15,14 +15,14 @@ export default async function Uebersicht({ searchParams }: { searchParams: Suche
   const heute = alsTag(Date.now())
   const [lizenzen, zahlungen, kunden, downloads, kosten, protokoll] = await Promise.all([ladeLizenzen(), ladeZahlungen(), ladeKunden(), ladeDownloads(60), ladeKosten(), ladeProtokoll(8)])
 
-  const lage = umsatzlage(lizenzen, heute)
+  const lage = umsatzlage(kunden, lizenzen, heute)
   const kostenMonat = kosten.filter((k) => k.aktiv).reduce((s, k) => s + k.betrag_monat_cent, 0)
   const ergebnis = lage.mrr - lage.gebuehrMonat - kostenMonat
   const bald = lizenzen.filter((l) => ['laeuftAus', 'kulanz', 'gekuendigt'].includes(lizenzStatus(l, heute)) && tageZwischen(heute, l.bis) <= BALD_TAGE)
-  const erneuerung = verlaengerungen(lizenzen, heute, 90)
+  const erneuerung = verlaengerungen(lizenzen, heute, 90, kunden)
   const monate = umsatzJeMonat(zahlungen, heute, 12)
   const neu30 = downloads.filter((d) => d.art === 'einrichtung' && tageZwischen(d.tag, heute) < 30).reduce((s, d) => s + d.anzahl, 0)
-  const tester = kunden.filter((k) => k.status === 'test' || k.status === 'interessent').length
+  const tester = kunden.filter((k) => k.aktiv && (k.status === 'test' || k.status === 'interessent')).length
   const neueKunden30 = lizenzen.filter((l) => tageZwischen(alsTag(l.angelegt), heute) < 30).length
 
   return (
@@ -36,10 +36,15 @@ export default async function Uebersicht({ searchParams }: { searchParams: Suche
         </a>
       </Seitenkopf>
       <Meldung suche={suche} />
+      {lage.ohneGebuehr ? (
+        <p className="meldung hinweis">
+          {lage.ohneGebuehr === 1 ? 'Ein Kunde hat' : `${lage.ohneGebuehr} Kunden haben`} Status „Kunde“, aber keine monatliche Gebühr und {lage.ohneGebuehr === 1 ? 'fehlt' : 'fehlen'} darum in der MRR. <a href="/admin/kunden?status=kunde">Gebühr nachtragen</a>
+        </p>
+      ) : null}
 
       <div className="zahlen">
         <Zahl betont titel="Wiederkehrend je Monat (MRR)" wert={euro(lage.mrr)} unter={`${euro(lage.arr)} im Jahr (ARR)`} />
-        <Zahl titel="Laufende Lizenzen" wert={lage.laufend} unter={`${lage.bezahlt} bezahlt · ${lage.kostenlos} kostenlos`} />
+        <Zahl titel="Zahlende Kunden" wert={lage.zahlend} unter={`${lage.jeGebuehr.map((g) => `${g.anzahl} ${g.name}`).join(' · ')} · ${lage.laufend} laufende Lizenzen`} />
         <Zahl titel="Laufen in 30 Tagen aus" wert={bald.length} unter={erneuerung.lizenzen.length ? `${euro(erneuerung.betrag)} Verlängerungen in 90 Tagen` : 'keine Verlängerung in 90 Tagen'} />
         <Zahl titel="Downloads (30 Tage)" wert={neu30} unter={`${tester} Interessenten und Tester · ${neueKunden30} neue Lizenzen`} />
       </div>
