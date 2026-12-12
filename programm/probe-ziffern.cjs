@@ -301,7 +301,8 @@ dienst.listen(0, '127.0.0.1', () => {
 
         await knopf('Zifferneingabe')
         await bis(`!!document.getElementById('ziffernsuche')`, 'Zifferneingabe öffnet sich')
-        pruefe(await js(`!!document.getElementById('quartalszeile') && !document.querySelector('.kennzahlen, .tage')`), 'das Quartal steht in einer Zeile, die Liste aller Tage nur noch unter „Prüfzeiten GKV“')
+        pruefe(await js(`!!document.getElementById('zeitkacheln') && !document.querySelector('.kennzahlen, .tage')`), 'das Quartal steht in Kacheln, die Liste aller Tage nur noch unter „Prüfzeiten GKV“')
+        pruefe(await js(`!!document.getElementById('kachel-hochrechnung') && document.getElementById('kachel-hochrechnung').innerText.includes('Hochrechnung Quartalsende')`), 'im laufenden Quartal steht die Hochrechnung auf das Quartalsende')
         await bild('leer')
         // Suchen und in die Auswahl nehmen.
         await tippe('#ziffernsuche', 'Gespräch')

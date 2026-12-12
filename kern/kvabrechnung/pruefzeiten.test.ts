@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { leseKvdt } from './kvdt'
 import { baueBestand } from './pruefung'
-import { aerzteIm, auffaellig, grenzenFuer, pruefzeiten, stundenText } from './pruefzeiten'
+import { aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, quartalstage, stundenText } from './pruefzeiten'
+import { bewerte, werktage } from '../ziffernvorschlag/zeitprofil'
 import { baueTestdatei, type Testschein } from './testhilfe'
 
 const A = '111111101'
@@ -60,5 +61,25 @@ describe('Prüfzeiten GKV', () => {
     expect(grenzenFuer(1, 2)).toEqual({ tag: 1440, quartal: 93600 })
     expect(stundenText(234)).toBe('3,9 h')
     expect(stundenText(720)).toBe('12 h')
+  })
+
+  it('rechnet das laufende Quartal über die Werktage bis zum jüngsten Leistungstag der Datei hoch', () => {
+    // Arzt A: 2.–6.11. je 10 Besuche (130 Min.); Arzt B hat noch am 13.11. abgerechnet → die Datei reicht bis dahin.
+    const leistungen = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'].map((datum) => ({ datum, gop: '01410', lanr: A, anzahl: 10 }))
+    const b = bestandAus([{ patientennummer: '1', quartal: '2026-4', leistungen: [...leistungen, { datum: '2026-11-13', gop: '01410', lanr: B }] }])
+    const s = pruefzeiten(b, '2026-4', A)
+    expect(s.bisTag).toBe('2026-11-13')
+    expect(quartalstage('2026-4')).toEqual({ beginn: '2026-10-01', ende: '2026-12-31' })
+    const h = hochrechnungFuer(s, '2026-12-12')!
+    expect(h.stichtag).toBe('2026-11-13')
+    expect(h.werktageVergangen).toBe(werktage('2026-10-01', '2026-11-13'))
+    expect(h.werktageGesamt).toBe(66)
+    expect(h.minuten).toBe(Math.round((650 / h.werktageVergangen) * 66))
+    // Genau wie die Zifferneingabe rechnet.
+    expect(h.minuten).toBe(bewerte(leistungen.map((l) => ({ tag: l.datum, anzahl: 10, pruefzeitMinuten: 13, eignung: 'TAG_UND_QUARTAL' as const })), '2026-10-01', '2026-12-31', '2026-12-12', '2026-11-13').hochrechnung)
+    // Heute vor dem letzten Leistungstag: gerechnet wird nur bis heute.
+    expect(hochrechnungFuer(s, '2026-11-06')!.stichtag).toBe('2026-11-06')
+    // Abgeschlossenes Quartal: keine Hochrechnung.
+    expect(hochrechnungFuer(s, '2027-01-05')).toBeNull()
   })
 })

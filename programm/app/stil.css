@@ -25,6 +25,7 @@ h1, h2, h3, p { margin: 0; }
 .knopf:focus-visible, .kachel:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
 .karte { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
 .karte > h2 { font-size: 16px; margin-bottom: 4px; }
+.karte > h3 { font-size: 14px; margin: 4px 0 2px; }
 .karte > .hinweis { color: var(--tinte-3); font-size: 13px; margin-bottom: 12px; }
 .sicher { display: flex; gap: 10px; align-items: flex-start; background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
 .sicher strong { display: block; }
@@ -225,17 +226,15 @@ input.minuten { width: 84px; min-height: 40px; border: 1px solid #cbd5e1; border
 .tagesziffern { border-top: 1px solid #f1f5f9; }
 .tagesziffern li { display: flex; gap: 12px; align-items: center; padding: 7px 12px; border-top: 1px solid #f1f5f9; }
 .tagesziffern li:first-child { border-top: 0; }
-.tageskopf { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; }
-.tageskopf .balken { flex: 1 1 180px; }
-.tageskopf .dauer { flex: none; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
-.tageskopf .dauer.gelb { color: #92400e; }
-.tageskopf .dauer.rot { color: #b91c1c; }
 /* Das Quartal in einer Zeile unter dem Tagesprofil — alle Tage zeigt „Prüfzeiten GKV“. */
-.quartalszeile { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 10px 0 4px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linie); background: var(--grund); font-size: 14px; font-variant-numeric: tabular-nums; }
-.quartalszeile.gelb { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
-.quartalszeile.rot { border-color: #fca5a5; background: var(--rot-hell); color: #991b1b; }
-.quartalszeile > span { flex: 1 1 320px; }
-.quartalszeile .textknopf { color: inherit; white-space: nowrap; padding: 0 4px; }
+.kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.kartenkopf h2 { margin: 0; }
+.kartenkopf .textknopf { white-space: nowrap; }
+.pz-kacheln.zeitkacheln { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 12px 0 16px; }
+.pz-kacheln.zeitkacheln.ohne-hochrechnung { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .pz-kacheln.zeitkacheln, .pz-kacheln.zeitkacheln.ohne-hochrechnung { grid-template-columns: 1fr 1fr; } }
+.zeitkacheln .pz-kachel .wert { font-size: 22px; white-space: nowrap; }
+.pz-kachel .balken { margin: 6px 0 4px; }
 details.grundlage > summary { cursor: pointer; font-size: 15px; padding: 0; gap: 4px; min-height: 0; }
 details.grundlage > summary:hover { background: none; text-decoration: underline; }
 details.karte.grundlage { padding: 14px 18px; }
@@ -584,8 +583,12 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .pz-filterleiste { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 14px; }
 .pz-filter { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--tinte-3); font-weight: 600; }
 .pz-filter select { min-height: 40px; min-width: 170px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: var(--tinte); }
-.pz-kacheln { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
-@media (max-width: 900px) { .pz-kacheln { grid-template-columns: 1fr 1fr; } }
+.pz-kacheln { display: grid; grid-template-columns: 1.25fr 1.25fr 1fr 1.25fr; gap: 12px; margin-bottom: 16px; }
+.pz-kacheln.ohne-hochrechnung { grid-template-columns: 1.4fr 1fr 1.25fr; }
+@media (max-width: 1100px) { .pz-kacheln, .pz-kacheln.ohne-hochrechnung { grid-template-columns: 1fr 1fr; } }
+.pz-vergleich { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: baseline; margin-top: 6px; font-size: 13px; }
+.pz-vergleich b { font-size: 18px; font-variant-numeric: tabular-nums; text-align: right; }
+.pz-vergleich .unter { grid-column: 1 / -1; }
 .pz-kachel { position: relative; display: flex; flex-direction: column; gap: 2px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 16px; padding: 14px 14px 14px 22px; overflow: hidden; }
 .pz-kachel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--akzent, var(--linie)); }
 .pz-kachel .titel { font-size: 13px; font-weight: 600; }
@@ -611,6 +614,8 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .pz-balken path { fill: var(--marke); }
 .pz-balken.blass path { fill: var(--marke-rand); }
 .pz-balken.ueber path { fill: var(--rot); }
+.pz-balken path.pz-prognose { fill: none; stroke: var(--marke); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.pz-balken path.pz-prognose.ueber { stroke: var(--rot); }
 .pz-balken .pz-treffer { fill: transparent; }
 .pz-balken:hover .pz-treffer, .pz-balken:focus .pz-treffer { fill: rgba(15, 23, 42, 0.05); }
 .pz-balken[role="button"] { cursor: pointer; outline: none; }
@@ -697,7 +702,7 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 @media (max-width: 760px) { .arzt { grid-template-columns: auto minmax(0, 1fr); } .arzt button { grid-column: 1 / -1; justify-self: start; } }
 .vp-angabe { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 6px; color: var(--tinte); font-size: 13.5px; }
 .vp-angabe .textknopf, .vp-feld .textknopf, .pz-umfang .textknopf { margin-left: 0; padding: 0; }
-.pz-umfang .pz-wert { min-height: 40px; display: flex; align-items: center; font-size: 14px; font-weight: 500; color: var(--tinte); }
+.pz-umfang .pz-wert { min-height: 40px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: var(--tinte); }
 .arzt .umfang { display: flex; align-items: center; gap: 8px; }
 .arzt .umfang select { min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 8px; background: #fff; }
 .feldzeile input[type="number"] { width: 120px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; background: #fff; }

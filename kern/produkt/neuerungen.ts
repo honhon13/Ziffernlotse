@@ -216,9 +216,9 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     tour: [
       {
         ansicht: 'ziffern',
-        ziel: '#quartalszeile',
+        ziel: '#zeitkacheln',
         titel: 'Zeitprofil je Arzt',
-        text: 'Eingetragen wird für den gewählten Arzt. Diese Zeile zeigt sein Quartal an seiner Grenze; „Alle Tage in Prüfzeiten GKV“ öffnet die ganze Übersicht.',
+        text: 'Eingetragen wird für den gewählten Arzt. Diese Kacheln zeigen sein Quartal an seiner Grenze; „Alle Tage in Prüfzeiten GKV“ öffnet die ganze Übersicht.',
       },
       {
         ansicht: 'pruefung',
@@ -266,6 +266,26 @@ export const NEUERUNGEN: readonly Neuerung[] = [
         ziel: '#leiste-abmelden',
         titel: 'Abmelden',
         text: 'Wenn Sie den Platz verlassen: ein Klick hier, und die Willkommensmaske verdeckt alles. Mit Ihrem Passwort geht es genau dort weiter.',
+      },
+    ],
+  },
+  {
+    kennung: '2026-12-12-hochrechnung-pruefzeiten',
+    datum: '2026-12-12',
+    art: 'funktion',
+    kurz: 'Die Hochrechnung auf das Quartalsende ist zurück: im laufenden Quartal als eigene Kachel in der Zifferneingabe und neu auch in „Prüfzeiten GKV“. Beide Ansichten zeigen ihre Kacheln jetzt in derselben Reihenfolge.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#kachel-hochrechnung',
+        titel: 'Hochrechnung Quartalsende',
+        text: 'Was bisher zusammenkam, über die Werktage auf das ganze Quartal hochgerechnet: So sehen Sie früh, ob der Arzt die Quartalsgrenze erreichen würde.',
+      },
+      {
+        ansicht: 'pruefzeiten',
+        ziel: '#pz-hochrechnung',
+        titel: 'Auch in Prüfzeiten GKV',
+        text: 'Für das laufende Quartal steht die Hochrechnung neben dem Quartalsprofil, im Diagramm als gestrichelter Balken. Gerechnet wird bis zum letzten Tag der Datei.',
       },
     ],
   },

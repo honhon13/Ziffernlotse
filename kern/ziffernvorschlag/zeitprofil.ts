@@ -138,6 +138,37 @@ export function werktage(von: string, bis: string): number {
   return anzahl
 }
 
+/** Die Hochrechnung eines Quartalsprofils auf das Quartalsende — mit den Werktagen, auf denen sie steht. */
+export interface Hochrechnung {
+  /** Hochgerechnetes Quartalsprofil in Minuten. */
+  minuten: number
+  /** Werktage vom Quartalsbeginn bis zum Stichtag (vollständig bis, höchstens heute). */
+  werktageVergangen: number
+  werktageGesamt: number
+  /** Bis zu diesem Tag liegen die Leistungen vor. */
+  stichtag: string
+}
+
+/**
+ * Hochgerechnet wird über die Werktage: Was bis zum Stichtag zusammenkam,
+ * geteilt durch die vergangenen Werktage, mal alle Werktage des Quartals. Das
+ * unterstellt, dass bis zum Stichtag alles vorliegt und der Rest des Quartals
+ * so läuft wie der Anfang. Stichtag ist `vollstaendigBis`, aber nie vor dem
+ * Quartalsbeginn und nie nach heute.
+ *
+ * `null` außerhalb des laufenden Quartals oder solange nichts gezählt ist.
+ * Dieselbe Rechnung für die Zifferneingabe (`bewerte`) und „Prüfzeiten GKV“.
+ */
+export function rechneQuartalHoch(minuten: number, beginn: string, ende: string, heute: string, vollstaendigBis: string = heute): Hochrechnung | null {
+  const laufend = heute >= beginn && heute <= ende
+  if (!laufend || minuten <= 0) return null
+  const stichtag = vollstaendigBis < beginn ? beginn : vollstaendigBis > heute ? heute : vollstaendigBis
+  const werktageVergangen = werktage(beginn, stichtag)
+  if (werktageVergangen <= 0) return null
+  const werktageGesamt = werktage(beginn, ende)
+  return { minuten: Math.round((minuten / werktageVergangen) * werktageGesamt), werktageVergangen, werktageGesamt, stichtag }
+}
+
 /**
  * Bewertet die Einträge EINES Quartals.
  *
@@ -193,9 +224,7 @@ export function bewerte(
   const heuteMinuten = jeTag.get(heute)?.tagesprofil ?? 0
 
   const laufend = heute >= beginn && heute <= ende
-  const stichtag = vollstaendigBis < beginn ? beginn : vollstaendigBis > heute ? heute : vollstaendigBis
-  const vergangen = laufend ? werktage(beginn, stichtag) : 0
-  const hochrechnung = laufend && quartal > 0 && vergangen > 0 ? Math.round((quartal / vergangen) * werktage(beginn, ende)) : null
+  const hochrechnung = rechneQuartalHoch(quartal, beginn, ende, heute, vollstaendigBis)?.minuten ?? null
 
   const warnungen: Warnung[] = []
   if (laufend && heuteMinuten > TAGESGRENZE) {
