@@ -303,6 +303,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-12-pruefzeiten-kalender',
+    datum: '2026-12-12',
+    art: 'funktion',
+    kurz: 'Im Reiter „Prüfzeiten GKV“ zeigt ein Kalender je Tag, wie viele Patienten da waren und wie hoch das Tagesprofil war. Ein Klick auf einen Tag zeigt die Patienten mit ihren Ziffern, offene Prüfhinweise sind markiert.',
+    tour: [
+      {
+        ansicht: 'pruefzeiten',
+        ziel: '#pz-kalender',
+        titel: 'Kalender',
+        text: 'Die Farbe zeigt das Tagesprofil, rot ist über dem Tageslimit. Marken zeigen offene Prüfhinweise, ungewöhnlich volle Tage und Leistungen an Wochenende oder Feiertag.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
