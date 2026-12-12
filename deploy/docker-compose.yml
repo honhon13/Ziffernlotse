@@ -27,6 +27,7 @@ services:
     environment:
       DOMAIN_PROD: ${DOMAIN_PROD:?DOMAIN_PROD fehlt in .env}
       DOMAIN_STAGING: ${DOMAIN_STAGING:?DOMAIN_STAGING fehlt in .env}
+      DOMAIN_WWW: ${DOMAIN_WWW:?DOMAIN_WWW fehlt in .env}
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL fehlt in .env}
       STAGING_BENUTZER: ${STAGING_BENUTZER:?STAGING_BENUTZER fehlt in .env}
       STAGING_PASSWORT_HASH: ${STAGING_PASSWORT_HASH:?STAGING_PASSWORT_HASH fehlt in .env}
