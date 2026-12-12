@@ -235,9 +235,24 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`(() => { const s = document.getElementById('sperre-minuten'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
       await warte(300)
       pruefe(JSON.parse(datei('einstellungen.json')).sperreMinuten === 1, 'die Zeit bis zur Sperre steht in den Einstellungen')
-      // Die Uhr des Fensters zwei Minuten vorstellen — so lange ohne Eingabe.
+      // Die Uhr des Fensters zwei Minuten vorstellen — so lange ohne Eingabe im Fenster.
+      // Am Rechner wurde aber gerade noch gearbeitet (Maus außerhalb, Praxissoftware daneben): offen bleiben.
+      const { powerMonitor } = require('electron')
+      const echterLeerlauf = powerMonitor.getSystemIdleTime.bind(powerMonitor)
+      let leerlauf = 3
+      powerMonitor.getSystemIdleTime = () => leerlauf
       await js(`(() => { const echt = Date.now.bind(Date); Date.now = () => echt() + 120000 })()`)
+      await warte(12000)
+      pruefe(await js(zu), 'solange am Rechner Maus oder Tastatur benutzt wird, sperrt das Programm nicht')
+      // Eine Mausbewegung im Fenster startet die Zeit ebenfalls neu.
+      await js(`window.dispatchEvent(new MouseEvent('mousemove'))`)
+      leerlauf = 120
+      await warte(6000)
+      pruefe(await js(zu), 'eine Mausbewegung im Fenster startet die Zeit neu')
+      // Jetzt auch am Rechner zwei Minuten nichts: sperren.
+      await js(`(() => { const echt = Date.now.bind(Date); Date.now = () => echt() + 240000 })()`)
       await bis(offen, 'nach der eingestellten Zeit ohne Eingabe sperrt das Programm', 12000)
+      powerMonitor.getSystemIdleTime = echterLeerlauf
       pruefe((await dialogText()).includes('Nach einer Minute ohne Eingabe gesperrt'), 'die Maske sagt, warum')
       await bild('gesperrt-pause')
 

@@ -101,6 +101,8 @@ export interface Bruecke {
     entsperren(eingabe: { passwort: string; neu?: string }): Promise<Kontoergebnis>
     /** Die Maske wieder vorziehen (Inaktivität, „Sperren“). */
     sperren(): Promise<{ ok: true }>
+    /** Sekunden seit der letzten Maus- oder Tastatureingabe am ganzen Rechner (nicht nur in diesem Fenster). */
+    leerlauf?(): Promise<number>
     /** Sofort mit dem Admin-Bereich abgleichen. `erreicht`: Der Dienst hat geantwortet. */
     abgleichen(): Promise<{ erreicht: boolean }>
     /** Schickt einen Code für ein neues Passwort an die Adresse (wenn es sie gibt). */

@@ -309,28 +309,65 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
 
 let letzteEingabe = Date.now()
 let sperrTakt: ReturnType<typeof setInterval> | null = null
+let fragtGerade = false
+
+/** Alles, was zeigt, dass jemand am Rechner arbeitet: Maus (auch nur bewegt), Klick, Tastatur, Rollen, Touch. */
+const AKTIVITAET = ['pointerdown', 'pointermove', 'mousedown', 'mousemove', 'click', 'keydown', 'input', 'wheel', 'scroll', 'touchstart', 'touchmove', 'focusin'] as const
 
 /**
- * Sperrt nach `minuten()` ohne Maus, Tastatur oder Rollen. Geprüft wird alle
- * paar Sekunden gegen die Uhr — so zählt auch die Zeit, in der der Rechner schlief.
+ * Sperrt nach `minuten()` ohne jede Eingabe. Jede Eingabe startet die Zeit neu.
+ * Geprüft wird alle paar Sekunden gegen die Uhr — so zählt auch die Zeit, in der der Rechner schlief.
+ *
+ * Bevor gesperrt wird, fragt das Fenster den Hauptprozess nach der Leerlaufzeit des
+ * ganzen Rechners. Das Fenster selbst sieht nämlich nicht jede Eingabe: Mausbewegungen
+ * außerhalb des Fensters, Arbeit in der Praxissoftware daneben, ein offener
+ * Datei-Auswahldialog oder eine aufgeklappte Auswahlliste. Gesperrt wird erst, wenn
+ * auch der Rechner so lange keine Maus und keine Taste gesehen hat.
  */
 export function richteAutoSperreEin(minuten: () => number, sperre: () => void): void {
   const merke = () => {
     letzteEingabe = Date.now()
   }
-  for (const art of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(art, merke, { capture: true, passive: true })
-  window.addEventListener('scroll', merke, { capture: true, passive: true })
+  for (const art of AKTIVITAET) window.addEventListener(art, merke, { capture: true, passive: true })
+  window.addEventListener('focus', merke)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') merke()
+  })
   if (sperrTakt) clearInterval(sperrTakt)
   sperrTakt = setInterval(() => {
     if (!k.stand?.entsperrt) {
       letzteEingabe = Date.now()
       return
     }
-    if (Date.now() - letzteEingabe >= minuten() * 60_000) {
-      letzteEingabe = Date.now()
-      sperre()
-    }
+    const grenze = minuten() * 60_000
+    if (fragtGerade || Date.now() - letzteEingabe < grenze) return
+    fragtGerade = true
+    void leerlaufDesRechners()
+      .then((ms) => {
+        // Inzwischen gesperrt (Knopf, Bildschirmsperre) oder doch eine Eingabe im Fenster? Dann nichts tun.
+        if (!k.stand?.entsperrt || Date.now() - letzteEingabe < grenze) return
+        // Am Rechner wurde zuletzt vor `ms` gearbeitet: ab da läuft die Zeit.
+        if (ms !== null && ms < grenze) {
+          letzteEingabe = Math.max(letzteEingabe, Date.now() - ms)
+          return
+        }
+        letzteEingabe = Date.now()
+        sperre()
+      })
+      .finally(() => {
+        fragtGerade = false
+      })
   }, 5_000)
+}
+
+/** Millisekunden seit der letzten Maus- oder Tastatureingabe am ganzen Rechner — `null`, wenn unbekannt. */
+async function leerlaufDesRechners(): Promise<number | null> {
+  try {
+    const sekunden = await window.ziffernlotse?.konto.leerlauf?.()
+    return typeof sekunden === 'number' && Number.isFinite(sekunden) && sekunden >= 0 ? sekunden * 1000 : null
+  } catch {
+    return null
+  }
 }
 
 /** Sperren (Inaktivität oder Knopf): die Maske kommt sofort, der Hauptprozess merkt es sich. */

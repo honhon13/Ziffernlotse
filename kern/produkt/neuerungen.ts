@@ -269,6 +269,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-12-sperre-nach-letzter-eingabe',
+    datum: '2026-12-12',
+    art: 'fehlerbehebung',
+    kurz: 'Das automatische Abmelden zählt jetzt erst ab der letzten Mausbewegung, dem letzten Klick oder Tastendruck am Rechner, auch in anderen Programmen. Solange Sie arbeiten, bleibt Ziffernlotse offen.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

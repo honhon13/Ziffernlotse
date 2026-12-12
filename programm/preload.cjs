@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     anmelden: (eingabe) => ipcRenderer.invoke('konto:anmelden', eingabe),
     entsperren: (eingabe) => ipcRenderer.invoke('konto:entsperren', eingabe),
     sperren: () => ipcRenderer.invoke('konto:sperren'),
+    leerlauf: () => ipcRenderer.invoke('konto:leerlauf'),
     abgleichen: () => ipcRenderer.invoke('konto:abgleichen'),
     code: (email) => ipcRenderer.invoke('konto:code', email),
     zuruecksetzen: (eingabe) => ipcRenderer.invoke('konto:zuruecksetzen', eingabe),

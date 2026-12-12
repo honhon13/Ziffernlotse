@@ -265,6 +265,8 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('konto:anmelden', nur((_e, eingabe) => konto.anmelden(eingabe)))
   ipcMain.handle('konto:entsperren', nur((_e, eingabe) => konto.entsperren(eingabe)))
   ipcMain.handle('konto:sperren', nur(() => konto.sperren()))
+  // Leerlauf des ganzen Rechners: Mausbewegung oder Taste irgendwo hält das Programm offen.
+  ipcMain.handle('konto:leerlauf', nur(() => powerMonitor.getSystemIdleTime()))
   ipcMain.handle('konto:abgleichen', nur(async () => ({ erreicht: (await konto.pruefe()).erreicht })))
   ipcMain.handle('konto:code', nur((_e, email) => konto.code(email)))
   ipcMain.handle('konto:zuruecksetzen', nur((_e, eingabe) => konto.zuruecksetzen(eingabe)))
