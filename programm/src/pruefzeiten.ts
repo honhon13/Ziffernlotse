@@ -34,9 +34,11 @@ interface Filter {
   nurUeber: boolean
   /** Im Kalender gewählter Tag, `JJJJ-MM-TT`; `''` = keiner. */
   tag: string
+  /** Unterreiter: die Kacheln mit Diagrammen oder der Kalender. */
+  ansicht: 'kacheln' | 'kalender'
 }
 
-const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false, tag: '' }
+const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false, tag: '', ansicht: 'kacheln' }
 
 /** Öffnet die Ansicht auf einem Quartal und Arzt — für den Sprung aus der Zifferneingabe. */
 export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
@@ -44,6 +46,7 @@ export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
   filter.arzt = lanr ?? ''
   filter.monat = ''
   filter.tag = ''
+  filter.ansicht = 'kacheln'
 }
 
 const zahl = (n: number) => n.toLocaleString('de-DE')
@@ -431,10 +434,30 @@ export function pruefzeitansicht({
     )
   )
 
-  // ── Kalender: wer war wann da, und was fällt an dem Tag auf ─────────────────
-  const kalenderkarte = kalenderansicht({ bestand, quartal, lanr, stand, grenzeTag: grenzen.tag, hinweise, region, monate: filter.monat ? [filter.monat] : monate, zeichne, name, zurPruefung })
+  // ── Unterreiter: die bisherige Ansicht mit Kacheln oder der Kalender ─────────
+  const reiter = (wert: Filter['ansicht'], { id }: { id: string }, titel: string) =>
+    h(
+      'button',
+      {
+        class: 'pz-unterreiter',
+        id,
+        role: 'tab',
+        type: 'button',
+        'aria-selected': String(filter.ansicht === wert),
+        click: () => {
+          filter.ansicht = wert
+          zeichne()
+        },
+      },
+      titel
+    )
+  const umschalter = h('div', { class: 'pz-ansichten', role: 'tablist', 'aria-label': 'Ansicht' }, reiter('kacheln', { id: 'pz-ansicht-kacheln' }, 'Kachelansicht'), reiter('kalender', { id: 'pz-ansicht-kalender' }, 'Kalenderansicht'))
 
-  return [filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), kalenderkarte, listenkarte]
+  if (filter.ansicht === 'kalender') {
+    // Kalender: wer war wann da, und was fällt an dem Tag auf.
+    return [umschalter, filterleiste, kalenderansicht({ bestand, quartal, lanr, stand, grenzeTag: grenzen.tag, hinweise, region, monate: filter.monat ? [filter.monat] : monate, zeichne, name, zurPruefung })]
+  }
+  return [umschalter, filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), listenkarte]
 }
 
 const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
