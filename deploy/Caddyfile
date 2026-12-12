@@ -35,6 +35,11 @@
 	}
 }
 
+# www.<name>.<endung> → <name>.<endung>, Pfad und Anfrage bleiben erhalten.
+{$DOMAIN_WWW} {
+	redir https://{labels.1}.{labels.0}{uri} permanent
+}
+
 # Staging: hinter einem Passwort — bis auf /api/*, denn dorthin fragen das
 # Staging-Programm (Update, KI, Meldung) und die Paddle-Sandbox (Webhook).
 # Die Routen dort prüfen selbst, was sie annehmen.
