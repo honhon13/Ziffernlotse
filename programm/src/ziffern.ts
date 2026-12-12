@@ -1,5 +1,5 @@
 import { pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
-import { findePersonen } from '../../kern/kvabrechnung/personensuche'
+import { findePersonen, geburtstext, personentext } from '../../kern/kvabrechnung/personensuche'
 import { GRUPPENTITEL, vorschlaegeFuerPatient } from '../../kern/kvabrechnung/patientenvorschlag'
 import { quartalAlsText, quartalVonDatum } from '../../kern/kvabrechnung/quartal'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
@@ -169,9 +169,8 @@ function ausPaket(q: Quartal, lanr: string | null = z.arzt): Grundlage | null {
 /** „Müller, Anna" — oder die Nummer, wenn die Datei keinen Namen nennt; „Neuer Patient 3" bei anonym angelegten. */
 function personenname(nummer: string): string {
   if (istAnonymerPatient(nummer)) return anonymerName(nummer)
-  const n = quelle.bestand?.namen.get(nummer)
-  const name = n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''
-  return name || `Nr. ${nummer}`
+  // Mit Geburtsdatum — sonst wären Gleichnamige nicht auseinanderzuhalten.
+  return personentext(quelle.bestand?.namen.get(nummer)) || `Nr. ${nummer}`
 }
 
 /**
@@ -400,7 +399,7 @@ function trageAuswahlEin(): void {
     z.meldung = { gut: false, text: gelesen.meldung }
     return neuZeichnen()
   }
-  const fuer = z.patient ? ` (${personenname(z.patient)})` : ''
+  const fuer = z.patient ? ` — ${personenname(z.patient)}` : ''
   aendereStand(trageEin(z.stand, gelesen.tag, gelesen.posten, () => crypto.randomUUID(), new Date(), z.patient, z.arzt))
   z.quartal = quartalVonDatum(gelesen.tag) ?? z.quartal
   z.auswahl = []
@@ -408,7 +407,7 @@ function trageAuswahlEin(): void {
   // Der nächste Kontakt ist meist eine andere Person — die Wahl gilt für eine Eintragung.
   z.patient = null
   z.patientensuche = ''
-  z.meldung = { gut: true, text: `${gelesen.posten.length === 1 ? '1 Ziffer' : `${gelesen.posten.length} Ziffern`} für ${datum(gelesen.tag, true)}${fuer} eingetragen.` }
+  z.meldung = { gut: true, text: `${gelesen.posten.length === 1 ? '1 Ziffer' : `${gelesen.posten.length} Ziffern`} für ${datum(gelesen.tag, true)} eingetragen${fuer}.` }
   neuZeichnen('ziffernsuche')
 }
 
@@ -641,13 +640,13 @@ function waehlePatient(nummer: string): void {
 }
 
 /** Ein Treffer der Patientensuche: Kennung, Name, Zusatz. */
-function patiententreffer(nummer: string, name: string, zusatz: string): HTMLElement {
+function patiententreffer(nummer: string, name: string, zusatz: string, gleichnamig = false): HTMLElement {
   return h(
     'li',
     {},
     h(
       'button',
-      { class: 'trefferknopf', click: () => waehlePatient(nummer) },
+      { class: `trefferknopf${gleichnamig ? ' gleichnamig' : ''}`, click: () => waehlePatient(nummer) },
       h('span', { class: 'ziffer neutral' }, istAnonymerPatient(nummer) ? 'neu' : nummer),
       h('span', { class: 'was' }, h('b', {}, name), h('span', {}, zusatz)),
       h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
@@ -692,7 +691,7 @@ function patientenzeile(): HTMLElement {
     h('input', {
       id: 'patientensuche',
       type: 'search',
-      placeholder: bestand ? 'Name oder Patientennummer aus der CON-Datei' : 'Neuer Patient 1, 2 …',
+      placeholder: bestand ? 'Name, Geburtsdatum oder Patientennummer aus der CON-Datei' : 'Neuer Patient 1, 2 …',
       'aria-label': 'Patient suchen',
       autocomplete: 'off',
       value: z.patientensuche,
@@ -726,7 +725,10 @@ function patientenzeile(): HTMLElement {
   }
   const liste = h('ul', { class: 'treffer', 'aria-label': 'Gefundene Patienten' })
   for (const t of treffer) {
-    liste.append(patiententreffer(t.nummer, t.name || 'ohne Namen in der Datei', t.imQuartal ? `Schein im Quartal ${quartalAlsText(quartal!)}` : 'kein Schein in diesem Quartal'))
+    const geburt = t.geburtsdatum ? `geb. ${geburtstext(t.geburtsdatum)}` : 'ohne Geburtsdatum in der Datei'
+    const schein = t.imQuartal ? `Schein im Quartal ${quartalAlsText(quartal!)}` : 'kein Schein in diesem Quartal'
+    const gleich = t.gleichnamige > 0 ? `gleicher Name wie ${t.gleichnamige === 1 ? 'eine weitere Person' : `${t.gleichnamige} weitere`} — bitte am Geburtsdatum unterscheiden` : ''
+    liste.append(patiententreffer(t.nummer, t.name ? `${t.name} · ${geburt}` : 'ohne Namen in der Datei', [schein, gleich].filter(Boolean).join(' · '), t.gleichnamige > 0))
   }
   for (const k of anonymeTreffer) liste.append(patiententreffer(k, anonymerName(k), 'anonym angelegt, schon Einträge in diesem Quartal'))
   teile.push(liste)

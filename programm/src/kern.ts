@@ -9,5 +9,6 @@ export { dekodiereKvdt, leseKvdt } from '../../kern/kvabrechnung/kvdt'
 export { baueBestand, pruefe } from '../../kern/kvabrechnung/pruefung'
 export { regel } from '../../kern/kvabrechnung/regeln'
 export { hinweistext } from '../../kern/kvabrechnung/konfiguration'
+export { personentext } from '../../kern/kvabrechnung/personensuche'
 // Ärzte und LANR (`dienste.cjs`): dieselbe Prüfung wie im Fenster.
 export { leseAerzte, pruefeAerzte } from '../../kern/kvabrechnung/arztnummer'

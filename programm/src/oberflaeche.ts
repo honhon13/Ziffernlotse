@@ -13,7 +13,7 @@ import { quartalAlsText, quartalsbeginn, verschiebeQuartal } from '../../kern/kv
 import { REGELN, regel } from '../../kern/kvabrechnung/regeln'
 import type { Dateiinhalt, Hinweis, Hinweiskategorie, Quartal } from '../../kern/kvabrechnung/typen'
 import { imZeitraum, tageAusgeschrieben, tagetext, tagvorsatz } from '../../kern/kvabrechnung/leistungstage'
-import { SUCHGRUND_TEXT, suchePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
+import { geburtstext, namenstext, personentext, SUCHGRUND_TEXT, suchePersonen, trifftPerson, vergleichePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
 import { zeitraumText, type ConPaket } from '../../kern/kvabrechnung/conpaket'
 import { ebmWechsel } from '../../kern/kvabrechnung/programmoberflaeche'
 import { EBM_ERSTELLT, EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
@@ -268,7 +268,7 @@ function zeilen(): Zeile[] {
     if (!r) return []
     const name = namen?.get(hinweis.patientennummer)
     const person = hinweis.patientennummer
-      ? [hinweis.patientennummer, name ? [name.name, name.vorname].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ')
+      ? [hinweis.patientennummer, personentext(name)].filter(Boolean).join(' · ')
       : 'Ganze Praxis'
     return [{ hinweis, kategorie: r.kategorie, cent: centVon(hinweis.punkte, hinweis.quartal), person, erledigt: zustand.erledigt.has(hinweis.schluessel) }]
   })
@@ -278,7 +278,7 @@ function zeilen(): Zeile[] {
 function zeilenImBlick(): Zeile[] {
   const gesucht = zustand.suche.trim().toLowerCase()
   return zeilen().filter(
-    (z) => imZeitraum(z.hinweis, zustand.von, zustand.bis) && (!gesucht || z.person.toLowerCase().includes(gesucht) || z.hinweis.gop.includes(gesucht))
+    (z) => imZeitraum(z.hinweis, zustand.von, zustand.bis) && (!gesucht || (z.hinweis.patientennummer ? trifftPerson(z.hinweis.patientennummer, zustand.bestand?.namen.get(z.hinweis.patientennummer), gesucht) : z.person.toLowerCase().includes(gesucht)) || z.hinweis.gop.includes(gesucht))
   )
 }
 
@@ -337,7 +337,7 @@ function fortschritt(imBlick: Zeile[]): HTMLElement {
 
 function speichereCsv(): void {
   const feld = (wert: string) => `"${wert.replaceAll('"', '""')}"`
-  const kopf = ['Art', 'Ziffer', 'Datum', 'Datum ist', 'Patientennummer', 'Name', 'Quartal', 'Hinweis', 'Regel', 'Fundstelle', 'Betrag (Näherung, Euro)', 'Erledigt']
+  const kopf = ['Art', 'Ziffer', 'Datum', 'Datum ist', 'Patientennummer', 'Name', 'Geburtsdatum', 'Quartal', 'Hinweis', 'Regel', 'Fundstelle', 'Betrag (Näherung, Euro)', 'Erledigt']
   const namen = zustand.bestand?.namen
   const daten = zeilen().map((z) => {
     const r = regel(z.hinweis.regel)
@@ -348,7 +348,8 @@ function speichereCsv(): void {
       feld(tageAusgeschrieben(z.hinweis)),
       feld(z.hinweis.tage?.length ? tagvorsatz(z.hinweis) : ''),
       z.hinweis.patientennummer ? `="${z.hinweis.patientennummer.replaceAll('"', '')}"` : feld('Praxisweit'),
-      feld(name ? [name.name, name.vorname].filter(Boolean).join(', ') : ''),
+      feld(namenstext(name)),
+      feld(geburtstext(name?.geburtsdatum)),
       feld(quartalAlsText(z.hinweis.quartal)),
       feld(hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
       feld(r?.titel ?? z.hinweis.regel),
@@ -926,6 +927,8 @@ function fusszeile(): HTMLElement {
 interface Patient {
   nummer: string
   name: string
+  /** Unterscheidet Gleichnamige (JJJJ-MM-TT). */
+  geburtsdatum?: string
   zeilen: Zeile[]
   offen: number
   cent: number
@@ -941,7 +944,7 @@ function patientenAus(zs: Zeile[]): Patient[] {
     let p = je.get(nummer)
     if (!p) {
       const n = namen?.get(nummer)
-      p = { nummer, name: n ? [n.name, n.vorname].filter(Boolean).join(', ') : '', zeilen: [], offen: 0, cent: 0 }
+      p = { nummer, name: namenstext(n), ...(n?.geburtsdatum ? { geburtsdatum: n.geburtsdatum } : {}), zeilen: [], offen: 0, cent: 0 }
       je.set(nummer, p)
     }
     p.zeilen.push(z)
@@ -950,7 +953,8 @@ function patientenAus(zs: Zeile[]): Patient[] {
       p.cent += z.cent
     }
   }
-  const nachName = (a: Patient, b: Patient) => (a.name || '\uffff').localeCompare(b.name || '\uffff', 'de') || a.nummer.localeCompare(b.nummer, 'de', { numeric: true })
+  // Gleichnamige stehen nach Geburtsdatum getrennt untereinander.
+  const nachName = vergleichePersonen
   const ordnung: Record<typeof zustand.reihenfolge, (a: Patient, b: Patient) => number> = {
     offen: (a, b) => b.offen - a.offen || b.cent - a.cent || nachName(a, b),
     betrag: (a, b) => b.cent - a.cent || nachName(a, b),
@@ -1045,7 +1049,7 @@ function suchauskunft(): HTMLElement | '' {
           'li',
           {},
           h('span', { class: `grund ${p.grund}` }, SUCHGRUND_TEXT[p.grund]),
-          h('span', { class: 'was' }, h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name].filter(Boolean).join(' · ')), h('span', {}, zusatz(p))),
+          h('span', { class: 'was' }, h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name, p.name && p.geburtsdatum ? `geb. ${geburtstext(p.geburtsdatum)}` : ''].filter(Boolean).join(' · ')), h('span', {}, p.gleichnamige > 0 ? `Gleicher Name wie ${p.gleichnamige === 1 ? 'eine weitere Person' : `${p.gleichnamige} weitere Personen`} — am Geburtsdatum unterscheiden. ` : '', zusatz(p))),
           abhilfe(p)
         )
       )
@@ -1078,7 +1082,7 @@ function fensterOhneVorschlag(nummer: string): HTMLDialogElement {
     h(
       'header',
       {},
-      h('div', {}, h('h2', { id: 'patient-titel', 'data-geheim': true }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`), h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')),
+      h('div', {}, h('h2', { id: 'patient-titel', 'data-geheim': true }, namenstext(name) || `Patientennummer ${nummer}`), h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburtstext(geburt)}` : '')),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')
     ),
@@ -1190,7 +1194,7 @@ function patientenliste(sichtbar: Zeile[]): HTMLElement {
       h(
         'button',
         { class: `patientzeile${p.offen === 0 ? ' erledigt' : ''}`, click: () => oeffnePatient(p.nummer) },
-        h('span', { class: 'wer', 'data-geheim': true }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? `Nr. ${p.nummer}` : '')),
+        h('span', { class: 'wer', 'data-geheim': true }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? [`Nr. ${p.nummer}`, p.geburtsdatum ? `geb. ${geburtstext(p.geburtsdatum)}` : ''].filter(Boolean).join(' · ') : '')),
         zaehlmarken(p.zeilen),
         h('span', { class: 'anzahl' }, h('b', {}, p.offen === 0 ? 'erledigt' : `${p.offen} offen`), p.cent > 0 && h('span', {}, euro(p.cent))),
         h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '›')
@@ -1320,8 +1324,8 @@ function patientenfenster(): HTMLDialogElement | null {
       h(
         'div',
         {},
-        h('h2', { id: 'patient-titel', 'data-geheim': true }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`),
-        h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')
+        h('h2', { id: 'patient-titel', 'data-geheim': true }, namenstext(name) || `Patientennummer ${nummer}`),
+        h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburtstext(geburt)}` : '')
       ),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')

@@ -1,6 +1,7 @@
 import { FAELLIG_VORQUARTALE, faelliglauf, faelligsumme, filtereFaellig, type Faelligliste, type Faelligperson } from '../../kern/kvabrechnung/faelligliste'
 import { euro } from '../../kern/kvabrechnung/konfiguration'
 import { GRUPPENTITEL, type Vorschlagsgruppe } from '../../kern/kvabrechnung/patientenvorschlag'
+import { geburtstext, namenstext, trifftPerson, vergleichePersonen } from '../../kern/kvabrechnung/personensuche'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import { quartalAlsText, quartalVonDatum } from '../../kern/kvabrechnung/quartal'
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
@@ -106,14 +107,15 @@ function rechne(umgebung: Faelligumgebung, bestand: Gesamtbestand, tag: string, 
   setTimeout(schritt, 0)
 }
 
-function speichereCsv(personen: readonly Faelligperson[], name: (nummer: string) => string, tag: string): void {
+function speichereCsv(personen: readonly Faelligperson[], name: (nummer: string) => string, geburt: (nummer: string) => string, tag: string): void {
   const feld = (wert: string) => `"${wert.replaceAll('"', '""')}"`
-  const kopf = ['Patientennummer', 'Name', 'Alter', 'Letzter Kontakt', 'Im Quartal schon da', 'Art', 'Ziffer', 'Was', 'Hinweis', 'Fundstelle', 'Betrag (Näherung, Euro)']
+  const kopf = ['Patientennummer', 'Name', 'Geburtsdatum', 'Alter', 'Letzter Kontakt', 'Im Quartal schon da', 'Art', 'Ziffer', 'Was', 'Hinweis', 'Fundstelle', 'Betrag (Näherung, Euro)']
   const zeilen = personen.flatMap((p) =>
     p.posten.map((x) =>
       [
         `="${p.patientennummer.replaceAll('"', '')}"`,
         feld(name(p.patientennummer)),
+        feld(geburtstext(geburt(p.patientennummer))),
         String(p.alter),
         feld(p.letzterKontakt ? datum(p.letzterKontakt) : ''),
         feld(p.imQuartalDa ? 'ja' : 'nein'),
@@ -193,21 +195,19 @@ export function faelligansicht(umgebung: Faelligumgebung): HTMLElement[] {
   const liste = f.liste
   if (!liste || f.fehler) return [kopfzeile, h('p', { class: 'fehler', role: 'alert' }, f.fehler ?? 'Die Fällig-Liste ließ sich nicht berechnen.')]
 
-  const name = (nummer: string) => {
-    const n = bestand.namen.get(nummer)
-    return n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''
-  }
+  const name = (nummer: string) => namenstext(bestand.namen.get(nummer))
+  const geburt = (nummer: string) => bestand.namen.get(nummer)?.geburtsdatum ?? ''
 
   // ── Filtern ────────────────────────────────────────────────────────────────
   const grundfilter = { nurNichtDa: f.nurNichtDa, mitUnsicheren: f.mitUnsicheren, ausgeblendet: f.ausgeblendet, mitAusgeblendeten: f.mitAusgeblendeten }
   // Die Kacheln zählen ohne die Kachelwahl — sonst stünde auf den nicht gewählten immer 0.
   const ohneGruppe = filtereFaellig(liste.personen, grundfilter)
   const gesucht = f.suche.trim().toLowerCase()
-  const sichtbar = filtereFaellig(liste.personen, { ...grundfilter, gruppen: f.gruppen }).filter((p) => !gesucht || p.patientennummer.toLowerCase().includes(gesucht) || name(p.patientennummer).toLowerCase().includes(gesucht) || p.posten.some((x) => x.gop.toLowerCase().includes(gesucht)))
+  const sichtbar = filtereFaellig(liste.personen, { ...grundfilter, gruppen: f.gruppen }).filter((p) => !gesucht || p.patientennummer.toLowerCase().includes(gesucht) || trifftPerson(p.patientennummer, bestand.namen.get(p.patientennummer), gesucht) || p.posten.some((x) => x.gop.toLowerCase().includes(gesucht)))
   const wert = (p: Faelligperson) => p.posten.reduce((s, x) => s + x.cent, 0)
   const sortiert = [...sichtbar].sort(
     f.reihenfolge === 'name'
-      ? (a, b) => (name(a.patientennummer) || '~').localeCompare(name(b.patientennummer) || '~', 'de') || a.patientennummer.localeCompare(b.patientennummer, 'de', { numeric: true })
+      ? (a, b) => vergleichePersonen({ nummer: a.patientennummer, name: name(a.patientennummer), geburtsdatum: geburt(a.patientennummer) }, { nummer: b.patientennummer, name: name(b.patientennummer), geburtsdatum: geburt(b.patientennummer) })
       : f.reihenfolge === 'kontakt'
         ? (a, b) => (b.letzterKontakt ?? '').localeCompare(a.letzterKontakt ?? '') || wert(b) - wert(a)
         : (a, b) => wert(b) - wert(a) || a.patientennummer.localeCompare(b.patientennummer, 'de', { numeric: true })
@@ -331,7 +331,7 @@ export function faelligansicht(umgebung: Faelligumgebung): HTMLElement[] {
       ? schalter('faellig-unsicher', f.mitUnsicheren, `Auch Vorsorge mit kurzer Vorgeschichte (${unsichere.toLocaleString('de-DE')})`, (an) => (f.mitUnsicheren = an), 'Gesundheitsuntersuchung, Hautkrebs-Screening und Krebsfrüherkennung haben Fristen über Jahre. Sind ältere Quartale nicht geladen, ist der Vorschlag nur ein Anhaltspunkt.')
       : null,
     ausgeblendete > 0 || f.mitAusgeblendeten ? schalter('faellig-ausgeblendete', f.mitAusgeblendeten, `Ausgeblendete zeigen (${ausgeblendete.toLocaleString('de-DE')})`, (an) => (f.mitAusgeblendeten = an)) : null,
-    h('button', { class: 'knopf', id: 'faellig-csv', disabled: sortiert.length === 0, click: () => speichereCsv(sortiert, name, tag) }, 'Als CSV speichern'),
+    h('button', { class: 'knopf', id: 'faellig-csv', disabled: sortiert.length === 0, click: () => speichereCsv(sortiert, name, geburt, tag) }, 'Als CSV speichern'),
     h(
       'button',
       {
@@ -352,7 +352,7 @@ export function faelligansicht(umgebung: Faelligumgebung): HTMLElement[] {
   const gezeigt = f.alle ? sortiert : sortiert.slice(0, ZUERST)
   const karten = gezeigt.map((p) => {
     const wer = name(p.patientennummer)
-    const zusatz = [wer ? `Nr. ${p.patientennummer}` : '', `${p.alter} Jahre`, p.letzterKontakt ? `zuletzt da am ${datum(p.letzterKontakt)}` : '', p.imQuartalDa ? '' : `in ${quartalAlsText(liste.quartal)} noch nicht da`].filter(Boolean).join(' · ')
+    const zusatz = [wer ? `Nr. ${p.patientennummer}` : '', wer && geburt(p.patientennummer) ? `geb. ${geburtstext(geburt(p.patientennummer))}` : '', `${p.alter} Jahre`, p.letzterKontakt ? `zuletzt da am ${datum(p.letzterKontakt)}` : '', p.imQuartalDa ? '' : `in ${quartalAlsText(liste.quartal)} noch nicht da`].filter(Boolean).join(' · ')
     const summe = wert(p)
     return h(
       'section',

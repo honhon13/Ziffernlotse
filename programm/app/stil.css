@@ -210,6 +210,8 @@ textarea { font: inherit; color: inherit; }
 .trefferknopf { display: flex; width: 100%; gap: 12px; align-items: center; min-height: 48px; padding: 7px 12px; border: 0; background: #fff; text-align: left; cursor: pointer; font: inherit; color: var(--tinte); }
 .trefferknopf:hover, .trefferknopf:focus-visible { background: var(--marke-hell); outline: none; }
 .trefferknopf .plus { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--marke); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.trefferknopf.gleichnamig { box-shadow: inset 3px 0 0 var(--gelb); }
+.trefferknopf.gleichnamig .was > span { color: var(--gelb-tinte); }
 .was { flex: 1; min-width: 0; }
 .was b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .was span { display: block; font-size: 12px; color: var(--tinte-3); font-variant-numeric: tabular-nums; }

@@ -261,7 +261,7 @@ function erzeugeSpeicher({ einstellungen }) {
       const r = kern.regel(h.regel)
       if (!r) return []
       const name = b.namen.get(h.patientennummer)
-      const person = h.patientennummer ? [h.patientennummer, name ? [name.name, name.vorname].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ') : 'Ganze Praxis'
+      const person = h.patientennummer ? [h.patientennummer, kern.personentext(name)].filter(Boolean).join(' · ') : 'Ganze Praxis'
       return [{ schluessel: h.schluessel, regel: h.regel, gop: h.gop, patientennummer: h.patientennummer, quartal: h.quartal, kategorie: r.kategorie, punkte: h.punkte, person, text: kern.hinweistext(h.regel, h.gop, h.angaben), tage: h.tage ?? [] }]
     })
     befundspeicher.set(merker, liste)

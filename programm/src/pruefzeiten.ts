@@ -1,3 +1,4 @@
+import { personentext } from '../../kern/kvabrechnung/personensuche'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, stundenText, type Prueftag } from '../../kern/kvabrechnung/pruefzeiten'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
@@ -364,8 +365,7 @@ export function pruefzeitansicht({
   // ── Leistungen an Tagen über dem Limit ──────────────────────────────────────
   const ueber = stand.ueberTage.filter(imZeitraum)
   const name = (nr: string) => {
-    const n = bestand.namen.get(nr)
-    return [nr, n ? [n.name, n.vorname].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ')
+    return [nr, personentext(bestand.namen.get(nr))].filter(Boolean).join(' · ')
   }
   const listenkarte = h(
     'section',
