@@ -439,7 +439,20 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
   pruefzeiten: () => ({
     abschnitte: [
       seitentitel('pruefzeiten'),
-      ...pruefzeitansicht({ bestand: zustand.bestand, aktiv: zustand.aktiv !== null, zeichne, zumUpload: () => wechsle('dateiupload'), zuDenAerzten }),
+      ...pruefzeitansicht({
+        bestand: zustand.bestand,
+        aktiv: zustand.aktiv !== null,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+        zuDenAerzten,
+        // Für den Kalender: nur, was noch offen ist.
+        hinweise: zustand.hinweise.filter((x) => !zustand.erledigt.has(x.schluessel)),
+        region: einstellungen.werte.profil.region,
+        zurPruefung: (nummer) => {
+          wechsle('pruefung')
+          oeffnePatient(nummer)
+        },
+      }),
     ],
   }),
   faellig: () => ({

@@ -5,6 +5,10 @@ import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/k
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { UMFANG_TITEL, arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
+import { kalender as baueKalender, type Kalendertag } from '../../kern/kvabrechnung/kalender'
+import { KATEGORIE_TITEL } from '../../kern/kvabrechnung/konfiguration'
+import { regel } from '../../kern/kvabrechnung/regeln'
+import type { Hinweis } from '../../kern/kvabrechnung/typen'
 import { quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 
@@ -28,15 +32,21 @@ interface Filter {
   /** `JJJJ-MM`; `''` = ganzes Quartal. */
   monat: string
   nurUeber: boolean
+  /** Im Kalender gewählter Tag, `JJJJ-MM-TT`; `''` = keiner. */
+  tag: string
+  /** Unterreiter: die Kacheln mit Diagrammen oder der Kalender. */
+  ansicht: 'kacheln' | 'kalender'
 }
 
-const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false }
+const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false, tag: '', ansicht: 'kacheln' }
 
 /** Öffnet die Ansicht auf einem Quartal und Arzt — für den Sprung aus der Zifferneingabe. */
 export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
   filter.quartal = quartal
   filter.arzt = lanr ?? ''
   filter.monat = ''
+  filter.tag = ''
+  filter.ansicht = 'kacheln'
 }
 
 const zahl = (n: number) => n.toLocaleString('de-DE')
@@ -176,6 +186,9 @@ export function pruefzeitansicht({
   zeichne,
   zumUpload,
   zuDenAerzten,
+  hinweise = [],
+  region = 'kvwl',
+  zurPruefung,
 }: {
   bestand: Gesamtbestand | null
   aktiv: boolean
@@ -183,6 +196,12 @@ export function pruefzeitansicht({
   zumUpload: () => void
   /** Der Versorgungsauftrag steht je Arzt in den Einstellungen. */
   zuDenAerzten: () => void
+  /** Offene (nicht abgehakte) Hinweise der Prüfung — für die Markierungen im Kalender. */
+  hinweise?: readonly Hinweis[]
+  /** KV-Bezirk — bestimmt die Feiertage. */
+  region?: string
+  /** Öffnet einen Patienten im Reiter „Prüfung". */
+  zurPruefung?: (patientennummer: string) => void
 }): HTMLElement[] {
   if (!aktiv || !bestand || bestand.quartale.length === 0) {
     return [
@@ -200,6 +219,7 @@ export function pruefzeitansicht({
   if (!filter.quartal || !quartale.includes(filter.quartal)) {
     filter.quartal = quartale[quartale.length - 1]
     filter.monat = ''
+    filter.tag = ''
   }
   const quartal = filter.quartal
   const aerzte = aerzteIm(bestand, quartale)
@@ -236,6 +256,7 @@ export function pruefzeitansicht({
     auswahl('pz-quartal', 'Quartal', quartal, [...quartale].reverse().map((q) => [q, `${quartalAlsText(q)}${q === laufendes ? ' (laufend)' : ''}`]), (w) => {
       filter.quartal = w
       filter.monat = ''
+      filter.tag = ''
       zeichne()
     }),
     auswahl('pz-monat', 'Zeitraum', filter.monat, [['', 'ganzes Quartal'], ...monate.map((m) => [m, MONATE[Number(m.slice(5)) - 1]] as [string, string])], (w) => {
@@ -317,6 +338,7 @@ export function pruefzeitansicht({
       klick: () => {
         filter.quartal = q
         filter.monat = ''
+        filter.tag = ''
         zeichne()
       },
     }
@@ -412,5 +434,221 @@ export function pruefzeitansicht({
     )
   )
 
-  return [filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), listenkarte]
+  // ── Unterreiter: die bisherige Ansicht mit Kacheln oder der Kalender ─────────
+  const reiter = (wert: Filter['ansicht'], { id }: { id: string }, titel: string) =>
+    h(
+      'button',
+      {
+        class: 'pz-unterreiter',
+        id,
+        role: 'tab',
+        type: 'button',
+        'aria-selected': String(filter.ansicht === wert),
+        click: () => {
+          filter.ansicht = wert
+          zeichne()
+        },
+      },
+      titel
+    )
+  const umschalter = h('div', { class: 'pz-ansichten', role: 'tablist', 'aria-label': 'Ansicht' }, reiter('kacheln', { id: 'pz-ansicht-kacheln' }, 'Kachelansicht'), reiter('kalender', { id: 'pz-ansicht-kalender' }, 'Kalenderansicht'))
+
+  if (filter.ansicht === 'kalender') {
+    // Kalender: wer war wann da, und was fällt an dem Tag auf.
+    return [umschalter, filterleiste, kalenderansicht({ bestand, quartal, lanr, stand, grenzeTag: grenzen.tag, hinweise, region, monate: filter.monat ? [filter.monat] : monate, zeichne, name, zurPruefung })]
+  }
+  return [umschalter, filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), listenkarte]
+}
+
+const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const patienten = (n: number) => `${zahl(n)} Patient${n === 1 ? '' : 'en'}`
+
+/** Stufe der Einfärbung nach Anteil am Tageslimit: 1–3 Blau, gelb ab 90 %, rot darüber. */
+function stufeVon(minuten: number, grenze: number): string {
+  if (minuten <= 0) return ''
+  const anteil = minuten / grenze
+  return anteil > 1 ? 'k-rot' : anteil >= 0.9 ? 'k-gelb' : anteil >= 0.6 ? 'k-3' : anteil >= 0.3 ? 'k-2' : 'k-1'
+}
+
+/**
+ * Monatskalender aus den Leistungstagen der aktiven Version: je Tag die Zahl
+ * der Patienten und das Tagesprofil (Farbe), Marken für offene Prüfhinweise,
+ * ungewöhnlich volle Tage und Leistungen an Wochenende oder Feiertag. Ein
+ * Klick auf einen Tag zeigt darunter die Patienten mit ihren Ziffern.
+ * Gerechnet wird in `kern/kvabrechnung/kalender.ts`.
+ */
+function kalenderansicht({
+  bestand,
+  quartal,
+  lanr,
+  stand,
+  grenzeTag,
+  hinweise,
+  region,
+  monate,
+  zeichne,
+  name,
+  zurPruefung,
+}: {
+  bestand: Gesamtbestand
+  quartal: Quartal
+  lanr: string | null
+  stand: ReturnType<typeof pruefzeiten>
+  grenzeTag: number
+  hinweise: readonly Hinweis[]
+  region: string
+  monate: string[]
+  zeichne: () => void
+  name: (nr: string) => string
+  zurPruefung?: (patientennummer: string) => void
+}): HTMLElement {
+  const k = baueKalender(bestand, quartal, lanr, { stand, hinweise, region })
+  const jeTag = new Map(k.tage.map((t) => [t.tag, t]))
+  if (filter.tag && !monate.some((m) => filter.tag.startsWith(m))) filter.tag = ''
+  const gross = monate.length === 1
+  const imBlick = k.tage.filter((t) => monate.some((m) => t.tag.startsWith(m)))
+  const zahlen = {
+    hinweise: imBlick.filter((t) => t.hinweise.length > 0).length,
+    voll: imBlick.filter((t) => t.vielePatienten).length,
+    frei: imBlick.filter((t) => t.frei && t.patienten.length > 0).length,
+  }
+  const waehle = (tag: string) => {
+    filter.tag = filter.tag === tag ? '' : tag
+    zeichne()
+  }
+
+  const zelle = (t: Kalendertag) => {
+    const marken: HTMLElement[] = []
+    if (t.hinweise.length > 0) marken.push(h('span', { class: 'k-marke k-hinweis', title: `${t.hinweise.length} offene Prüfhinweise an diesem Tag` }, gross ? `${t.hinweise.length} Hinweis${t.hinweise.length === 1 ? '' : 'e'}` : String(t.hinweise.length)))
+    if (t.vielePatienten) marken.push(h('span', { class: 'k-marke k-voll', title: `Ungewöhnlich viele Patienten (üblich: ${zahl(k.ueblich ?? 0)})` }, gross ? 'viele Patienten' : '▲'))
+    if (t.frei && t.patienten.length > 0) marken.push(h('span', { class: 'k-marke k-frei', title: `Leistungen an ${t.feiertag ?? (t.wochentag === 0 ? 'einem Sonntag' : 'einem Samstag')}` }, gross ? (t.feiertag ? 'Feiertag' : 'Wochenende') : '●'))
+    const titel = [
+      tagLang(t.tag),
+      t.feiertag,
+      t.patienten.length ? `${patienten(t.patienten.length)}, ${zahl(t.leistungen)} Leistungen` : 'keine Leistungen',
+      t.minuten ? `${stundenText(t.minuten)} Tagesprofil` : null,
+    ].filter(Boolean).join(' · ')
+    const klassen = ['k-tag', stufeVon(t.minuten, grenzeTag), t.frei ? 'k-frei-tag' : '', t.patienten.length === 0 && t.hinweise.length === 0 ? 'k-leer' : '', filter.tag === t.tag ? 'gewaehlt' : ''].filter(Boolean).join(' ')
+    const leer = t.patienten.length === 0 && t.hinweise.length === 0
+    return h(
+      leer ? 'div' : 'button',
+      { class: klassen, 'data-tag': t.tag, title: titel, ...(leer ? {} : { type: 'button', 'aria-pressed': filter.tag === t.tag ? 'true' : 'false', click: () => waehle(t.tag) }) },
+      h('span', { class: 'k-zeile' }, h('span', { class: 'k-nr' }, String(Number(t.tag.slice(8)))), !gross && marken.length ? h('span', { class: 'k-marken' }, ...marken) : null),
+      gross && t.feiertag ? h('span', { class: 'k-feiertag' }, t.feiertag) : null,
+      t.patienten.length ? h('span', { class: 'k-pat' }, gross ? patienten(t.patienten.length) : zahl(t.patienten.length)) : null,
+      gross && t.minuten ? h('span', { class: 'k-std' }, stundenText(t.minuten)) : null,
+      gross && marken.length ? h('span', { class: 'k-marken' }, ...marken) : null
+    )
+  }
+
+  const monatsblatt = (m: string) => {
+    const tage = k.tage.filter((t) => t.tag.startsWith(m))
+    const versatz = (tage[0].wochentag + 6) % 7
+    return h(
+      'div',
+      { class: 'k-monat', 'data-monat': m },
+      h('h3', {}, `${MONATE[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`),
+      h(
+        'div',
+        { class: 'k-raster', role: 'grid', 'aria-label': `${MONATE[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` },
+        ...WOCHENTAGE.map((w, i) => h('span', { class: `k-kopf${i >= 5 ? ' k-we' : ''}` }, w)),
+        ...Array.from({ length: versatz }, () => h('span', { class: 'k-luecke' })),
+        ...tage.map(zelle)
+      )
+    )
+  }
+
+  const legende = h(
+    'div',
+    { class: 'k-legende' },
+    h('span', {}, h('i', { class: 'k-punkt k-1' }), h('i', { class: 'k-punkt k-2' }), h('i', { class: 'k-punkt k-3' }), ' Tagesprofil'),
+    h('span', {}, h('i', { class: 'k-punkt k-gelb' }), ` ab 90 % von ${stundenText(grenzeTag)}`),
+    h('span', {}, h('i', { class: 'k-punkt k-rot' }), ` über ${stundenText(grenzeTag)}`),
+    h('span', {}, h('span', { class: 'k-marke k-hinweis' }, gross ? 'Hinweis' : '2'), ` offene Prüfhinweise (${zahl(zahlen.hinweise)} Tage)`),
+    h('span', {}, h('span', { class: 'k-marke k-voll' }, gross ? 'viele Patienten' : '▲'), ` ungewöhnlich voll (${zahl(zahlen.voll)})`),
+    h('span', {}, h('span', { class: 'k-marke k-frei' }, gross ? 'Wochenende' : '●'), ` Leistungen an Wochenende/Feiertag (${zahl(zahlen.frei)})`)
+  )
+
+  const gewaehlt = filter.tag ? jeTag.get(filter.tag) : undefined
+  return h(
+    'section',
+    { class: 'karte', id: 'pz-kalender' },
+    h('h2', {}, `Kalender · ${monate.length === 1 ? `${MONATE[Number(monate[0].slice(5)) - 1]} ${monate[0].slice(0, 4)}` : quartalAlsText(quartal)}`),
+    h(
+      'p',
+      { class: 'hinweis' },
+      `Je Tag die Patienten, für die an dem Tag eine Ziffer abgerechnet ist${lanr ? ' (nur dieser Arzt)' : ''}; die Farbe zeigt das Tagesprofil. Ein Klick auf einen Tag zeigt die Patienten mit ihren Ziffern. ${k.ueblich !== null ? `Üblich sind ${zahl(k.ueblich)} Patienten an einem Werktag; ab ${zahl(k.vielAb ?? 0)} gilt ein Tag als ungewöhnlich voll.` : ''}`
+    ),
+    legende,
+    h('div', { class: `k-monate${gross ? ' gross' : ''}` }, ...monate.map(monatsblatt)),
+    gewaehlt ? tagesdetail(gewaehlt, { grenzeTag, name, zurPruefung, schliessen: () => waehle(gewaehlt.tag) }) : h('p', { class: 'fuss oben', id: 'k-ohne-tag' }, 'Wählen Sie einen Tag, um zu sehen, wer da war.'),
+    h(
+      'p',
+      { class: 'fuss oben' },
+      'Nur Tage mit abgerechneten Ziffern; Uhrzeiten stehen in der CON-Datei nur bei wenigen Ziffern, ein Besuch ohne Ziffer fehlt. Prüfhinweise gibt es nur für das geprüfte Quartal und nur, wenn ihr Tag feststeht; abgehakte zählen nicht. Feiertage nach dem eingestellten KV-Bezirk.'
+    )
+  )
+}
+
+function tagesdetail(
+  t: Kalendertag,
+  { grenzeTag, name, zurPruefung, schliessen }: { grenzeTag: number; name: (nr: string) => string; zurPruefung?: (nr: string) => void; schliessen: () => void }
+): HTMLElement {
+  const mitHinweis = new Set(t.hinweise.map((x) => x.patientennummer))
+  const kopf = [
+    patienten(t.patienten.length),
+    `${zahl(t.leistungen)} Leistung${t.leistungen === 1 ? '' : 'en'}`,
+    t.minuten ? `${stundenText(t.minuten)} Tagesprofil${t.minuten > grenzeTag ? ` (${stundenText(t.minuten - grenzeTag)} über dem Limit)` : ''}` : null,
+    t.feiertag,
+  ].filter(Boolean).join(' · ')
+  const ziffertext = (p: Kalendertag['patienten'][number]) => p.ziffern.map((z) => (z.anzahl > 1 ? `${z.gop} ×${z.anzahl}` : z.gop)).join(', ')
+  const hinweiszeile = (x: Hinweis) => {
+    const r = regel(x.regel)
+    return h(
+      'li',
+      {},
+      h('span', { class: `k-kat k-kat-${(r?.kategorie ?? 'PRUEFEN').toLowerCase()}` }, r ? KATEGORIE_TITEL[r.kategorie] : 'Hinweis'),
+      h('b', {}, x.gop),
+      ` ${r?.titel ?? x.regel} · ${x.patientennummer ? name(x.patientennummer) : 'Ganze Praxis'}`,
+      zurPruefung && x.patientennummer ? h('button', { class: 'textknopf', click: () => zurPruefung(x.patientennummer) }, 'In der Prüfung öffnen') : null
+    )
+  }
+  return h(
+    'div',
+    { class: 'k-detail', id: 'k-detail', 'data-tag': t.tag },
+    h('div', { class: 'k-detail-kopf' }, h('h3', {}, tagLang(t.tag)), h('span', { class: 'fuss' }, kopf), h('button', { class: 'textknopf', id: 'k-detail-schliessen', click: schliessen }, 'Schließen')),
+    t.hinweise.length === 0
+      ? null
+      : h(
+          'div',
+          { class: 'k-detail-hinweise' },
+          h('h4', {}, `Offene Prüfhinweise (${zahl(t.hinweise.length)})`),
+          ...[t.hinweise.slice(0, 5), t.hinweise.slice(5)].map((teil, i) => {
+            if (teil.length === 0) return null
+            const liste = h('ul', {}, ...teil.map(hinweiszeile))
+            return i === 0 ? liste : h('details', {}, h('summary', {}, `${zahl(teil.length)} weitere Hinweise`), liste)
+          })
+        ),
+
+    t.patienten.length === 0
+      ? h('p', { class: 'fuss oben' }, 'An diesem Tag ist keine Ziffer abgerechnet.')
+      : h(
+          'table',
+          { class: 'k-tabelle' },
+          h('thead', {}, h('tr', {}, h('th', { class: 'k-sp-patient' }, 'Patient'), h('th', {}, 'Ziffern'), h('th', { class: 'zahl k-sp-zeit' }, 'Prüfzeit'))),
+          h(
+            'tbody',
+            {},
+            ...t.patienten.map((p) =>
+              h(
+                'tr',
+                { 'data-patient': p.patientennummer, class: mitHinweis.has(p.patientennummer) ? 'k-mit-hinweis' : '' },
+                h('td', { title: name(p.patientennummer) }, name(p.patientennummer)),
+                h('td', { class: 'k-ziffern', title: ziffertext(p) }, ziffertext(p)),
+                h('td', { class: 'zahl' }, p.minuten ? `${zahl(p.minuten)} Min.` : '—')
+              )
+            )
+          )
+        )
+  )
 }
