@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { datenbankEingerichtet } from '@/lib/admin/db'
-import { adminEmail, angemeldet } from '@/lib/admin/zugang'
+import { adminAdressen, angemeldet } from '@/lib/admin/zugang'
 import { anmelden } from '../aktionen'
 import { DatenbankFehlt, Meldung, type Suche } from '../teile'
 
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function Anmelden({ searchParams }: { searchParams: Suche }) {
   const suche = await searchParams
   const db = datenbankEingerichtet()
-  const offen = db && adminEmail() !== null
+  const offen = db && adminAdressen().length > 0
   if (offen && (await angemeldet())) redirect('/admin')
 
   return (
