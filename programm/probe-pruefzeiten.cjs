@@ -110,6 +110,8 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe((await js(`document.querySelectorAll('#pz-tage .pz-balken.ueber').length`)) === 3, 'Tagesdiagramm: drei rote Balken')
       pruefe((await js(`document.querySelectorAll('#pz-ueberschreitungen .pz-tag').length`)) === 3, 'Liste: drei Tage mit überschrittener Tagesprüfzeit')
       pruefe(/Tageslimit \(12 h\)/.test(await js(`document.getElementById('pz-tage').textContent`)) && /Durchschnitt/.test(await js(`document.getElementById('pz-tage').textContent`)), 'Tagesdiagramm hat Tageslimit und Durchschnitt')
+      pruefe(/Hochrechnung Quartalsende/.test(await js(`document.getElementById('pz-hochrechnung')?.innerText ?? ''`)) && /von 66 Werktagen/.test(await js(`document.getElementById('pz-hochrechnung').innerText`)), 'laufendes Quartal: Kachel „Hochrechnung Quartalsende" über die Werktage')
+      pruefe((await js(`document.querySelectorAll('#pz-quartale .pz-prognose').length`)) === 1, 'Quartalsdiagramm: die Hochrechnung als gestrichelter Balken')
       await bild('pruefzeiten-4-2026')
 
       await js(`(() => { const s = document.getElementById('pz-monat'); s.value = '2026-10'; s.dispatchEvent(new Event('change')) })()`)
@@ -122,7 +124,14 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.getElementById('pz-quartal').value === '2026-2'`, 'Klick auf einen Quartalsbalken wählt das Quartal')
       await js(`(() => { const s = document.getElementById('pz-arzt'); s.value = '111111101'; s.dispatchEvent(new Event('change')) })()`)
       await bis(`!!document.getElementById('pz-keine-ueberschreitung')`, 'in 2/2026 hält Arzt A die Tagesgrenze ein')
+      pruefe(!(await js(`!!document.getElementById('pz-hochrechnung')`)) && (await js(`document.querySelector('.pz-kacheln').classList.contains('ohne-hochrechnung')`)), 'abgeschlossenes Quartal: keine Hochrechnung')
       await bild('pruefzeiten-2-2026')
+
+      // Zifferneingabe: dieselbe Hochrechnung als Kachel neben Tag, Quartal und Tagen über 12 Stunden.
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('kachel-hochrechnung')`, 'Zifferneingabe: Kachel „Hochrechnung Quartalsende" im laufenden Quartal')
+      pruefe((await js(`[...document.querySelectorAll('#zeitkacheln .pz-kachel')].map((k) => k.id).join()`)) === 'kachel-tag,kachel-quartal,kachel-hochrechnung,kachel-uebertage', 'Zifferneingabe: Kacheln in der Reihenfolge Tag, Quartal, Hochrechnung, Tage über 12 Std.')
+      await bild('zifferneingabe-hochrechnung')
     } catch (e) {
       pruefe(false, `Ausnahme: ${e.message}`)
     }

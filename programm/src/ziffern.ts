@@ -796,7 +796,7 @@ function arztzeile(): HTMLElement | null {
           neuZeichnen('ziffern-arzt')
         },
       },
-      ...liste.map((nr) => h('option', { value: nr, selected: nr === z.arzt }, `${arztname(nr)} (LANR ${nr})`))
+      ...liste.map((nr) => h('option', { value: nr, selected: nr === z.arzt }, arztname(nr).includes(nr) ? arztname(nr) : `${arztname(nr)} (LANR ${nr})`))
     )
   )
 }
@@ -1114,11 +1114,24 @@ function postenliste(posten: Quartalsbild['verbund']['posten']): HTMLElement {
   return liste
 }
 
+/** Eine Kachel wie im Reiter „Prüfzeiten GKV“ — mit Balken bis zur Grenze. */
+function zeitkachel({ id }: { id: string }, titel: string, wert: string, ampel: string, anteil: { wert: number; grenze: number } | null, ...unter: (string | null)[]): HTMLElement {
+  return h(
+    'div',
+    { class: `pz-kachel pz-${ampel}`, id },
+    h('span', { class: 'titel' }, titel),
+    h('b', { class: 'wert' }, wert),
+    anteil ? balken(anteil.wert, anteil.grenze) : null,
+    ...unter.filter((u): u is string => !!u).map((u) => h('span', { class: 'unter' }, u))
+  )
+}
+
 /**
- * Das Tagesprofil des gewählten Tages für den gewählten Arzt — aus der
- * CON-Datei des aktiven Pakets und den Einträgen von Hand, die den Tag
- * weiterführen. Darüber eine Zeile zum Quartal; alle Tage stehen im Reiter
- * „Prüfzeiten GKV“.
+ * Die Prüfzeiten des gewählten Arztes: Kacheln für den gewählten Tag, das
+ * Quartal bisher, die Hochrechnung auf das Quartalsende (nur im laufenden
+ * Quartal) und die Tage über 12 Stunden. Darunter die Leistungen des Tages —
+ * aus der CON-Datei des aktiven Pakets und den Einträgen von Hand, die den Tag
+ * weiterführen. Alle Tage stehen im Reiter „Prüfzeiten GKV“.
  */
 function tagesprofilkarte(bild: Quartalsbild, grenze: number, heute: string, zuPruefzeiten: ((quartal: Quartal, lanr: string | null) => void) | null): HTMLElement {
   const t = tagesbild(bild, z.tag)
@@ -1126,33 +1139,41 @@ function tagesprofilkarte(bild: Quartalsbild, grenze: number, heute: string, zuP
   const ueber = s.tageUeberGrenze.length
   const istLaufend = heute >= bild.beginn && heute <= bild.ende
   const fuerWen = z.arzt ? ` · ${arztname(z.arzt)}` : ''
+  const prozent = (wert: number) => `${Math.round((wert / Math.max(1, grenze)) * 100)} % der Grenze`
+  const hochText = s.warnungen.find((w) => w.text.startsWith('Hochgerechnet'))?.text ?? null
+
+  const kacheln = h(
+    'div',
+    // Die ausführlichen Warnungen als Tooltip — die Kacheln nennen schon die Zahlen und färben sich.
+    { class: `pz-kacheln zeitkacheln${istLaufend ? '' : ' ohne-hochrechnung'}`, id: 'zeitkacheln', title: s.warnungen.map((w) => w.text).join('\n') || undefined },
+    zeitkachel({ id: 'kachel-tag' }, `Tagesprofil ${z.tag === heute ? 'heute' : datum(z.tag)}`, alsDauer(t.minuten), ampelVon(t.minuten, TAGESGRENZE), { wert: t.minuten, grenze: TAGESGRENZE }, `von 12 Std. · Quartal +${alsDauer(t.quartalsminuten)}`),
+    zeitkachel({ id: 'kachel-quartal' }, `Quartalsprofil ${quartalAlsText(bild.quartal)}${istLaufend ? ' bisher' : ''}`, alsDauer(s.quartal), ampelVon(s.quartal, grenze), { wert: s.quartal, grenze }, `von ${alsDauer(grenze)} · ${prozent(s.quartal)}`),
+    istLaufend
+      ? zeitkachel(
+          { id: 'kachel-hochrechnung' },
+          'Hochrechnung Quartalsende',
+          s.hochrechnung === null ? '—' : alsDauer(s.hochrechnung),
+          ampelVon(s.hochrechnung ?? 0, grenze),
+          { wert: s.hochrechnung ?? 0, grenze },
+          s.hochrechnung === null ? 'Noch nichts gezählt' : `Nach Werktagen, wenn es so weiterläuft · ${prozent(s.hochrechnung)}`,
+          hochText
+        )
+      : null,
+    // Der dritte Tag IST die Auffälligkeit (rot); der zweite ist der letzte freie (gelb).
+    zeitkachel({ id: 'kachel-uebertage' }, 'Tage über 12 Stunden', String(ueber), ampelVon(ueber >= AUFFAELLIGE_TAGE ? AUFFAELLIGE_TAGE : ueber === AUFFAELLIGE_TAGE - 1 ? AUFFAELLIGE_TAGE * 0.8 : ueber, AUFFAELLIGE_TAGE), null, `Auffällig ab ${AUFFAELLIGE_TAGE} Tagen im Quartal`)
+  )
+
   const karte = h(
     'section',
     { class: 'karte', id: 'tagesprofil' },
-    h('h2', {}, `Tagesprofil ${datum(z.tag, true)}${fuerWen}`),
-    h('div', { class: 'tageskopf' }, balken(t.minuten, TAGESGRENZE), h('span', { class: `dauer ${ampelVon(t.minuten, TAGESGRENZE)}` }, `${alsDauer(t.minuten)} von 12 Std.`), h('span', { class: 'fuss' }, `Quartal +${alsDauer(t.quartalsminuten)}`))
+    h('div', { class: 'kartenkopf' }, h('h2', {}, `Prüfzeiten${fuerWen}`), zuPruefzeiten ? h('button', { class: 'textknopf', id: 'zu-pruefzeiten', click: () => zuPruefzeiten(bild.quartal, z.arzt) }, 'Alle Tage in Prüfzeiten GKV') : null),
+    kacheln,
+    h('h3', {}, `Leistungen am ${datum(z.tag, true)}`)
   )
   const teile: string[] = []
   if (bild.grundlage) teile.push(t.abgedeckt ? `${alsDauer(t.ausDatei)} aus der CON-Datei` : 'die CON-Datei reicht nur bis ' + datum(bild.verbund.abgedecktBis!, true))
   teile.push(`${alsDauer(t.vonHand)} von Hand eingetragen`)
-  karte.append(h('p', { class: 'fuss' }, `Davon ${teile.join(' · ')}.`))
-
-  // Das Quartal in einer Zeile — die Einzelheiten zeigt „Prüfzeiten GKV“.
-  const quartalsteile = [
-    `${alsDauer(s.quartal)} von ${alsDauer(grenze)}`,
-    istLaufend && s.hochrechnung !== null ? `hochgerechnet ${alsDauer(s.hochrechnung)}` : null,
-    `${ueber === 1 ? '1 Tag' : `${ueber} Tage`} über 12 Std. (auffällig ab ${AUFFAELLIGE_TAGE})`,
-  ].filter(Boolean)
-  const ampel = s.warnungen.some((w) => w.stufe === 'ueber') ? 'rot' : s.warnungen.length > 0 ? 'gelb' : ampelVon(s.quartal, grenze)
-  karte.append(
-    h(
-      'div',
-      // Die ausführlichen Warnungen als Tooltip — die Zeile selbst nennt schon die Zahlen.
-      { class: `quartalszeile ${ampel}`, id: 'quartalszeile', title: s.warnungen.map((w) => w.text).join('\n') || undefined },
-      h('span', {}, h('b', {}, `Quartal ${quartalAlsText(bild.quartal)}: `), quartalsteile.join(' · ')),
-      zuPruefzeiten ? h('button', { class: 'textknopf', id: 'zu-pruefzeiten', click: () => zuPruefzeiten(bild.quartal, z.arzt) }, 'Alle Tage in Prüfzeiten GKV') : null
-    )
-  )
+  karte.append(h('p', { class: 'fuss' }, `Tagesprofil ${alsDauer(t.minuten)}, davon ${teile.join(' · ')}.`))
 
   if (t.posten.length === 0) karte.append(h('p', { class: 'hinweis ohne' }, bild.grundlage ? 'An diesem Tag steht nichts mit Prüfzeit in der CON-Datei, und von Hand ist nichts eingetragen.' : 'An diesem Tag ist nichts eingetragen. Mit einem aktiven CON-Paket im Reiter „Dateiupload“ erscheinen hier die abgerechneten Leistungen des Tages.'))
   else karte.append(postenliste(t.posten))

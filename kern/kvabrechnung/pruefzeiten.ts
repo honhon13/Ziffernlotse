@@ -1,8 +1,9 @@
 import { alterImQuartal } from './ebm'
 import { grundziffer, type Bestand } from './regeln'
+import { quartalsbeginn, verschiebeQuartal } from './quartal'
 import type { Quartal } from './typen'
 import { ebmZeit } from '../ziffernvorschlag/ebmzeiten'
-import { AUFFAELLIGE_TAGE, QUARTALSGRENZE, TAGESGRENZE } from '../ziffernvorschlag/zeitprofil'
+import { AUFFAELLIGE_TAGE, QUARTALSGRENZE, TAGESGRENZE, rechneQuartalHoch, type Hochrechnung } from '../ziffernvorschlag/zeitprofil'
 
 /**
  * Prüfzeiten GKV: Tages- und Quartalsprofil aus der Probeabrechnung.
@@ -58,6 +59,12 @@ export interface Pruefzeitstand {
   ueberTage: Prueftag[]
   /** Leistungen ohne Prüfzeit im Anhang 3 (verschiedene Ziffern). */
   ohneZeit: string[]
+  /**
+   * Jüngster Leistungstag des Quartals in der Datei — über die ganze Praxis,
+   * nicht nur den gewählten Arzt: So weit reicht die Probeabrechnung.
+   * `null`: keine Leistung im Quartal.
+   */
+  bisTag: string | null
 }
 
 export interface Grenzen {
@@ -101,10 +108,12 @@ export function pruefzeiten(bestand: Bestand, quartal: Quartal, lanr: string | n
   let quartalMinuten = 0
   const tage = new Map<string, Prueftag>()
   const ohneZeit = new Set<string>()
+  let bisTag: string | null = null
 
   for (const fall of bestand.faelleIm(quartal)) {
     const alter = alterImQuartal(fall.geburtsdatum, quartal)
     for (const l of fall.leistungen) {
+      if (l.datum && (bisTag === null || l.datum > bisTag)) bisTag = l.datum
       if (lanr && l.lanr !== lanr) continue
       const gop = grundziffer(l.gop)
       const zeit = zeitVon(gop, alter)
@@ -133,7 +142,24 @@ export function pruefzeiten(bestand: Bestand, quartal: Quartal, lanr: string | n
     durchschnittMinuten: liste.length > 0 ? Math.round(summe / liste.length) : 0,
     ueberTage: liste.filter((t) => t.minuten > grenzen.tag),
     ohneZeit: [...ohneZeit].sort(),
+    bisTag,
   }
+}
+
+/** Erster und letzter Tag eines Quartals, `JJJJ-MM-TT`. */
+export function quartalstage(quartal: Quartal): { beginn: string; ende: string } {
+  const ende = new Date(Date.parse(quartalsbeginn(verschiebeQuartal(quartal, 1))) - 86_400_000).toISOString().slice(0, 10)
+  return { beginn: quartalsbeginn(quartal), ende }
+}
+
+/**
+ * Hochrechnung des Quartalsprofils auf das Quartalsende — nur im laufenden
+ * Quartal. Gleiche Rechnung wie in der Zifferneingabe (`rechneQuartalHoch`):
+ * über die Werktage bis zum jüngsten Leistungstag der Datei, höchstens bis heute.
+ */
+export function hochrechnungFuer(stand: Pruefzeitstand, heute: string): Hochrechnung | null {
+  const { beginn, ende } = quartalstage(stand.quartal)
+  return rechneQuartalHoch(stand.quartalMinuten, beginn, ende, heute, stand.bisTag ?? heute)
 }
 
 /** Ist das Quartal auffällig? Tagesprofil an mindestens 3 Tagen über der Grenze oder Quartalsprofil darüber. */

@@ -1,6 +1,6 @@
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
-import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, pruefzeiten, stundenText, type Prueftag } from '../../kern/kvabrechnung/pruefzeiten'
-import { quartalAlsText, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
+import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, stundenText, type Prueftag } from '../../kern/kvabrechnung/pruefzeiten'
+import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { UMFANG_TITEL, arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
@@ -39,6 +39,10 @@ export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
 }
 
 const zahl = (n: number) => n.toLocaleString('de-DE')
+/** Heute in Deutschland, `JJJJ-MM-TT` — davon hängt ab, welches Quartal läuft. */
+const heuteInBerlin = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+/** Farbe einer Kachel am Anteil der Grenze: rot darüber, gelb ab 90 %. */
+const ampelVon = (anteil: number) => (anteil > 100 ? 'rot' : anteil >= 90 ? 'gelb' : 'gruen')
 const tagKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
 const tagLang = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
@@ -77,6 +81,8 @@ interface Balken {
   ueber: boolean
   gewaehlt?: boolean
   klick?: () => void
+  /** Hochgerechneter Wert (Minuten) — als gestrichelter Umriss hinter dem Balken. */
+  prognose?: number
 }
 
 /**
@@ -108,7 +114,7 @@ function balkendiagramm({
   const oben = 18
   const unten = 26
   const flaeche = hoehe - oben - unten
-  const max = achsenmaximum(Math.max(grenze * 1.08, ...balken.map((b) => b.wert)) / 60) * 60
+  const max = achsenmaximum(Math.max(grenze * 1.08, ...balken.map((b) => Math.max(b.wert, b.prognose ?? 0))) / 60) * 60
   const y = (minuten: number) => oben + flaeche - (minuten / max) * flaeche
   const feld = (breite - links - rechts) / Math.max(1, balken.length)
   const b = Math.max(2, Math.min(56, feld - 2))
@@ -128,6 +134,10 @@ function balkendiagramm({
     const gruppe = svg('g', { class: `pz-balken${eintrag.ueber ? ' ueber' : ''}${eintrag.gewaehlt === false ? ' blass' : ''}`, 'data-schluessel': eintrag.schluessel })
     // Die Trefferfläche ist das ganze Feld, nicht nur der Balken.
     gruppe.append(svg('title', {}, eintrag.tooltip), svg('rect', { x: links + i * feld, y: oben, width: feld, height: flaeche, class: 'pz-treffer' }))
+    if (eintrag.prognose && eintrag.prognose > eintrag.wert) {
+      const hoeheProg = (eintrag.prognose / max) * flaeche
+      gruppe.append(svg('path', { d: balkenpfad(x, y(0) - hoeheProg, b, hoeheProg), class: `pz-prognose${eintrag.prognose > grenze ? ' ueber' : ''}` }))
+    }
     if (hoeheBalken > 0) gruppe.append(svg('path', { d: balkenpfad(x, y(0) - hoeheBalken, b, hoeheBalken) }))
     if (eintrag.klick) {
       gruppe.setAttribute('tabindex', '0')
@@ -207,84 +217,102 @@ export function pruefzeitansicht({
     : `${summe.toLocaleString('de-DE')} volle Aufträge`
   const stand = pruefzeiten(bestand, quartal, lanr, grenzen)
   const ergebnis = auffaellig(stand, grenzen)
+  // Hochrechnung nur im laufenden Quartal — dieselbe Rechnung wie in der Zifferneingabe.
+  const heute = heuteInBerlin()
+  const laufendes = quartalVonDatum(heute)
+  const hoch = hochrechnungFuer(stand, heute)
   const monate = monateVon(quartal)
   if (filter.monat && !monate.includes(filter.monat)) filter.monat = ''
 
-  // ── Filter ─────────────────────────────────────────────────────────────────
+  // ── Filter: wer, wann, wie fein — der Versorgungsauftrag bestimmt die Grenze ──
   const filterleiste = h(
     'div',
     { class: 'pz-filterleiste', role: 'group', 'aria-label': 'Filter' },
-    auswahl('pz-quartal', 'Quartal', quartal, [...quartale].reverse().map((q) => [q, quartalAlsText(q)]), (w) => {
+    auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`]], (w) => {
+      filter.arzt = w
+      zeichne()
+    }),
+    auswahl('pz-quartal', 'Quartal', quartal, [...quartale].reverse().map((q) => [q, `${quartalAlsText(q)}${q === laufendes ? ' (laufend)' : ''}`]), (w) => {
       filter.quartal = w
       filter.monat = ''
       zeichne()
     }),
-    auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`]], (w) => {
-      filter.arzt = w
+    auswahl('pz-monat', 'Zeitraum', filter.monat, [['', 'ganzes Quartal'], ...monate.map((m) => [m, MONATE[Number(m.slice(5)) - 1]] as [string, string])], (w) => {
+      filter.monat = w
       zeichne()
     }),
     h(
       'div',
       { class: 'pz-filter pz-umfang', id: 'pz-umfang' },
       h('span', {}, 'Versorgungsauftrag'),
-      h('span', { class: 'pz-wert' }, umfangtext),
-      h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, 'In den Einstellungen')
-    ),
-    auswahl('pz-monat', 'Zeitraum', filter.monat, [['', 'ganzes Quartal'], ...monate.map((m) => [m, MONATE[Number(m.slice(5)) - 1]] as [string, string])], (w) => {
-      filter.monat = w
-      zeichne()
-    })
+      h('span', { class: 'pz-wert' }, umfangtext, h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, 'ändern'))
+    )
   )
 
-  // ── Kacheln ────────────────────────────────────────────────────────────────
-  const anteil = grenzen.quartal > 0 ? Math.round((stand.quartalMinuten / grenzen.quartal) * 100) : 0
-  const ampel = anteil > 100 ? 'rot' : anteil >= 90 ? 'gelb' : 'gruen'
-  const vergleich = (titel: string, q: Quartal) => {
+  // ── Kacheln: erst das Quartal (Stand, Hochrechnung), dann die Tage, dann der Vergleich ──
+  const anteilVon = (minuten: number) => (grenzen.quartal > 0 ? Math.round((minuten / grenzen.quartal) * 100) : 0)
+  const anteil = anteilVon(stand.quartalMinuten)
+  const grenzText = `Grenze ${stundenText(grenzen.quartal)}${lanr ? '' : ` (${aerzte.length} × ${stundenText(grenzen.quartal / Math.max(1, aerzte.length))})`}`
+  const quartalskachel = h(
+    'div',
+    { class: `pz-kachel gross pz-${ampelVon(anteil)}`, id: 'pz-quartalsprofil' },
+    h('span', { class: 'titel' }, hoch ? 'Quartalsprofil bisher' : 'Quartalsprofil'),
+    h('b', { class: 'wert' }, stundenText(stand.quartalMinuten)),
+    h('span', { class: 'pz-marke' }, `${anteil} % der Grenze`),
+    h('span', { class: 'unter' }, `${grenzText} · ${ergebnis.quartal ? 'überschritten' : 'eingehalten'}`)
+  )
+  const hochAnteil = hoch ? anteilVon(hoch.minuten) : 0
+  const hochkachel = hoch
+    ? h(
+        'div',
+        { class: `pz-kachel gross pz-${ampelVon(hochAnteil)}`, id: 'pz-hochrechnung', title: 'Was bis zum Stand der Datei zusammenkam, geteilt durch die vergangenen Werktage, mal alle Werktage des Quartals — wenn es so weiterläuft wie bisher. Feiertage zählen als Werktage.' },
+        h('span', { class: 'titel' }, 'Hochrechnung Quartalsende'),
+        h('b', { class: 'wert' }, stundenText(hoch.minuten)),
+        h('span', { class: 'pz-marke' }, `${hochAnteil} % der Grenze`),
+        h('span', { class: 'unter' }, `Nach ${hoch.werktageVergangen} von ${hoch.werktageGesamt} Werktagen (Stand ${tagKurz(hoch.stichtag)}) · ${hoch.minuten > grenzen.quartal ? 'würde überschritten' : 'bliebe eingehalten'}`)
+      )
+    : null
+  const tagekachel = h(
+    'div',
+    { class: `pz-kachel pz-${ergebnis.tage ? 'rot' : stand.ueberTage.length > 0 ? 'gelb' : 'gruen'}`, id: 'pz-uebertage' },
+    h('span', { class: 'titel' }, 'Tage über dem Tageslimit'),
+    h('b', { class: 'wert' }, zahl(stand.ueberTage.length)),
+    h('span', { class: 'unter' }, `über ${stundenText(grenzen.tag)} am Tag`),
+    h('span', { class: 'unter' }, ergebnis.tage ? `auffällig: ab ${AUFFAELLIGE_TAGE} Tagen` : stand.ueberTage.length > 0 ? `auffällig erst ab ${AUFFAELLIGE_TAGE} Tagen` : 'an allen Tagen eingehalten')
+  )
+  const vergleichszeile = (titel: string, q: Quartal) => {
     const da = quartale.includes(q)
     const wert = da ? pruefzeiten(bestand, q, lanr, grenzen).quartalMinuten : 0
     const diff = stand.quartalMinuten - wert
     return h(
       'div',
-      { class: 'pz-kachel klein', 'data-vergleich': titel },
-      h('span', { class: 'titel' }, titel),
-      h('span', { class: 'unter' }, quartalAlsText(q)),
-      h('b', { class: 'wert' }, da ? stundenText(wert) : '—'),
-      h('span', { class: 'unter' }, da ? `${diff >= 0 ? '+' : '−'}${stundenText(Math.abs(diff))} im gewählten Quartal` : 'nicht in der aktiven Version')
+      { class: 'pz-vergleich', 'data-vergleich': titel },
+      h('span', {}, `${titel} ${quartalAlsText(q)}`),
+      h('b', {}, da ? stundenText(wert) : '—'),
+      h('span', { class: 'unter' }, da ? `${diff >= 0 ? '+' : '−'}${stundenText(Math.abs(diff))} jetzt` : 'nicht in der Version')
     )
   }
-  const kacheln = h(
+  const vergleichskachel = h(
     'div',
-    { class: 'pz-kacheln' },
-    h(
-      'div',
-      { class: `pz-kachel gross pz-${ampel}`, id: 'pz-quartalsprofil' },
-      h('span', { class: 'titel' }, 'Quartalsprofil'),
-      h('b', { class: 'wert' }, stundenText(stand.quartalMinuten)),
-      h('span', { class: 'pz-marke' }, `${anteil} % der Grenze`),
-      h('span', { class: 'unter' }, `Grenze ${stundenText(grenzen.quartal)}${lanr ? '' : ` (${aerzte.length} × ${stundenText(grenzen.quartal / Math.max(1, aerzte.length))})`} · ${ergebnis.quartal ? 'überschritten' : 'eingehalten'}`)
-    ),
-    vergleich('Vorquartal', verschiebeQuartal(quartal, -1)),
-    vergleich('Vorjahr', verschiebeQuartal(quartal, -4)),
-    h(
-      'div',
-      { class: `pz-kachel klein pz-${ergebnis.tage ? 'rot' : stand.ueberTage.length > 0 ? 'gelb' : 'gruen'}`, id: 'pz-uebertage' },
-      h('span', { class: 'titel' }, 'Tage über dem Tageslimit'),
-      h('span', { class: 'unter' }, `über ${stundenText(grenzen.tag)}`),
-      h('b', { class: 'wert' }, zahl(stand.ueberTage.length)),
-      h('span', { class: 'unter' }, ergebnis.tage ? `auffällig: ab ${AUFFAELLIGE_TAGE} Tagen` : stand.ueberTage.length > 0 ? `auffällig erst ab ${AUFFAELLIGE_TAGE} Tagen` : 'an allen Tagen eingehalten')
-    )
+    { class: 'pz-kachel', id: 'pz-vergleich' },
+    h('span', { class: 'titel' }, 'Vergleich Quartalsprofil'),
+    vergleichszeile('Vorquartal', verschiebeQuartal(quartal, -1)),
+    vergleichszeile('Vorjahr', verschiebeQuartal(quartal, -4))
   )
+  const kacheln = h('div', { class: `pz-kacheln${hoch ? '' : ' ohne-hochrechnung'}` }, quartalskachel, hochkachel, tagekachel, vergleichskachel)
 
   // ── Diagramm: Quartale ─────────────────────────────────────────────────────
   const quartalsbalken = quartale.map((q) => {
     const wert = q === quartal ? stand.quartalMinuten : pruefzeiten(bestand, q, lanr, grenzen).quartalMinuten
+    const prognose = q === quartal ? hoch?.minuten : q === laufendes ? (hochrechnungFuer(pruefzeiten(bestand, q, lanr, grenzen), heute)?.minuten ?? undefined) : undefined
     return {
       schluessel: q,
       beschriftung: quartalAlsText(q),
       wert,
+      prognose,
       ueber: wert > grenzen.quartal,
       gewaehlt: q === quartal,
-      tooltip: `${quartalAlsText(q)}: ${stundenText(wert)} Quartalsprofil (Grenze ${stundenText(grenzen.quartal)})`,
+      tooltip: `${quartalAlsText(q)}: ${stundenText(wert)} Quartalsprofil${prognose ? `, hochgerechnet ${stundenText(prognose)}` : ''} (Grenze ${stundenText(grenzen.quartal)})`,
       klick: () => {
         filter.quartal = q
         filter.monat = ''
@@ -296,7 +324,7 @@ export function pruefzeitansicht({
     'section',
     { class: 'karte', id: 'pz-quartale' },
     h('h2', {}, 'Quartalsprüfzeit je Quartal'),
-    h('p', { class: 'hinweis' }, 'Alle Quartale der aktiven Version. Ein Klick auf einen Balken wählt das Quartal.'),
+    h('p', { class: 'hinweis' }, `Alle Quartale der aktiven Version. Ein Klick auf einen Balken wählt das Quartal.${laufendes && quartale.includes(laufendes) ? ' Gestrichelt: die Hochrechnung des laufenden Quartals.' : ''}`),
     balkendiagramm({ balken: quartalsbalken, grenze: grenzen.quartal, grenzText: `Grenze (${stundenText(grenzen.quartal)})`, titel: 'Quartalsprüfzeit je Quartal', breite: 400, hoehe: 260 })
   )
 
