@@ -289,6 +289,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-12-gleichnamige-patienten',
+    datum: '2026-12-12',
+    art: 'funktion',
+    kurz: 'Patienten mit gleichem Namen stehen jetzt überall mit Geburtsdatum da und lassen sich einzeln wählen. Gesucht werden kann auch nach Geburtsdatum oder nach Name mit Jahr, etwa „Müller 1960“.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#patientensuche',
+        titel: 'Gleichnamige Patienten',
+        text: 'Tragen mehrere Patienten denselben Namen, stehen alle untereinander, gelb markiert und mit Geburtsdatum. Ziffern, Vorgeschichte und Höchstzahlen gehören immer nur zu der gewählten Person.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

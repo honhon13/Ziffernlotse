@@ -90,7 +90,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`(() => { const feld = document.getElementById('con-dateien'); const dt = new DataTransfer(); for (const d of ${JSON.stringify(dateien)}) dt.items.add(new File([new Uint8Array(d.bytes)], d.name)); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
       await warte(200)
     }
-    const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label="${gop} bei ${person} erledigt"]`)})?.checked ?? null`)
+    const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label^="${gop} bei ${person}"][aria-label$=" erledigt"]`)})?.checked ?? null`)
     const genauEineAktive = (stand) => stand.pakete.filter((p) => p.status === 'aktiv').length === 1 && stand.pakete.find((p) => p.status === 'aktiv').id === stand.aktiv
     // Die Einrichtung beim ersten Start überspringen.
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
@@ -172,7 +172,7 @@ dienst.listen(0, '127.0.0.1', () => {
         // ── Prüfung zeigt aktive Version ──
         await reiter('Prüfung')
         await bis(`document.getElementById('aktive-version')?.innerText.includes(${JSON.stringify(v02.bezeichnung)})`, 'Prüfung: die Infozeile zeigt jetzt v02')
-        await bis(`!!document.querySelector('input[aria-label="03000 bei 3 · Erfunden3, Probe erledigt"]') && !document.querySelector('input[aria-label="03000 bei 1 · Erfunden1, Probe erledigt"]')`, 'Prüfung: die Befunde stammen aus v02')
+        await bis(`!!document.querySelector('input[aria-label^="03000 bei 3 · Erfunden3, Probe"]') && !document.querySelector('input[aria-label^="03000 bei 1 · Erfunden1, Probe"]')`, 'Prüfung: die Befunde stammen aus v02')
         pruefe((await haken('89119', '2 · Erfunden2, Probe')) === false, 'Prüfung: v02 hat noch keine Haken')
         await bild('2-pruefung-aktive-version')
 
@@ -183,7 +183,7 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(v.ok && v.uebernommen === 1 && v.zeilen.find((z) => z.schluessel === IMPF2)?.erledigt === true, 'Vergleich: der Haken für „weiterhin offen" wird aus der Basis übernommen')
         pruefe((await api('lade', v02.id)).erledigt.includes(IMPF2), 'Vergleich: der übernommene Haken ist bei v02 gespeichert')
         await reiter('Prüfung')
-        await bis(`document.querySelector('input[aria-label="89119 bei 2 · Erfunden2, Probe erledigt"]')?.checked === true`, 'Prüfung: der übernommene Haken erscheint in der aktiven Version')
+        await bis(`document.querySelector('input[aria-label^="89119 bei 2 · Erfunden2, Probe"]')?.checked === true`, 'Prüfung: der übernommene Haken erscheint in der aktiven Version')
 
         // ── Vergleich (Oberfläche) ──
         await reiter('Dateiupload')
