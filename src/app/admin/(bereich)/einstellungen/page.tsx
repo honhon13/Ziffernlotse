@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { ladeEigeneReiter } from '@/lib/admin/daten'
 import { zeitpunkt } from '@/lib/admin/kennzahlen'
 import { MINDESTLAENGE } from '@/lib/admin/passwort'
-import { brauchtAdmin, passwortGeaendertAm, sitzungen } from '@/lib/admin/zugang'
+import { adminUebersicht, brauchtAdmin, passwortGeaendertAm, sitzungen } from '@/lib/admin/zugang'
 import { emailEingerichtet, schluesselStand } from '@/lib/lizenzdienst'
 import { ladeKasse } from '@/lib/paddle'
 import { andereSitzungenBeenden, passwortAendern, paddleAbgleichen, reiterAnlegen, reiterLoeschen } from '../../aktionen'
@@ -14,7 +14,7 @@ const gesetzt = (name: string) => !!process.env[name]?.trim()
 
 export default async function Einstellungen({ searchParams }: { searchParams: Suche }) {
   const admin = await brauchtAdmin()
-  const [geaendert, offen, reiter] = await Promise.all([passwortGeaendertAm(admin.email), sitzungen(admin), ladeEigeneReiter()])
+  const [geaendert, offen, reiter, admins] = await Promise.all([passwortGeaendertAm(admin.email), sitzungen(admin), ladeEigeneReiter(), adminUebersicht()])
   const kasse = ladeKasse()
   const dienste: { name: string; ok: boolean; text: string }[] = [
     { name: 'Datenbank', ok: true, text: gesetzt('DATABASE_URL') || gesetzt('POSTGRES_URL') ? 'Postgres verbunden' : 'eingebaute Entwicklungsdatenbank (.daten/)' },
@@ -89,6 +89,31 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
               </button>
             </form>
           ) : null}
+        </div>
+      </div>
+
+      <div className="karte" style={{ marginBottom: 20 }}>
+        <h2>
+          Admins <small>{admins.length}</small>
+        </h2>
+        <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>
+          Wer sich anmelden darf, steht in <code>ADMIN_EMAIL</code> auf dem Server (mehrere Adressen durch Komma getrennt). Jeder meldet sich beim ersten Mal mit dem Startpasswort an und vergibt dann ein eigenes — bis dahin kann sich jeder, der das Startpasswort kennt, als er anmelden.
+        </p>
+        <div className="tabelle">
+          <table>
+            <tbody>
+              {admins.map((a) => (
+                <tr key={a.email}>
+                  <td>
+                    {a.email === admin.email ? <b>{a.email} · Sie</b> : a.email}
+                    <span className="neben">
+                      {a.stand === 'eigenes' ? `eigenes Passwort seit ${a.geaendert ? zeitpunkt(a.geaendert) : '—'}` : a.stand === 'start' ? 'Startpasswort — noch kein eigenes vergeben' : 'noch nie angemeldet — es gilt das Startpasswort'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

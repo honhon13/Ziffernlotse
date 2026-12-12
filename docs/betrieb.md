@@ -116,13 +116,13 @@ Die Lizenznummer ergibt sich aus dem Abo bei Paddle (`ZL-` + Nummer des Abos ohn
 Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downloads), Umsatz (MRR, Zahlungen, Kosten), Protokoll. Code: `src/app/admin/`, `src/lib/admin/`.
 
 1. **Datenbank:** die Postgres auf dem Server (Abschnitt 2), je Umgebung eine eigene Datenbank. `DATABASE_URL` setzt `deploy/docker-compose.yml` selbst. Die Tabellen legt der erste Aufruf an. Fehlt die Datenbank, meldet `/api/gesund` 503 und das Ausrollen geht zurück — eine eingebaute Ersatzdatenbank gibt es nur beim Entwickeln.
-2. **`ADMIN_EMAIL`** setzen: die Adresse, mit der man sich anmeldet.
+2. **`ADMIN_EMAIL`** setzen: die Adresse, mit der man sich anmeldet — oder mehrere, durch Komma getrennt (`a@beispiel.de, b@beispiel.de`). Jeder Admin hat ein eigenes Passwort und eigene Sitzungen; wer aus der Liste gestrichen wird, ist sofort abgemeldet. Die Einstellungen zeigen, wer noch das Startpasswort hat.
 3. Neu ausrollen, `/admin` öffnen, mit der Adresse und dem **Startpasswort** anmelden (bekommen Sie getrennt; im Repository steht nur sein Hash). Danach unter Einstellungen ein eigenes Passwort vergeben.
 4. Einmal **Einstellungen → Abgleich mit Paddle**: holt Käufe aus der Zeit vor der Datenbank. Danach kommt alles über den Webhook (Abschnitt 2a, Punkt 5 — die zusätzlichen Ereignisse abonnieren).
 
 **Sicherheit:** Passwort als scrypt-Hash, Sitzung im httpOnly-Cookie (14 Tage, 3 Tage Leerlauf), nach 5 Fehlversuchen 15 Minuten Pause, alle Aktionen im Protokoll. Passwort ändern meldet andere Geräte ab.
 
-**Passwort vergessen:** auf dem Server in `/opt/ziffernlotse`: `docker compose exec -T postgres psql -U postgres -d ziffernlotse_prod -c 'DELETE FROM admin_benutzer; DELETE FROM admin_sitzungen; DELETE FROM admin_versuche;'` (dasselbe wie `npm run admin -- zuruecksetzen`). Dann gilt wieder das Startpasswort. Ein anderes Startpasswort: `npm run admin -- hash` → `ADMIN_PASSWORT_HASH`.
+**Passwort vergessen:** auf dem Server in `/opt/ziffernlotse`, für einen Admin: `docker compose exec -T postgres psql -U postgres -d ziffernlotse_prod -c "DELETE FROM admin_benutzer WHERE email = 'adresse@beispiel.de'; DELETE FROM admin_sitzungen WHERE email = 'adresse@beispiel.de';"` (dasselbe wie `npm run admin -- zuruecksetzen adresse@beispiel.de`; ohne Adresse für alle: `DELETE FROM admin_benutzer; DELETE FROM admin_sitzungen; DELETE FROM admin_versuche;`). Dann gilt für ihn wieder das Startpasswort. Ein anderes Startpasswort: `npm run admin -- hash` → `ADMIN_PASSWORT_HASH`.
 
 **Neuer Reiter:** Seite unter `src/app/admin/(bereich)/<pfad>/page.tsx` anlegen und eine Zeile in `src/lib/admin/reiter.ts` ergänzen. Links zu anderen Diensten ohne Code: Einstellungen → Eigene Reiter.
 

@@ -6,6 +6,7 @@ import { SCHEMA } from './schema'
 import { betraege, erfasseAbo, erfasseErstattung, erfasseKauf, gesperrteLizenzen, leseTestanmeldung, loescheAlteTests, meldeTestAn, vergissSperrliste, zaehleDownload } from './erfassung'
 import { csvZeile, euro, gebuehrFehlt, istGebuehr, lizenzStatus, paddleGebuehr, umsatzJeMonat, umsatzlage, verlaengerungen, zahlt } from './kennzahlen'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
+import { leseAdminAdressen } from './adressen'
 
 const HEUTE = '2027-03-15'
 const lizenz = (bis: string, mehr: Partial<Parameters<typeof lizenzStatus>[0]> = {}) => ({ bis, gesperrt: false, quelle: 'paddle', preis_monat_cent: 5000, ...mehr })
@@ -265,5 +266,19 @@ describe('Eingebaute Entwicklungsdatenbank', () => {
     expect(eingebauteErlaubt({ NODE_ENV: 'production' })).toBe(false)
     expect(eingebauteErlaubt({ NODE_ENV: 'development', VERCEL: '1' })).toBe(false)
     expect(eingebauteErlaubt({ NODE_ENV: 'production', ZL_EINGEBAUTE_DB: '1' })).toBe(true)
+  })
+})
+
+describe('Admin-Adressen', () => {
+  it('liest eine oder mehrere Adressen aus ADMIN_EMAIL', () => {
+    expect(leseAdminAdressen(undefined)).toEqual([])
+    expect(leseAdminAdressen('  ')).toEqual([])
+    expect(leseAdminAdressen('Anna@Praxis.de')).toEqual(['anna@praxis.de'])
+    expect(leseAdminAdressen('anna@praxis.de, bernd@beispiel.at')).toEqual(['anna@praxis.de', 'bernd@beispiel.at'])
+    expect(leseAdminAdressen('anna@praxis.de;bernd@beispiel.at  carla@x.de')).toEqual(['anna@praxis.de', 'bernd@beispiel.at', 'carla@x.de'])
+  })
+
+  it('lässt Doppel und Unsinn weg', () => {
+    expect(leseAdminAdressen('anna@praxis.de, ANNA@praxis.de, , kein-at, a@b')).toEqual(['anna@praxis.de'])
   })
 })
