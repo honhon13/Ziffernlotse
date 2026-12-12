@@ -134,7 +134,7 @@ export function KontoFelder({ kunden, startpasswort, versand }: { kunden: { id: 
       {!konto || neuesPasswort ? (
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500, marginTop: 8 }}>
           <input type="checkbox" name="konto_senden" value="ja" defaultChecked={versand} disabled={!versand} style={{ width: 18, height: 18 }} />
-          {versand ? 'Zugangsdaten per E-Mail an die Praxis schicken' : 'Zugangsdaten per E-Mail schicken (nicht möglich: RESEND_API_KEY / LIZENZ_ABSENDER fehlen — bitte selbst weitergeben)'}
+          {versand ? 'Zugangsdaten per E-Mail an die Praxis schicken' : 'Zugangsdaten per E-Mail schicken (nicht möglich: SMTP_… / LIZENZ_ABSENDER fehlen — bitte selbst weitergeben)'}
         </label>
       ) : null}
     </div>

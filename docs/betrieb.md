@@ -92,7 +92,7 @@ Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Re
 4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Abos, Kunden und Firmen → `PADDLE_API_KEY`.
 5. **Webhook** (Developer tools → Notifications): Ziel `https://<Dienst>/api/paddle/webhook`, Ereignisse `transaction.completed`, für den Adminbereich zusätzlich alle `subscription.*` (Kündigungen, nächste Zahlung) und `adjustment.created`/`adjustment.updated` (Erstattungen). Das Geheimnis → `PADDLE_WEBHOOK_SECRET`.
 6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` (Sensitive, nur Production). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
-7. **E-Mail mit dem Schlüssel:** Konto bei resend.com, eigene Domain bestätigen, API-Schlüssel → `RESEND_API_KEY`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ihre-domain.de>`).
+7. **E-Mail mit dem Schlüssel:** über den eigenen Mailserver per SMTP: `SMTP_HOST`, `SMTP_PORT` (587 mit STARTTLS oder 465 mit TLS), `SMTP_BENUTZER`, `SMTP_PASSWORT`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ziffernlotse.de>`). Damit die Mails nicht im Spam landen: SPF der Domain muss den Mailserver erlauben, DKIM für die Domain einrichten.
 
 Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.
 
@@ -175,7 +175,7 @@ Umstellen im Admin (Lizenzseite): Tarif, KV-Bezirk, Kunde (Bearbeiten), Laufzeit
 
 Im Programm: Bei jedem Öffnen liegt die Willkommensmaske über dem ganzen Fenster; ebenso nach der eingestellten Zeit ohne Eingabe (Einstellungen → Sicherheit, Standard 5 Minuten), beim Sperren des Rechners und im Ruhezustand. Beim ersten Mal ersetzt die Praxis das Startpasswort, ebenso nach einem neuen Startpasswort vom Admin. Ohne Internet öffnet ein lokaler scrypt-Hash des Passworts; die Lizenz gilt dann bis zu ihrem Datum. Ist der Kunde deaktiviert, die Lizenz gesperrt oder das Konto gelöscht, entfernt das Programm beim nächsten Abgleich Schlüssel und Hash.
 
-Gespeichert: Tabelle `konten` (E-Mail, Passwort nur als scrypt-Hash) und `konto_geraete` (je Rechner nur der SHA-256 eines Zufallswerts). Mit `RESEND_API_KEY` und `LIZENZ_ABSENDER` gehen Zugangsdaten, Kaufbestätigungen und Codes für „Passwort vergessen“ per E-Mail; ohne sie bekommen Tester die Zugangsdaten nur auf der Downloadseite und Käufer gar nicht (dann von Hand weitergeben).
+Gespeichert: Tabelle `konten` (E-Mail, Passwort nur als scrypt-Hash) und `konto_geraete` (je Rechner nur der SHA-256 eines Zufallswerts). Mit eingerichtetem Mailserver (`SMTP_…`, `LIZENZ_ABSENDER`) gehen Zugangsdaten, Kaufbestätigungen und Codes für „Passwort vergessen“ per E-Mail; ohne sie bekommen Tester die Zugangsdaten nur auf der Downloadseite und Käufer gar nicht (dann von Hand weitergeben).
 
 Bestehende Kunden, die bisher nur einen Schlüssel hatten: Im Admin beim Kunden ein Konto mit Startpasswort anlegen und die Zugangsdaten schicken.
 
@@ -207,7 +207,7 @@ Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://s
 | Paddle | Live | **Sandbox** (`PADDLE_UMGEBUNG=sandbox`, eigene Preise, eigener Webhook auf Staging) |
 | Lizenzschlüssel | `lizenz-privat.pem` | **eigenes Paar** (`--schluessel ~/.ziffernlotse/lizenz-staging.pem`), öffentlicher Teil **nicht** in `lizenzschluessel.ts` — Staging-Lizenzen gelten in keinem Programm |
 | Claude API | eigener Schlüssel, Monatslimit | eigener Schlüssel, **kleines** Limit |
-| E-Mail (Resend) | an | aus oder eigenes Konto — sonst gehen Test-Mails an echte Adressen |
+| E-Mail (SMTP) | an | aus oder eigenes Testpostfach — sonst gehen Test-Mails an echte Adressen |
 | Programm-Fassungen | `programm-v…` (Latest) | `programm-beta-v…` (Vorabversion) |
 | Suchmaschinen | nach `SEITE_OEFFENTLICH=1` | nie (Passwort, `noindex`) |
 
