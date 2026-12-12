@@ -148,7 +148,7 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
           </div>
           <label className="feld" style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500 }}>
             <input type="checkbox" name="konto_senden" value="ja" defaultChecked={versand} disabled={!versand} style={{ width: 18, height: 18 }} />
-            {versand ? 'Ein neues Startpasswort per E-Mail an die Praxis schicken' : 'Versand per E-Mail nicht eingerichtet (RESEND_API_KEY / LIZENZ_ABSENDER) — Startpasswort bitte selbst weitergeben'}
+            {versand ? 'Ein neues Startpasswort per E-Mail an die Praxis schicken' : 'Versand per E-Mail nicht eingerichtet (SMTP_… / LIZENZ_ABSENDER) — Startpasswort bitte selbst weitergeben'}
           </label>
           <div className="knoepfe">
             <button type="submit" className="knopf haupt klein">

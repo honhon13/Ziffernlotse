@@ -1,5 +1,6 @@
 import 'server-only'
 import { createPrivateKey, type KeyObject } from 'node:crypto'
+import { createTransport, type Transporter } from 'nodemailer'
 import { pruefeSchluessel, stelleAus, type Lizenz } from '@kern/produkt/lizenz'
 import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
 import { PRODUKTNAME } from '@kern/produkt/marke'
@@ -15,8 +16,11 @@ import { ladeKasse, leseKauf, lizenzAusKauf, type Kauf } from '@/lib/paddle'
  *   PADDLE_WEBHOOK_SECRET  Geheimnis des Webhooks (Paddle → Developer tools → Notifications)
  *   LIZENZ_PRIVAT          der private Lizenzschlüssel (Inhalt der PEM-Datei aus
  *                          `npm run lizenz -- schluesselpaar`; Zeilenumbrüche als \n erlaubt)
- *   RESEND_API_KEY         Versand der E-Mail mit dem Schlüssel (resend.com)
- *   LIZENZ_ABSENDER        Absender, z. B. „Ziffernlotse <lizenz@example.de>" (Domain bei Resend bestätigt)
+ *   SMTP_HOST, SMTP_PORT   der eigene Mailserver für den Versand (Port 587 mit STARTTLS oder 465 mit TLS; Vorgabe 587)
+ *   SMTP_BENUTZER          Anmeldung am Mailserver
+ *   SMTP_PASSWORT
+ *   LIZENZ_ABSENDER        Absender, z. B. „Ziffernlotse <lizenz@ziffernlotse.de>" — ein Postfach, für das
+ *                          SMTP_BENUTZER senden darf
  */
 
 const API = (sandbox: boolean) => (sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com')
@@ -156,29 +160,54 @@ export async function sendeKaufbestaetigung(a: Ausstellung): Promise<boolean> {
   return sendeEmail(a.email, `Ihre Lizenz für ${PRODUKTNAME} ${name}`, text)
 }
 
-/** Eine E-Mail über Resend. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
-export async function sendeEmail(an: string, betreff: string, text: string): Promise<boolean> {
-  const api = process.env.RESEND_API_KEY?.trim()
+/** Der Mailserver aus der Umgebung — `null`, solange SMTP_HOST, SMTP_BENUTZER, SMTP_PASSWORT oder LIZENZ_ABSENDER fehlt. */
+function mailserver() {
+  const host = process.env.SMTP_HOST?.trim()
+  const benutzer = process.env.SMTP_BENUTZER?.trim()
+  const passwort = process.env.SMTP_PASSWORT
   const absender = process.env.LIZENZ_ABSENDER?.trim()
-  if (!api || !absender) return false
+  if (!host || !benutzer || !passwort || !absender) return null
+  const port = Number(process.env.SMTP_PORT?.trim() || 587)
+  return { host, port, benutzer, passwort, absender }
+}
+
+let transport: { schluessel: string; t: Transporter } | null = null
+
+/** Eine E-Mail über den eigenen Mailserver (SMTP). `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
+export async function sendeEmail(an: string, betreff: string, text: string): Promise<boolean> {
+  const m = mailserver()
+  if (!m) return false
+  const schluessel = `${m.host}:${m.port}:${m.benutzer}`
+  if (transport?.schluessel !== schluessel) {
+    transport = {
+      schluessel,
+      t: createTransport({
+        host: m.host,
+        port: m.port,
+        // 465: TLS von Anfang an. Sonst (587, 25) STARTTLS — und zwar Pflicht, nie im Klartext.
+        secure: m.port === 465,
+        requireTLS: m.port !== 465,
+        auth: { user: m.benutzer, pass: m.passwort },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      }),
+    }
+  }
   const kontakt = anbieter().email
   try {
-    const antwort = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${api}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: absender, to: [an], subject: betreff, text, ...(kontakt ? { reply_to: kontakt } : {}) }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!antwort.ok) console.error(`[post] E-Mail-Versand antwortet mit ${antwort.status}`)
-    return antwort.ok
-  } catch {
-    console.error('[post] E-Mail-Versand nicht erreichbar.')
+    await transport.t.sendMail({ from: m.absender, to: an, subject: betreff, text, ...(kontakt ? { replyTo: kontakt } : {}) })
+    return true
+  } catch (fehler) {
+    // Nur die Art des Fehlers protokollieren — keine Adressen, keine Zugangsdaten.
+    const code = (fehler as { code?: string; responseCode?: number })
+    console.error(`[post] E-Mail-Versand gescheitert (${code.code ?? 'unbekannt'}${code.responseCode ? ` ${code.responseCode}` : ''}).`)
     return false
   }
 }
 
 /** Ist der E-Mail-Versand eingerichtet? */
-export const emailEingerichtet = () => !!process.env.RESEND_API_KEY?.trim() && !!process.env.LIZENZ_ABSENDER?.trim()
+export const emailEingerichtet = () => mailserver() !== null
 
 /** Die Zugangsdaten des Kundenkontos an die Praxis. */
 export function sendeZugangsdaten(an: string, praxis: string, startpasswort: string): Promise<boolean> {

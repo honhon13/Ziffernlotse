@@ -3,7 +3,7 @@ import { ladeEigeneReiter } from '@/lib/admin/daten'
 import { zeitpunkt } from '@/lib/admin/kennzahlen'
 import { MINDESTLAENGE } from '@/lib/admin/passwort'
 import { brauchtAdmin, passwortGeaendertAm, sitzungen } from '@/lib/admin/zugang'
-import { schluesselStand } from '@/lib/lizenzdienst'
+import { emailEingerichtet, schluesselStand } from '@/lib/lizenzdienst'
 import { ladeKasse } from '@/lib/paddle'
 import { andereSitzungenBeenden, passwortAendern, paddleAbgleichen, reiterAnlegen, reiterLoeschen } from '../../aktionen'
 import { Meldung, Seitenkopf, type Suche } from '../../teile'
@@ -22,7 +22,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
     { name: 'Paddle-API', ok: gesetzt('PADDLE_API_KEY'), text: gesetzt('PADDLE_API_KEY') ? 'gesetzt' : 'PADDLE_API_KEY fehlt' },
     { name: 'Webhook', ok: gesetzt('PADDLE_WEBHOOK_SECRET'), text: gesetzt('PADDLE_WEBHOOK_SECRET') ? 'gesetzt' : 'PADDLE_WEBHOOK_SECRET fehlt' },
     { name: 'Lizenzschlüssel', ok: schluesselStand() === 'passt', text: { passt: 'LIZENZ_PRIVAT passt zum Programm', fehlt: 'LIZENZ_PRIVAT fehlt', 'passt-nicht': 'LIZENZ_PRIVAT passt nicht zum Programm' }[schluesselStand()] },
-    { name: 'E-Mail-Versand', ok: gesetzt('RESEND_API_KEY') && gesetzt('LIZENZ_ABSENDER'), text: gesetzt('RESEND_API_KEY') && gesetzt('LIZENZ_ABSENDER') ? 'Resend eingerichtet' : 'RESEND_API_KEY / LIZENZ_ABSENDER fehlen' },
+    { name: 'E-Mail-Versand', ok: emailEingerichtet(), text: emailEingerichtet() ? `Mailserver ${process.env.SMTP_HOST?.trim()} eingerichtet` : 'SMTP_HOST / SMTP_BENUTZER / SMTP_PASSWORT / LIZENZ_ABSENDER fehlen' },
     { name: 'KI-Frage', ok: gesetzt('ANTHROPIC_API_KEY'), text: gesetzt('ANTHROPIC_API_KEY') ? 'ANTHROPIC_API_KEY gesetzt' : 'ANTHROPIC_API_KEY fehlt' },
     { name: 'Downloads', ok: gesetzt('PROGRAMM_GITHUB_TOKEN'), text: gesetzt('PROGRAMM_GITHUB_TOKEN') ? 'PROGRAMM_GITHUB_TOKEN gesetzt' : 'PROGRAMM_GITHUB_TOKEN fehlt' },
   ]
