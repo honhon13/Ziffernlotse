@@ -22,6 +22,8 @@
  *     nichts von der ersten zu sehen; zurück zur ersten sind deren Daten wieder da
  *   - ohne Internet öffnet ein bekanntes Konto mit seinem Passwort
  *   - „Daten dieses Kontos löschen“ entfernt nur dessen Ordner
+ *   - CON-Versionen und Zifferneingabe liegen verschlüsselt im Ordner des Kontos
+ *     (Schlüssel je Konto); nach „Passwort vergessen“ bleiben sie lesbar
  * Mit ZL_PROBE_PHASE=alt: Ein Bestand von früher (alles direkt im Datenordner)
  * zieht beim Start in den Ordner des angemeldeten Kontos um.
  * Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
@@ -56,6 +58,8 @@ const dienstStand = { passwort: START, mussAendern: true, bis: tag(10), gesperrt
 const ZWEITE = { email: 'zweite@beispiel.de', passwort: 'Zweite-Praxis-Passwort-55', ausweise: new Set() }
 const zweiteLizenz = () => lizenz({ nr: 'ZL-KONTO-2', kunde: 'Praxis Zwei', regionen: ['kvwl'], bis: tag(200) })
 const ALT = process.env.ZL_PROBE_PHASE === 'alt'
+// Die Wiederherstellungshilfe der ersten Praxis — der Dienst schickt sie nach geprüftem Passwort oder Code mit.
+const HILFE = 'H'.repeat(43)
 if (ALT) {
   // So sah der Datenordner vor diesem Release aus: angemeldet, mit Einstellungen und Zifferneingabe.
   dienstStand.passwort = EIGENES
@@ -66,6 +70,9 @@ if (ALT) {
   fs.writeFileSync(path.join(ordner, 'zifferneingabe.json'), JSON.stringify({ merkmal: 'von-frueher' }))
   fs.mkdirSync(path.join(ordner, 'pakete'))
   fs.writeFileSync(path.join(ordner, 'pakete', 'bestand.json'), JSON.stringify({ pakete: [], erledigt: {} }))
+  // Eine CON-Datei, wie sie bisher dalag: Marke „A0“ + Inhalt im Klartext.
+  fs.mkdirSync(path.join(ordner, 'pakete', 'dateien'))
+  fs.writeFileSync(path.join(ordner, 'pakete', 'dateien', 'abc123.dat'), Buffer.concat([Buffer.from('A0'), Buffer.from('con-inhalt-von-frueher')]))
   fs.mkdirSync(path.join(ordner, 'ki-modell'))
   fs.writeFileSync(path.join(ordner, 'ki-modell', 'modell.teil'), 'x')
 }
@@ -91,14 +98,14 @@ const dienst = http.createServer((anfrage, antwort) => {
     const oeffne = () => {
       const token = crypto.randomBytes(32).toString('base64url')
       dienstStand.ausweise.add(token)
-      sende(200, { ok: true, token, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL, kunde: 1 })
+      sende(200, { ok: true, token, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL, kunde: 1, hilfe: HILFE })
     }
     // ── Die zweite Praxis ──
     if (k.aktion === 'anmelden' && k.email === ZWEITE.email) {
       if (k.passwort !== ZWEITE.passwort) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
       const token = crypto.randomBytes(32).toString('base64url')
       ZWEITE.ausweise.add(token)
-      return sende(200, { ok: true, token, schluessel: zweiteLizenz(), email: ZWEITE.email, kunde: 2 })
+      return sende(200, { ok: true, token, schluessel: zweiteLizenz(), email: ZWEITE.email, kunde: 2, hilfe: 'Z'.repeat(43) })
     }
     if (ZWEITE.ausweise.has(ausweis)) {
       if (k.aktion === 'abmelden') {
@@ -106,7 +113,7 @@ const dienst = http.createServer((anfrage, antwort) => {
         return sende(200, { ok: true })
       }
       if (k.aktion === 'entsperren' && k.passwort !== ZWEITE.passwort) return sende(401, { fehler: 'Das Passwort stimmt nicht.', falsch: true })
-      return sende(200, { ok: true, schluessel: zweiteLizenz(), email: ZWEITE.email, kunde: 2 })
+      return sende(200, { ok: true, schluessel: zweiteLizenz(), email: ZWEITE.email, kunde: 2, ...(k.aktion === 'entsperren' ? { hilfe: 'Z'.repeat(43) } : {}) })
     }
     if (k.aktion === 'anmelden') {
       if (k.email !== EMAIL || k.passwort !== dienstStand.passwort) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
@@ -126,7 +133,7 @@ const dienst = http.createServer((anfrage, antwort) => {
         dienstStand.passwort = k.neu
         dienstStand.mussAendern = false
       }
-      return sende(200, { ok: true, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL, kunde: 1 })
+      return sende(200, { ok: true, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL, kunde: 1, hilfe: HILFE })
     }
     if (k.aktion === 'pruefen') {
       if (!dienstStand.ausweise.has(ausweis)) return sende(401, { fehler: 'Diese Anmeldung gilt nicht mehr.' })
@@ -224,6 +231,29 @@ dienst.listen(0, '127.0.0.1', () => {
         await entsperre(EIGENES)
         await bis(zu, 'mit dem Passwort ist das Programm offen — ohne neue Anmeldung')
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'von-frueher', 'das Fenster arbeitet mit dem umgezogenen Stand')
+        // ── Verschlüsselung: Was im Klartext dalag, ist jetzt mit dem Schlüssel des Kontos verschlüsselt ──
+        const tresor = JSON.parse(datei('tresor.json') || '{}')
+        pruefe(tresor.v === 1 && !!tresor.mitPasswort?.daten && !!tresor.mitHilfe?.daten, 'das Konto hat einen Tresor: der Datenschlüssel liegt nur verpackt da (Passwort, Wiederherstellungshilfe)')
+        pruefe(datei('zifferneingabe.json').startsWith('ZT1') && dateiIn(kontoordner(), path.join('pakete', 'bestand.json')).startsWith('ZT1'), 'Zifferneingabe und Versionen von früher sind jetzt verschlüsselt')
+        pruefe(dateiIn(kontoordner(), path.join('pakete', 'dateien', 'abc123.dat')).startsWith('ZT1'), 'die CON-Dateien von früher auch')
+        pruefe(!allesImOrdner().includes('von-frueher'), 'der Klartext steht nirgends mehr im Datenordner')
+        pruefe(![EIGENES, HILFE].some((p) => allesImOrdner().includes(p)), 'weder Passwort noch Wiederherstellungshilfe liegen im Datenordner')
+        pruefe(JSON.parse(datei('einstellungen.json') || '{}').sperreMinuten === 10, 'die Einstellungen (ohne Patientendaten) bleiben lesbar — die Maske braucht sie vor dem Entsperren')
+        await js(`window.ziffernlotse.ziffern.speichere({ merkmal: 'neu-gespeichert' })`)
+        pruefe(datei('zifferneingabe.json').startsWith('ZT1') && datei('zifferneingabe.vorher.json').startsWith('ZT1') && !allesImOrdner().includes('neu-gespeichert'), 'neu Gespeichertes und die Sicherung davor liegen verschlüsselt da')
+        // ── Passwort vergessen: Die Daten bleiben lesbar (Wiederherstellungshilfe vom Dienst) ──
+        await klick('#leiste-abmelden')
+        await bis(offen, 'gesperrt')
+        await klick('#anmeldung-vergessen')
+        await bis(`!!document.getElementById('anmeldung-email')`, '„Passwort vergessen?“')
+        await klick('#anmeldung-los')
+        await bis(`!!document.getElementById('anmeldung-code')`, 'der Code lässt sich eintragen')
+        await tippe('#anmeldung-code', CODE)
+        await tippe('#anmeldung-neu', VERGESSEN)
+        await tippe('#anmeldung-neu2', VERGESSEN)
+        await klick('#anmeldung-los')
+        await bis(zu, 'mit Code und neuem Passwort ist die Praxis wieder drin')
+        pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'neu-gespeichert', 'nach „Passwort vergessen“ sind die verschlüsselten Daten weiter lesbar')
         // Eine andere Praxis sieht davon nichts.
         await klick('#leiste-abmelden')
         await bis(offen, 'gesperrt')
@@ -234,6 +264,23 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#anmeldung-los')
         await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, 'die andere Praxis beginnt mit der Einrichtung')
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten)`)) === null, 'und mit leerer Zifferneingabe')
+        // Zurück ohne Internet: Jetzt muss das NEUE Passwort den Tresor öffnen — die Hilfe kommt ja nicht.
+        await js(`document.getElementById('einrichtung-verstanden').click()`)
+        await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
+        await bis(`!document.querySelector('dialog.einrichtung') && !!document.getElementById('leiste-abmelden')`, 'die Einrichtung der anderen Praxis ist erledigt')
+        dienstStand.aus = true
+        await klick('#leiste-abmelden')
+        await bis(`${offen} && !!document.getElementById('anmeldung-anderes')`, 'gesperrt')
+        await klick('#anmeldung-anderes')
+        await bis(`!!document.getElementById('anmeldung-email')`, 'wieder „Anderes Konto anmelden“')
+        await tippe('#anmeldung-email', EMAIL)
+        await tippe('#anmeldung-passwort', EIGENES)
+        await klick('#anmeldung-los')
+        await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('stimmen nicht')`, 'ohne Internet öffnet das alte Passwort nichts mehr', 25000)
+        await tippe('#anmeldung-passwort', VERGESSEN)
+        await klick('#anmeldung-los')
+        await bis(`${zu} && !!document.querySelector('.seitenleiste')`, 'ohne Internet öffnet das neue Passwort Konto und Tresor', 25000)
+        pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'neu-gespeichert', 'die Daten der ersten Praxis sind wieder da')
         throw null
       }
       // ── Erster Start ──
@@ -406,7 +453,9 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe((await js(`document.getElementById('einrichtung-region').value`)) === 'kvwl', 'ihr KV-Bezirk folgt ihrer Lizenz (Westfalen-Lippe)')
       pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten)`)) === null, 'ihre Zifferneingabe ist leer')
       pruefe(JSON.parse(dateiIn(zweiter, 'konto.json') || '{}').email === ZWEITE.email && dateiIn(zweiter, 'lizenz.json').includes('ZL1-'), 'Anmeldung und Lizenz liegen in ihrem Ordner')
-      pruefe(JSON.parse(dateiIn(erster, 'zifferneingabe.json') || '{}').merkmal === 'erste-praxis' && JSON.parse(dateiIn(erster, 'einstellungen.json') || '{}').sperreMinuten === 1, 'die Daten der ersten Praxis liegen unverändert in deren Ordner')
+      pruefe(dateiIn(erster, 'zifferneingabe.json').startsWith('ZT1') && JSON.parse(dateiIn(erster, 'einstellungen.json') || '{}').sperreMinuten === 1, 'die Daten der ersten Praxis liegen unverändert in deren Ordner')
+      pruefe(!allesImOrdner().includes('erste-praxis') && fs.existsSync(path.join(erster, 'tresor.json')) && fs.existsSync(path.join(zweiter, 'tresor.json')), 'verschlüsselt — jede Praxis mit ihrem eigenen Schlüssel')
+      pruefe(dateiIn(erster, 'tresor.json') !== dateiIn(zweiter, 'tresor.json'), 'die beiden Tresore sind verschieden')
       pruefe(!!JSON.parse(dateiIn(erster, 'konto.json') || '{}').ausweis, 'und sie bleibt auf dem Rechner angemeldet')
       await js(`document.getElementById('einrichtung-verstanden').click()`)
       await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
@@ -439,7 +488,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`document.querySelector('.lizenzzeile').click()`)
       await bis(`(document.getElementById('lizenz')?.innerText ?? '').includes('Angemeldet als ${EMAIL}')`, 'die Einstellungen zeigen wieder die erste Praxis')
       pruefe((await js(`document.getElementById('sperre-minuten')?.value`)) === '1', 'mit ihrer Sperrzeit von einer Minute')
-      pruefe(![START, EIGENES, VERGESSEN, ZWEITE.passwort].some((p) => allesImOrdner().includes(p)), 'kein Passwort liegt irgendwo im Datenordner')
+      pruefe(![START, EIGENES, VERGESSEN, ZWEITE.passwort, HILFE].some((p) => allesImOrdner().includes(p)), 'weder ein Passwort noch die Wiederherstellungshilfe liegen irgendwo im Datenordner')
 
       // ── Daten dieses Kontos löschen ──
       await klick('#konto-loeschen')
@@ -449,7 +498,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await klick('#konto-loeschen-ja')
       await bis(`${offen} && !!document.getElementById('anmeldung-email')`, 'danach kommt die Anmeldung')
       pruefe(!fs.existsSync(erster), 'der Ordner der ersten Praxis ist weg')
-      pruefe(JSON.parse(dateiIn(zweiter, 'zifferneingabe.json') || '{}').merkmal === 'zweite-praxis', 'die Daten der zweiten Praxis sind unberührt')
+      pruefe(dateiIn(zweiter, 'zifferneingabe.json').startsWith('ZT1') && !allesImOrdner().includes('zweite-praxis'), 'die Daten der zweiten Praxis sind unberührt (und verschlüsselt)')
       pruefe(verzeichnis().konten.length === 1 && verzeichnis().konten[0].email === ZWEITE.email && verzeichnis().aktiv === null, 'der Rechner kennt nur noch die zweite Praxis')
       pruefe((await js(`document.getElementById('anmeldung-email').value`)) === '', 'die Maske nennt keine Adresse mehr')
     } catch (f) {

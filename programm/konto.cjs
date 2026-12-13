@@ -45,6 +45,7 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const datenort = require('./datenort.cjs')
+const tresor = require('./tresor.cjs')
 
 const MAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i
 const AUSWEIS = /^[A-Za-z0-9_-]{20,100}$/
@@ -117,9 +118,10 @@ function schreibe(merk) {
  * @param {(region: string) => void} o.setzeBezirk  den KV-Bezirk umstellen (wenn die Lizenz nur für einen anderen gilt)
  * @param {() => void} o.geaendert  alle Fenster neu zeichnen lassen
  * @param {(schluessel: string) => {ok: boolean, meldung?: string}} o.pruefeVorab  passt der Schlüssel zu dieser Fassung? (ohne ihn zu verwahren)
+ * @param {() => void} o.geoeffnet  der Tresor des Kontos ist offen: Zwischenspeicher leeren, Klartext von früher verschlüsseln
  * @param {() => void} o.gewechselt  ein anderes Konto ist dran: Zwischenspeicher leeren, Fenster neu laden
  */
-function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert, pruefeVorab, gewechselt }) {
+function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert, pruefeVorab, gewechselt, geoeffnet }) {
   const ADRESSE = dienst ? `${dienst}/api/programm/konto` : null
   let sitzung = null
   const kontoSitzung = () => {
@@ -162,7 +164,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   function stand() {
     const m = lies()
     const angemeldet = !!(m.email && m.ausweis)
-    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null }
+    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet() }
   }
 
   /** Den Schlüssel vom Dienst verwahren; der KV-Bezirk folgt der Lizenz. */
@@ -178,6 +180,23 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     return { ok: true, neu: ergebnis.neu === true, bezirkGewechselt }
   }
 
+  const TRESOR_ZU = { ok: false, meldung: 'Die gespeicherten Daten dieses Kontos lassen sich mit diesem Passwort nicht öffnen. Bitte einmal mit Internetverbindung anmelden.' }
+  /**
+   * Nach geprüftem Passwort: den Tresor des Kontos öffnen (`tresor.cjs`). `neuLaden`: Er war verschlossen —
+   * das Fenster hat von den Daten noch nichts gesehen und lädt neu.
+   */
+  function oeffneTresor(passwort, auch, hilfe) {
+    let t
+    try {
+      t = tresor.oeffne({ passwort, auch, hilfe })
+    } catch {
+      t = { ok: false }
+    }
+    if (!t.ok) return null
+    geoeffnet()
+    return { neuLaden: t.aufgeschlossen === true }
+  }
+
   /** Der Dienst sagt: Zugang beendet. Schlüssel und Hash weg, Ausweis vergessen. */
   function beende(m, hinweis) {
     entsperrt = false
@@ -186,7 +205,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   }
 
   /** Nach einer erfolgreichen Anmeldung: Schlüssel verwahren, Ausweis und Hash merken. */
-  function nimmAn(daten, email, passwort) {
+  function nimmAn(daten, email, passwort, auch = []) {
     if (typeof daten.schluessel !== 'string' || typeof daten.token !== 'string' || !AUSWEIS.test(daten.token)) return { ok: false, meldung: 'Der Dienst antwortet nicht wie erwartet.' }
     // Erst prüfen, dann wechseln: Ein Schlüssel, den diese Fassung nicht annimmt, soll das Konto davor nicht verdrängen.
     const vorab = pruefeVorab(daten.schluessel)
@@ -196,6 +215,8 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     let anderes = false
     try {
       anderes = datenort.wechsle(adresse, daten.kunde).gewechselt
+      // Der Schlüssel der Praxis davor verschwindet aus dem Arbeitsspeicher.
+      if (anderes) tresor.schliesse()
     } catch {
       return { ok: false, meldung: 'Die Anmeldung ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
     }
@@ -203,13 +224,19 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     const alt = lies().ausweis
     if (alt && alt !== daten.token) void frage({ aktion: 'abmelden' }, alt)
     const s = nimmSchluessel(daten.schluessel)
+    // Der Tresor: mit dem Passwort, das jetzt gilt — oder (vergessen, neues Startpasswort) mit der Hilfe vom Dienst.
+    const t = s.ok ? oeffneTresor(passwort, auch, daten.hilfe) : null
+    if (s.ok && !t) {
+      if (anderes) gewechselt()
+      return TRESOR_ZU
+    }
     const merk = s.ok ? { email: adresse, ausweis: daten.token, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(passwort) } : null
     const gespeichert = merk !== null && schreibe(merk)
     entsperrt = gespeichert
     if (anderes) gewechselt()
     if (!s.ok) return s
     if (!gespeichert) return { ok: false, meldung: 'Die Anmeldung ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
-    return { ok: true, bezirkGewechselt: s.bezirkGewechselt, gewechselt: anderes }
+    return { ok: true, bezirkGewechselt: s.bezirkGewechselt, gewechselt: anderes, neuLaden: t.neuLaden && !anderes }
   }
 
   /**
@@ -224,10 +251,12 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!kennung) return NEIN
     if (!passtZuKennung(passwort, kennung)) return { ok: false, meldung: 'E-Mail-Adresse oder Passwort stimmen nicht.' }
     const anderes = datenort.wechsle(email).gewechselt
-    entsperrt = !!lies().ausweis
-    if (!entsperrt) return NEIN
+    if (anderes) tresor.schliesse()
+    const t = lies().ausweis ? oeffneTresor(passwort, [], null) : null
+    entsperrt = t !== null
     if (anderes) gewechselt()
-    return { ok: true, bezirkGewechselt: null, ohneNetz: true, gewechselt: anderes }
+    if (!entsperrt) return lies().ausweis ? TRESOR_ZU : NEIN
+    return { ok: true, bezirkGewechselt: null, ohneNetz: true, gewechselt: anderes, neuLaden: t.neuLaden && !anderes }
   }
 
   /** Anmeldung mit E-Mail und Passwort — die erste auf diesem Rechner braucht einmal Internet. */
@@ -242,7 +271,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!a) return ohneNetz(email, passwort)
     if (a.status === 409 || (a.status === 422 && a.daten.mussAendern)) return { ok: false, mussAendern: true, meldung: a.status === 422 ? fehlertext(a) : null }
     if (a.status !== 200) return { ok: false, meldung: fehlertext(a) }
-    return nimmAn(a.daten, email, neu ?? passwort)
+    return nimmAn(a.daten, email, neu ?? passwort, neu ? [passwort] : [])
   }
 
   /**
@@ -263,8 +292,10 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!a || a.status >= 500) {
       if (!m.kennung) return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Bitte einmal mit Internetverbindung entsperren.' }
       if (!passtZuKennung(passwort, m.kennung)) return { ok: false, meldung: 'Das Passwort stimmt nicht.' }
+      const t = oeffneTresor(passwort, [], null)
+      if (!t) return TRESOR_ZU
       entsperrt = true
-      return { ok: true, bezirkGewechselt: null, ohneNetz: true }
+      return { ok: true, bezirkGewechselt: null, ohneNetz: true, neuLaden: t.neuLaden }
     }
     if (a.status === 409 || (a.status === 422 && a.daten.mussAendern)) return { ok: false, mussAendern: true, meldung: a.status === 422 ? fehlertext(a) : null }
     if (a.status === 401 && a.daten.falsch) return { ok: false, meldung: fehlertext(a) }
@@ -275,10 +306,12 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (a.status !== 200 || typeof a.daten.schluessel !== 'string') return { ok: false, meldung: fehlertext(a) }
     const s = nimmSchluessel(a.daten.schluessel)
     if (!s.ok) return s
+    const t = oeffneTresor(neu ?? passwort, neu ? [passwort] : [], a.daten.hilfe)
+    if (!t) return TRESOR_ZU
     datenort.merkeAktiv(a.daten.email, a.daten.kunde)
     schreibe({ ...m, email: adresseVon(a.daten, m.email), geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(neu ?? passwort) })
     entsperrt = true
-    return { ok: true, bezirkGewechselt: s.bezirkGewechselt }
+    return { ok: true, bezirkGewechselt: s.bezirkGewechselt, neuLaden: t.neuLaden }
   }
 
   /** Nach Inaktivität, beim Sperren des Rechners oder von Hand: die Maske kommt wieder. */
@@ -327,6 +360,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     const m = lies()
     if (m.ausweis) await frage({ aktion: 'abmelden' }, m.ausweis)
     entsperrt = false
+    tresor.schliesse()
     if (!datenort.loescheAktiveDaten().ok) return { ok: false, meldung: 'Die Daten ließen sich nicht löschen (Datenordner nicht beschreibbar?).' }
     gewechselt()
     return { ok: true }

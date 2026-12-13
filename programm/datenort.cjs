@@ -10,7 +10,8 @@
  *
  * ── Ablage im Datenordner des Programms ─────────────────────────────────────
  *   konten.json              welche Konten dieser Rechner kennt und welches aktiv ist
- *   konten/<ordner>/…        die Daten eines Kontos (Dateien wie unten in KONTODATEN)
+ *   konten/<ordner>/…        die Daten eines Kontos (Dateien wie unten in KONTODATEN);
+ *                            was Patientenbezug hat, liegt dort verschlüsselt (`tresor.cjs`)
  *   ki-modell/, aktualisierung.json
  *                            gehören keiner Praxis und bleiben gemeinsam (das
  *                            Sprachmodell ist 3 GB groß und kommt nur einmal)
@@ -110,6 +111,9 @@ function ordnerVon(email) {
   return eintrag ? path.join(kontenordner(), eintrag.ordner) : null
 }
 
+/** Ist gerade der Ordner eines Kontos dran (und nicht der Datenordner selbst)? */
+const mitKonto = () => mitKonten && liesVerzeichnis().aktiv !== null
+
 /** Wem der Bestand von früher gehört: die E-Mail in der alten `konto.json` (oder niemand Bestimmtes). */
 function altbesitzer() {
   try {
@@ -201,4 +205,4 @@ function loescheAktiveDaten() {
   }
 }
 
-module.exports = { ordner, ordnerVon, merkeAktiv, basis, wechsle, richteDatenortEin, loescheAktiveDaten, KONTODATEN }
+module.exports = { ordner, ordnerVon, mitKonto, merkeAktiv, basis, wechsle, richteDatenortEin, loescheAktiveDaten, KONTODATEN }

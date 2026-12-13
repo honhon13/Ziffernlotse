@@ -175,8 +175,18 @@ export interface Kontostand {
   geprueft: string | null
   /** Warum die Anmeldung endete — vom Dienst. */
   hinweis: string | null
+  /** Die Daten dieses Kontos liegen verschlüsselt auf dem Rechner (Schlüssel je Konto). */
+  verschluesselt?: boolean
 }
 
 export type Kontoergebnis =
-  | { ok: true; bezirkGewechselt: string | null; ohneNetz?: boolean }
+  | {
+      ok: true
+      bezirkGewechselt: string | null
+      ohneNetz?: boolean
+      /** Ein anderes Konto als bisher: Der Hauptprozess lädt das Fenster neu — mit dessen eigenen Daten. */
+      gewechselt?: boolean
+      /** Die verschlüsselten Daten des Kontos sind erst jetzt lesbar: Das Fenster lädt sich neu. */
+      neuLaden?: boolean
+    }
   | { ok: false; meldung: string | null; mussAendern?: boolean; beendet?: boolean }

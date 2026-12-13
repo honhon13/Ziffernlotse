@@ -12,7 +12,7 @@
  * kein Name. Sie bleibt beim Schließen und bei Updates erhalten. Geschrieben
  * wird erst in eine Nebendatei und dann umbenannt; der Stand davor bleibt als
  * `zifferneingabe.vorher.json` liegen und springt ein, falls die Datei einmal
- * unlesbar ist.
+ * unlesbar ist. Mit Kundenkonto liegt beides verschlüsselt da (`tresor.cjs`).
  *
  * ── CON-Pakete ──────────────────────────────────────────────────────────────
  * Die hochgeladenen .con-Dateien, als Versionen (`pakete.cjs`) — die einzigen
@@ -39,6 +39,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
 const datenort = require('./datenort.cjs')
+const tresor = require('./tresor.cjs')
 const { entferneLizenz, lizenzstand, meldeAusweis, pruefeSchluesselVorab, uebernimmSchluessel } = require('./lizenz.cjs')
 const { richteKiEin } = require('./ki-lokal.cjs')
 const { richteKontoEin } = require('./konto.cjs')
@@ -60,18 +61,32 @@ function leseDatei(datei) {
   }
 }
 
+/** Wie `leseDatei`, aber durch den Tresor des Kontos (`tresor.cjs`): Die Zifferneingabe liegt verschlüsselt. */
+function leseGeschuetzt(datei) {
+  try {
+    const roh = tresor.lies(datei)
+    const inhalt = roh ? JSON.parse(roh.toString('utf8')) : null
+    return inhalt && typeof inhalt === 'object' && !Array.isArray(inhalt) ? inhalt : null
+  } catch {
+    return null
+  }
+}
+
 /** Der gespeicherte Stand; `quelle` sagt, ob die Sicherung einspringen musste. */
 function leseZiffern() {
-  const haupt = leseDatei(speicherdatei())
+  // Vor dem Entsperren gibt es nichts zu lesen — das Fenster lädt nach dem Öffnen neu.
+  if (tresor.verschlossen()) return { daten: null, quelle: 'leer' }
+  const haupt = leseGeschuetzt(speicherdatei())
   if (haupt) return { daten: haupt, quelle: 'datei' }
   const gibtDatei = fs.existsSync(speicherdatei())
-  const vorher = leseDatei(vorherdatei())
+  const vorher = leseGeschuetzt(vorherdatei())
   if (vorher) return { daten: vorher, quelle: 'sicherung' }
   return { daten: null, quelle: gibtDatei ? 'unlesbar' : 'leer' }
 }
 
 function schreibeZiffern(daten) {
   if (!daten || typeof daten !== 'object' || Array.isArray(daten)) return { ok: false, meldung: 'Der Stand ist nicht lesbar.' }
+  if (tresor.verschlossen()) return { ok: false, meldung: 'Bitte zuerst entsperren.' }
   let text
   try {
     text = JSON.stringify(daten)
@@ -83,9 +98,12 @@ function schreibeZiffern(daten) {
     const ziel = speicherdatei()
     fs.mkdirSync(path.dirname(ziel), { recursive: true })
     const neben = `${ziel}.neu`
-    fs.writeFileSync(neben, text, { mode: 0o600 })
+    fs.writeFileSync(neben, tresor.verpacke(Buffer.from(text, 'utf8')), { mode: 0o600 })
     // Nur ein lesbarer Stand wird zur Sicherung — eine kaputte Datei soll die gute Sicherung nicht überschreiben.
-    if (leseDatei(ziel)) fs.copyFileSync(ziel, vorherdatei())
+    if (leseGeschuetzt(ziel)) {
+      fs.copyFileSync(ziel, vorherdatei())
+      tresor.verschluessleDatei(vorherdatei())
+    }
     fs.renameSync(neben, ziel)
     return { ok: true }
   } catch {
@@ -214,6 +232,13 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
     pruefeVorab: pruefeSchluesselVorab,
     // Ein anderes Konto ist dran (oder die Daten des Kontos sind gelöscht): Nichts von der Praxis davor
     // bleibt im Arbeitsspeicher oder im Fenster — Zwischenspeicher leeren, Fenster neu laden.
+    // Der Tresor des Kontos ist offen: Was noch im Klartext daliegt (Bestand von früher), wird jetzt verschlüsselt.
+    geoeffnet: () => {
+      pakete.vergiss()
+      tresor.verschluessleDatei(speicherdatei())
+      tresor.verschluessleDatei(vorherdatei())
+      pakete.verschluessle()
+    },
     gewechselt: () => {
       pakete.vergiss()
       setImmediate(async () => {

@@ -377,13 +377,13 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     kennung: '2026-12-13-daten-je-konto',
     datum: '2026-12-13',
     art: 'funktion',
-    kurz: 'Jedes Kundenkonto hat auf dem Rechner jetzt seine eigenen Daten. Meldet sich auf der Willkommensmaske über „Anderes Konto anmelden“ eine andere Praxis an, sieht sie nur ihre Einstellungen, Ärzte, Zifferneingabe und CON-Versionen.',
+    kurz: 'Jedes Kundenkonto hat auf dem Rechner jetzt seine eigenen Daten. Über „Anderes Konto anmelden“ auf der Willkommensmaske sieht eine andere Praxis nur ihre eigenen Daten; CON-Dateien, Erledigt-Haken und Zifferneingabe liegen verschlüsselt da und öffnen sich nur mit dem Passwort des Kontos.',
     tour: [
       {
         ansicht: 'einstellungen',
         ziel: '#lizenz',
-        titel: 'Eigene Daten je Konto',
-        text: 'Ihre bisherigen Daten gehören Ihrem Konto und sind unverändert da. Unter „Kundenkonto“ entfernt „Daten dieses Kontos löschen“ alles, was Ihr Konto auf diesem Rechner gespeichert hat – Daten anderer Konten bleiben unberührt.',
+        titel: 'Eigene, verschlüsselte Daten je Konto',
+        text: 'Ihre bisherigen Daten gehören Ihrem Konto, sind unverändert da und jetzt verschlüsselt. Unter „Kundenkonto“ entfernt „Daten dieses Kontos löschen“ alles, was Ihr Konto auf diesem Rechner gespeichert hat – Daten anderer Konten bleiben unberührt.',
       },
     ],
   },

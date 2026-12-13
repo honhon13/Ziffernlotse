@@ -18,6 +18,7 @@ import { aerztekarte } from './aerzte'
 import { setzeRegion } from '../../kern/produkt/regionen'
 import './bruecke'
 import { h } from './dom'
+import { k } from './konto'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
 import { symbol } from './seitenleiste'
 
@@ -262,7 +263,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         'abrechnungen-speichern',
         e.werte.abrechnungenSpeichern,
         'Probeabrechnungen auf diesem Rechner speichern',
-        `Die hochgeladenen CON-Pakete (alle Versionen) bleiben im Datenordner und sind beim nächsten Start wieder da. Sie enthalten Namen, Geburtsdaten und Diagnosen: Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist. Ausschalten löscht die gespeicherten Dateien sofort; die Versionen gelten dann, bis das Programm schließt.`,
+        `Die hochgeladenen CON-Pakete (alle Versionen) bleiben im Datenordner und sind beim nächsten Start wieder da. Sie enthalten Namen, Geburtsdaten und Diagnosen: ${k.stand?.verschluesselt ? 'Sie liegen verschlüsselt mit einem Schlüssel Ihres Kundenkontos da und lassen sich nur mit Ihrem Passwort öffnen.' : 'Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist.'} Ausschalten löscht die gespeicherten Dateien sofort; die Versionen gelten dann, bis das Programm schließt.`,
         (an) => {
           aendereEinstellungen({ ...e.werte, abrechnungenSpeichern: an })
           if (an) u.speichereAbrechnungen()

@@ -69,6 +69,8 @@ if (abgelaufen) {
 }
 // Was der Dienst als aktuellen Schlüssel des Kontos ausgibt (im Admin umstellbar).
 let dienstSchluessel = abgelaufen ? ABGELAUFEN : TEST
+// Die Wiederherstellungshilfe des Kontos — der Dienst schickt sie nach geprüftem Passwort mit.
+const HILFE = 'P'.repeat(43)
 
 const gesehen = { fragen: [], ausweise: [] }
 const dienst = http.createServer((anfrage, antwort) => {
@@ -89,12 +91,12 @@ const dienst = http.createServer((anfrage, antwort) => {
       const bearer = /^Bearer \S+$/.test(anfrage.headers.authorization ?? '')
       if (k.aktion === 'anmelden') {
         if (k.email !== EMAIL || k.passwort !== PASSWORT) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
-        return sende(200, { ok: true, token: crypto.randomBytes(32).toString('base64url'), schluessel: dienstSchluessel, email: EMAIL })
+        return sende(200, { ok: true, token: crypto.randomBytes(32).toString('base64url'), schluessel: dienstSchluessel, email: EMAIL, kunde: 7, hilfe: HILFE })
       }
       if (k.aktion === 'entsperren') {
         if (!bearer) return sende(401, { fehler: 'Ohne Anmeldung.' })
         if (k.passwort !== PASSWORT) return sende(401, { fehler: 'Das Passwort stimmt nicht.', falsch: true })
-        return sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL })
+        return sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL, kunde: 7, hilfe: HILFE })
       }
       if (k.aktion === 'pruefen') return bearer ? sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL }) : sende(401, { fehler: 'Ohne Anmeldung.' })
       sende(400, { fehler: 'Unbekannt' })
@@ -171,7 +173,21 @@ dienst.listen(0, '127.0.0.1', () => {
         return ordner
       }
     }
-    const datei = () => JSON.parse(fs.readFileSync(path.join(kontoordner(), 'zifferneingabe.json'), 'utf8'))
+    // Die Zifferneingabe liegt verschlüsselt da (`tresor.cjs`). Die Probe öffnet sie wie das Programm nach
+    // „Passwort vergessen“: mit der Wiederherstellungshilfe des Dienstes — und prüft so das Format von außen.
+    const datei = () => {
+      const roh = fs.readFileSync(path.join(kontoordner(), 'zifferneingabe.json'))
+      if (roh.subarray(0, 3).toString() !== 'ZT1') throw new Error('zifferneingabe.json liegt nicht verschlüsselt da')
+      const oeffne = (schluessel, iv, marke, daten) => {
+        const d = crypto.createDecipheriv('aes-256-gcm', schluessel, iv)
+        d.setAuthTag(marke)
+        return Buffer.concat([d.update(daten), d.final()])
+      }
+      const t = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'tresor.json'), 'utf8')).mitHilfe
+      const ausHilfe = crypto.createHash('sha256').update('ziffernlotse-tresor-hilfe:').update(HILFE).digest()
+      const schluessel = oeffne(ausHilfe, Buffer.from(t.iv, 'base64url'), Buffer.from(t.marke, 'base64url'), Buffer.from(t.daten, 'base64url'))
+      return JSON.parse(oeffne(schluessel, roh.subarray(3, 15), roh.subarray(15, 31), roh.subarray(31)).toString('utf8'))
+    }
     let bildnummer = 0
     const bild = async (name) => {
       if (!process.env.ZL_PROBE_BILDER) return

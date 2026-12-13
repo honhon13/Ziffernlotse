@@ -16,9 +16,10 @@
  *   pakete/dateien/<summe>.dat  der Inhalt jeder Datei, einmal je Prüfsumme
  *                               (ein Quartal, das in v02 und v03 gleich ist,
  *                               liegt nur einmal da)
- * Die .dat-Dateien SIND Patientendaten: nur für das eigene Konto lesbar, unter
- * Windows zusätzlich mit dem Schutz des Benutzerkontos verschlüsselt (wie
- * bisher die Probeabrechnungen). Ist „Probeabrechnungen speichern" in den
+ * Die .dat-Dateien SIND Patientendaten: Mit Kundenkonto liegen sie und der
+ * Bestand verschlüsselt mit dem Schlüssel des Kontos da (`tresor.cjs`). Ohne
+ * Tresor wie bisher: nur für das eigene Benutzerkonto lesbar, unter Windows
+ * zusätzlich mit dessen Schutz verschlüsselt. Ist „Probeabrechnungen speichern" in den
  * Einstellungen aus, bleibt alles im Arbeitsspeicher, bis das Programm schließt.
  *
  * ── Migration ───────────────────────────────────────────────────────────────
@@ -34,6 +35,7 @@ const os = require('node:os')
 const path = require('node:path')
 const kern = require('./erzeugt/kern.cjs')
 const datenort = require('./datenort.cjs')
+const tresor = require('./tresor.cjs')
 
 const MAX_DATEI_BYTES = 80 * 1024 * 1024
 const MAX_DATEIEN = 12
@@ -53,9 +55,12 @@ function schreibeAtomar(ziel, inhalt) {
 }
 
 function verpacke(puffer) {
+  // Mit Kundenkonto verschlüsselt der Tresor des Kontos (`tresor.cjs`) — auf jedem System, nicht nur unter Windows.
+  if (tresor.eingerichtet()) return tresor.verpacke(puffer)
   return verschluesselt() ? Buffer.concat([Buffer.from('A1'), safeStorage.encryptString(puffer.toString('base64'))]) : Buffer.concat([Buffer.from('A0'), puffer])
 }
 function entpacke(roh) {
+  if (tresor.istVerpackt(roh)) return tresor.entpacke(roh)
   const marke = roh.subarray(0, 2).toString()
   if (marke === 'A1' && verschluesselt()) return Buffer.from(safeStorage.decryptString(roh.subarray(2)), 'base64')
   if (marke === 'A0') return roh.subarray(2)
@@ -98,8 +103,11 @@ function erzeugeSpeicher({ einstellungen }) {
   function lade() {
     if (bestand) return bestand
     let roh = null
+    // Vor dem Entsperren gibt es nichts zu lesen — und der leere Stand wird nicht gemerkt.
+    if (tresor.verschlossen()) return kern.leerBestand()
     try {
-      if (aufPlatte()) roh = JSON.parse(fs.readFileSync(bestandsdatei(), 'utf8'))
+      const inhalt = aufPlatte() ? tresor.lies(bestandsdatei()) : null
+      if (inhalt) roh = JSON.parse(inhalt.toString('utf8'))
     } catch {
       roh = null
     }
@@ -107,8 +115,9 @@ function erzeugeSpeicher({ einstellungen }) {
     return bestand
   }
   function setze(neu) {
+    if (tresor.verschlossen()) throw new Error('verschlossen')
     bestand = neu
-    if (aufPlatte()) schreibeAtomar(bestandsdatei(), JSON.stringify(neu))
+    if (aufPlatte()) schreibeAtomar(bestandsdatei(), tresor.verpacke(Buffer.from(JSON.stringify(neu), 'utf8')))
   }
   function legeAb(pruefsumme, puffer) {
     if (!aufPlatte()) return void fluechtig.set(pruefsumme, Buffer.from(puffer))
@@ -367,6 +376,19 @@ function erzeugeSpeicher({ einstellungen }) {
     }
   }
 
+  /** Der Tresor des Kontos ist offen: Versionen und CON-Dateien, die noch im Klartext daliegen, verschlüsseln. */
+  function verschluessle() {
+    if (!tresor.eingerichtet() || tresor.verschlossen()) return
+    tresor.verschluessleDatei(bestandsdatei())
+    try {
+      const dateien = path.join(ordner(), 'dateien')
+      // Bisher: „A0“ + Inhalt, unter Windows „A1“ + mit dem Schutz des Benutzerkontos verschlüsselt.
+      for (const name of fs.readdirSync(dateien)) if (name.endsWith('.dat')) tresor.verschluessleDatei(path.join(dateien, name), (roh) => entpacke(roh))
+    } catch {
+      /* Kein Ordner — nichts zu tun. */
+    }
+  }
+
   /** Ein anderes Konto ist dran: Nichts von der Praxis davor bleibt im Arbeitsspeicher. */
   function vergiss() {
     bestand = null
@@ -374,20 +396,22 @@ function erzeugeSpeicher({ einstellungen }) {
     befundspeicher.clear()
   }
 
-  return { vergiss, stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, setzeFaelligAus, bilanz, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
+  return { vergiss, verschluessle, stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, setzeFaelligAus, bilanz, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
 }
 
 /** Meldet die Aufrufe an; `nur` lässt nur die eigene Seite des Programms durch. */
 function richtePaketeEin({ ipcMain, nur, einstellungen }) {
   const s = erzeugeSpeicher({ einstellungen })
-  const sicher = (fn) => nur((_e, ...a) => {
+  // Vor dem Entsperren (Tresor verschlossen) geht nichts — auch kein Löschen. Das Fenster lädt nach dem Öffnen neu.
+  const sicher = (fn, verschlossen = { ok: false, meldung: 'Bitte zuerst entsperren.' }) => nur((_e, ...a) => {
     try {
+      if (tresor.verschlossen()) return typeof verschlossen === 'function' ? verschlossen() : verschlossen
       return fn(...a)
     } catch {
       return { ok: false, meldung: 'Das ging schief. Bitte noch einmal versuchen.' }
     }
   })
-  ipcMain.handle('pakete:stand', sicher(() => s.stand()))
+  ipcMain.handle('pakete:stand', sicher(() => s.stand(), () => s.stand()))
   ipcMain.handle('pakete:hochladen', sicher((eingabe) => s.hochladen(eingabe)))
   ipcMain.handle('pakete:aktiviere', sicher((id) => s.aktiviere(id)))
   ipcMain.handle('pakete:kommentiere', sicher((id, text) => s.kommentiere(id, text)))
@@ -397,7 +421,8 @@ function richtePaketeEin({ ipcMain, nur, einstellungen }) {
   ipcMain.handle('pakete:vergleiche', sicher((basis, neu) => s.vergleiche(basis, neu)))
   ipcMain.handle('pakete:setzeFaelligAus', sicher((schluessel, aus) => s.setzeFaelligAus(schluessel, aus)))
   ipcMain.handle('pakete:bilanz', sicher((quartal) => s.bilanz(quartal)))
-  ipcMain.handle('pakete:migriere', sicher((erledigt) => s.migriere(erledigt)))
+  // `gespeichert: false`: Das Fenster behält seine alten Haken, bis der Tresor offen ist.
+  ipcMain.handle('pakete:migriere', sicher((erledigt) => s.migriere(erledigt), { ok: true, migriert: false, gespeichert: false }))
   ipcMain.handle('pakete:sichere', sicher(() => s.sichere()))
   ipcMain.handle('pakete:nurImArbeitsspeicher', sicher(() => s.nurImArbeitsspeicher()))
   ipcMain.handle('pakete:loescheAlle', sicher(() => s.loescheAlle()))

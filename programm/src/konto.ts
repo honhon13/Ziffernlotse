@@ -123,6 +123,11 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
 
   const fertig = (antwort: Kontoergebnis) => {
     k.laeuft = false
+    if (antwort.ok && antwort.neuLaden) {
+      // Bis eben waren die Daten des Kontos verschlüsselt und das Fenster leer: mit den geöffneten Daten neu beginnen.
+      window.location.reload()
+      return
+    }
     if (antwort.ok) {
       leeren()
       k.anderes = false
@@ -538,7 +543,13 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
             'Daten dieses Kontos löschen'
           )
         ),
-        h('p', { class: 'hinweis' }, 'Jedes Konto hat auf diesem Rechner seinen eigenen Datenordner. Meldet sich auf der Willkommensmaske ein anderes Konto an, sieht es nur seine eigenen Daten.')
+        h(
+          'p',
+          { class: 'hinweis' },
+          s.verschluesselt
+            ? 'Jedes Konto hat auf diesem Rechner seinen eigenen Datenordner. CON-Dateien, Erledigt-Haken und Zifferneingabe liegen darin verschlüsselt und lassen sich nur mit Ihrem Passwort öffnen — auch nicht von einem anderen Konto an diesem Rechner.'
+            : 'Jedes Konto hat auf diesem Rechner seinen eigenen Datenordner. Meldet sich auf der Willkommensmaske ein anderes Konto an, sieht es nur seine eigenen Daten.'
+        )
       )
       if (k.loeschenFehler) teil.append(h('p', { class: 'fehler', role: 'alert' }, k.loeschenFehler))
     }
