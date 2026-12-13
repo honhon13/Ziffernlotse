@@ -12,15 +12,15 @@ import { API_ADRESSE, GRUENDLICHMODELL, STANDARDMODELL } from './auftrag'
  * `ZIFFERN_MODELL_GRUENDLICH`  optional ein anderes Modell für „Gründlicher
  *                      prüfen" (Standard: das große).
  * `ZIFFERN_API_URL`    eine andere Adresse — NUR beim Entwickeln und Testen,
- *                      gegen einen Nachbau der API. Im Betrieb (Vercel oder
- *                      `NODE_ENV=production` wie im Container auf dem Server)
+ *                      gegen einen Nachbau der API. Im Betrieb
+ *                      (`NODE_ENV=production`, wie im Container auf dem Server)
  *                      geht der Text immer an Anthropic und nirgendwohin
  *                      sonst, gleich was eingestellt ist.
  */
 export function ladeEinrichtung(): { schluessel: string; modell: string; modellGruendlich: string; adresse: string } | null {
   const schluessel = process.env.ANTHROPIC_API_KEY?.trim()
   if (!schluessel) return null
-  const imBetrieb = !!process.env.VERCEL || process.env.NODE_ENV === 'production'
+  const imBetrieb = process.env.NODE_ENV === 'production'
   const eigeneAdresse = imBetrieb ? undefined : process.env.ZIFFERN_API_URL?.trim()
   return {
     schluessel,

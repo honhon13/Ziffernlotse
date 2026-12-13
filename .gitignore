@@ -10,7 +10,6 @@ next-env.d.ts
 # Umgebungsvariablen — .env.example wird committet, echte Werte nie
 .env
 .env*.local
-.vercel
 
 # Eingebaute Entwicklungsdatenbank des Adminbereichs
 .daten/

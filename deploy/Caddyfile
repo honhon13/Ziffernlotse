@@ -23,7 +23,6 @@
 
 (koepfe) {
 	header_up -X-Land
-	header_up -X-Vercel-Ip-Country
 	header_up -Cf-Ipcountry
 }
 

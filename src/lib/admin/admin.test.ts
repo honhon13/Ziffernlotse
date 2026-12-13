@@ -264,7 +264,6 @@ describe('Eingebaute Entwicklungsdatenbank', () => {
     expect(eingebauteErlaubt({ NODE_ENV: 'development' })).toBe(true)
     expect(eingebauteErlaubt({ NODE_ENV: 'test' })).toBe(true)
     expect(eingebauteErlaubt({ NODE_ENV: 'production' })).toBe(false)
-    expect(eingebauteErlaubt({ NODE_ENV: 'development', VERCEL: '1' })).toBe(false)
     expect(eingebauteErlaubt({ NODE_ENV: 'production', ZL_EINGEBAUTE_DB: '1' })).toBe(true)
   })
 })
