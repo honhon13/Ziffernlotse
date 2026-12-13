@@ -207,8 +207,24 @@ dienst.listen(0, '127.0.0.1', () => {
       }
     }
     const datei = (name) => dateiIn(kontoordner(), name)
-    const alle = (wo) => fs.readdirSync(wo, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? alle(path.join(wo, e.name)) : [path.join(wo, e.name)]))
-    const allesImOrdner = () => alle(ordner).map((d) => fs.readFileSync(d, 'utf8')).join('\n')
+    const alle = (wo) => {
+      try {
+        return fs.readdirSync(wo, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? alle(path.join(wo, e.name)) : [path.join(wo, e.name)]))
+      } catch {
+        return []
+      }
+    }
+    // Dateien, die Chromium gerade offen hält (unter Windows gesperrt: EBUSY), gehören nicht dem Programm — übergehen.
+    const allesImOrdner = () =>
+      alle(ordner)
+        .map((d) => {
+          try {
+            return fs.readFileSync(d, 'utf8')
+          } catch {
+            return ''
+          }
+        })
+        .join('\n')
     let nummer = 0
     const bild = async (name) => {
       if (!process.env.ZL_PROBE_BILDER) return
