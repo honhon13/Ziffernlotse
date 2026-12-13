@@ -196,7 +196,7 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
   const begruessung = h(
     'div',
     { class: 'gruss' },
-    h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }),
+    h('img', { src: 'icon-hell.png', alt: '', width: 72, height: 72 }),
     h('p', { class: 'produktname' }, PRODUKTNAME),
     h('h1', {}, s.angemeldet ? `${gruss()}${name ? ',' : ''}` : `Willkommen bei ${PRODUKTNAME}`),
     s.angemeldet && name ? h('p', { class: 'praxis' }, name) : null,
