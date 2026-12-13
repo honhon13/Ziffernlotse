@@ -22,6 +22,12 @@
  * Ob die Maske gerade offen ist („entsperrt“), steht nur im Arbeitsspeicher:
  * Jedes Öffnen des Programms beginnt gesperrt.
  *
+ * ── Mehrere Konten auf einem Rechner ────────────────────────────────────────
+ * Jedes Konto hat seinen eigenen Datenordner (`datenort.cjs`) — darin auch
+ * seine `konto.json`. Meldet sich auf der Willkommensmaske ein anderes Konto
+ * an, wechselt das Programm erst NACH geprüftem Passwort in dessen Ordner und
+ * lädt das Fenster neu; von der Praxis davor bleibt nichts im Fenster.
+ *
  * ── Wann eine Verbindung nötig ist ──────────────────────────────────────────
  * Bei der ersten Anmeldung auf einem Rechner. Danach fragt das Programm bei
  * jedem Entsperren und alle sechs Stunden beim Dienst nach (neuer Schlüssel,
@@ -38,6 +44,7 @@ const { app, session } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const datenort = require('./datenort.cjs')
 
 const MAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i
 const AUSWEIS = /^[A-Za-z0-9_-]{20,100}$/
@@ -58,7 +65,20 @@ function passtZuKennung(passwort, kennung) {
   return crypto.timingSafeEqual(soll, ist)
 }
 
-const datei = () => path.join(app.getPath('userData'), 'konto.json')
+const datei = () => path.join(datenort.ordner(), 'konto.json')
+
+/** Die E-Mail-Adresse, wie der Dienst sie nennt (der Anbieter kann sie umstellen) — sonst die bisherige. */
+const adresseVon = (daten, bisher) => (typeof daten?.email === 'string' && MAIL.test(daten.email) && daten.email.length <= 200 ? daten.email : (bisher ?? null))
+
+/** Der Hash zum Entsperren ohne Internet aus einer `konto.json` — `null`, wenn keiner da ist. */
+const KENNUNG_IN = (pfad) => {
+  try {
+    const k = JSON.parse(fs.readFileSync(pfad, 'utf8'))?.kennung
+    return typeof k === 'string' && KENNUNG.test(k) ? k : null
+  } catch {
+    return null
+  }
+}
 
 function lies() {
   try {
@@ -96,8 +116,10 @@ function schreibe(merk) {
  * @param {() => void} o.entferne  den Schlüssel entfernen
  * @param {(region: string) => void} o.setzeBezirk  den KV-Bezirk umstellen (wenn die Lizenz nur für einen anderen gilt)
  * @param {() => void} o.geaendert  alle Fenster neu zeichnen lassen
+ * @param {(schluessel: string) => {ok: boolean, meldung?: string}} o.pruefeVorab  passt der Schlüssel zu dieser Fassung? (ohne ihn zu verwahren)
+ * @param {() => void} o.gewechselt  ein anderes Konto ist dran: Zwischenspeicher leeren, Fenster neu laden
  */
-function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert }) {
+function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert, pruefeVorab, gewechselt }) {
   const ADRESSE = dienst ? `${dienst}/api/programm/konto` : null
   let sitzung = null
   const kontoSitzung = () => {
@@ -166,15 +188,49 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   /** Nach einer erfolgreichen Anmeldung: Schlüssel verwahren, Ausweis und Hash merken. */
   function nimmAn(daten, email, passwort) {
     if (typeof daten.schluessel !== 'string' || typeof daten.token !== 'string' || !AUSWEIS.test(daten.token)) return { ok: false, meldung: 'Der Dienst antwortet nicht wie erwartet.' }
+    // Erst prüfen, dann wechseln: Ein Schlüssel, den diese Fassung nicht annimmt, soll das Konto davor nicht verdrängen.
+    const vorab = pruefeVorab(daten.schluessel)
+    if (!vorab.ok) return { ok: false, meldung: vorab.meldung ?? 'Der Lizenzschlüssel vom Dienst ließ sich nicht übernehmen.' }
+    const adresse = typeof daten.email === 'string' && MAIL.test(daten.email) ? daten.email : email
+    // Ab hier gilt der Datenordner DIESES Kontos — Schlüssel, Bezirk und Anmeldung landen dort.
+    let anderes = false
+    try {
+      anderes = datenort.wechsle(adresse, daten.kunde).gewechselt
+    } catch {
+      return { ok: false, meldung: 'Die Anmeldung ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
+    }
+    // Ein Ausweis, den dieser Rechner für das Konto schon hatte, wird nicht mehr gebraucht.
+    const alt = lies().ausweis
+    if (alt && alt !== daten.token) void frage({ aktion: 'abmelden' }, alt)
     const s = nimmSchluessel(daten.schluessel)
+    const merk = s.ok ? { email: adresse, ausweis: daten.token, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(passwort) } : null
+    const gespeichert = merk !== null && schreibe(merk)
+    entsperrt = gespeichert
+    if (anderes) gewechselt()
     if (!s.ok) return s
-    const merk = { email: typeof daten.email === 'string' && MAIL.test(daten.email) ? daten.email : email, ausweis: daten.token, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(passwort) }
-    if (!schreibe(merk)) return { ok: false, meldung: 'Die Anmeldung ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
-    entsperrt = true
-    return { ok: true, bezirkGewechselt: s.bezirkGewechselt }
+    if (!gespeichert) return { ok: false, meldung: 'Die Anmeldung ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
+    return { ok: true, bezirkGewechselt: s.bezirkGewechselt, gewechselt: anderes }
   }
 
-  /** Erste Anmeldung auf diesem Rechner — braucht einmal Internet. */
+  /**
+   * Ohne Internet: Ein Konto, das dieser Rechner schon kennt, öffnet der lokale Hash
+   * aus dessen eigenem Ordner — so lässt sich auch ohne Netz zwischen Praxen wechseln.
+   */
+  function ohneNetz(email, passwort) {
+    const NEIN = { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Für die erste Anmeldung auf diesem Rechner braucht es eine Internetverbindung.' }
+    const ziel = datenort.ordnerVon(email)
+    if (!ziel) return NEIN
+    const kennung = KENNUNG_IN(path.join(ziel, 'konto.json'))
+    if (!kennung) return NEIN
+    if (!passtZuKennung(passwort, kennung)) return { ok: false, meldung: 'E-Mail-Adresse oder Passwort stimmen nicht.' }
+    const anderes = datenort.wechsle(email).gewechselt
+    entsperrt = !!lies().ausweis
+    if (!entsperrt) return NEIN
+    if (anderes) gewechselt()
+    return { ok: true, bezirkGewechselt: null, ohneNetz: true, gewechselt: anderes }
+  }
+
+  /** Anmeldung mit E-Mail und Passwort — die erste auf diesem Rechner braucht einmal Internet. */
   async function anmelden(eingabe) {
     const email = typeof eingabe?.email === 'string' ? eingabe.email.trim().slice(0, 200) : ''
     const passwort = typeof eingabe?.passwort === 'string' ? eingabe.passwort.slice(0, 200) : ''
@@ -183,7 +239,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!passwort) return { ok: false, meldung: 'Bitte das Passwort eingeben.' }
     if (!ADRESSE) return { ok: false, meldung: 'In dieser Fassung des Programms ist keine Anmeldung eingerichtet.' }
     const a = await frage({ aktion: 'anmelden', email, passwort, ...(neu ? { neu } : {}) })
-    if (!a) return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Für die erste Anmeldung auf diesem Rechner braucht es eine Internetverbindung.' }
+    if (!a) return ohneNetz(email, passwort)
     if (a.status === 409 || (a.status === 422 && a.daten.mussAendern)) return { ok: false, mussAendern: true, meldung: a.status === 422 ? fehlertext(a) : null }
     if (a.status !== 200) return { ok: false, meldung: fehlertext(a) }
     return nimmAn(a.daten, email, neu ?? passwort)
@@ -199,7 +255,10 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     const passwort = typeof eingabe?.passwort === 'string' ? eingabe.passwort.slice(0, 200) : ''
     const neu = typeof eingabe?.neu === 'string' && eingabe.neu ? eingabe.neu.slice(0, 200) : undefined
     if (!passwort) return { ok: false, meldung: 'Bitte das Passwort eingeben.' }
+    const hier = datenort.ordner()
     const a = await frage({ aktion: 'entsperren', passwort, ...(neu ? { neu } : {}) }, m.ausweis)
+    // Inzwischen ist ein anderes Konto dran: Diese Antwort gehört nicht mehr hierher.
+    if (datenort.ordner() !== hier) return { ok: false, meldung: 'Bitte melden Sie sich an.' }
     // Nicht erreichbar oder gestört: Der lokale Hash entscheidet — die Lizenz gilt bis zu ihrem Datum.
     if (!a || a.status >= 500) {
       if (!m.kennung) return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Bitte einmal mit Internetverbindung entsperren.' }
@@ -216,7 +275,8 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (a.status !== 200 || typeof a.daten.schluessel !== 'string') return { ok: false, meldung: fehlertext(a) }
     const s = nimmSchluessel(a.daten.schluessel)
     if (!s.ok) return s
-    schreibe({ ...m, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(neu ?? passwort) })
+    datenort.merkeAktiv(a.daten.email, a.daten.kunde)
+    schreibe({ ...m, email: adresseVon(a.daten, m.email), geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(neu ?? passwort) })
     entsperrt = true
     return { ok: true, bezirkGewechselt: s.bezirkGewechselt }
   }
@@ -244,9 +304,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     const a = await frage({ aktion: 'zuruecksetzen', email, code: c, neu })
     if (!a) return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Besteht eine Internetverbindung?' }
     if (a.status !== 200) return { ok: false, meldung: fehlertext(a) }
-    // Der alte Ausweis dieses Rechners (falls einer da war) wird nicht mehr gebraucht.
-    const alt = lies().ausweis
-    if (alt) void frage({ aktion: 'abmelden' }, alt)
+    // Den alten Ausweis dieses Rechners für das Konto (falls einer da war) meldet `nimmAn` ab.
     return nimmAn(a.daten, email, neu)
   }
 
@@ -257,6 +315,20 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     entsperrt = false
     entferne()
     schreibe({ email: m.email ?? null, ausweis: null, geprueft: null, hinweis: null, kennung: null })
+    return { ok: true }
+  }
+
+  /**
+   * Einstellungen → Kundenkonto: abmelden UND alles, was dieses Konto auf diesem Rechner
+   * gespeichert hat, löschen (Einstellungen, Ärzte, Zifferneingabe, CON-Versionen, Lizenz).
+   */
+  async function loescheDaten() {
+    if (!entsperrt) return { ok: false, meldung: 'Bitte zuerst entsperren.' }
+    const m = lies()
+    if (m.ausweis) await frage({ aktion: 'abmelden' }, m.ausweis)
+    entsperrt = false
+    if (!datenort.loescheAktiveDaten().ok) return { ok: false, meldung: 'Die Daten ließen sich nicht löschen (Datenordner nicht beschreibbar?).' }
+    gewechselt()
     return { ok: true }
   }
 
@@ -271,7 +343,10 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!m.ausweis) return { erreicht: false, anders: false }
     prueftGerade = true
     try {
+      const hier = datenort.ordner()
       const a = await frage({ aktion: 'pruefen' }, m.ausweis)
+      // Inzwischen ist ein anderes Konto dran: Schlüssel und Vermerk dieser Antwort gehören nicht in dessen Ordner.
+      if (datenort.ordner() !== hier) return { erreicht: false, anders: false }
       // Nicht erreichbar oder vorübergehend gestört: weiterarbeiten wie bisher, später noch einmal.
       if (!a || a.status === 429 || a.status >= 500) return { erreicht: false, anders: false }
       if (a.status === 401 || a.status === 403) {
@@ -281,7 +356,9 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
       }
       if (a.status !== 200 || typeof a.daten.schluessel !== 'string') return { erreicht: false, anders: false }
       const s = nimmSchluessel(a.daten.schluessel)
-      schreibe({ ...lies(), geprueft: new Date().toISOString(), hinweis: null })
+      datenort.merkeAktiv(a.daten.email, a.daten.kunde)
+      const jetzt = lies()
+      schreibe({ ...jetzt, email: adresseVon(a.daten, jetzt.email), geprueft: new Date().toISOString(), hinweis: null })
       // Neuer Schlüssel (Verlängerung, anderer Tarif oder Bezirk): alle Fenster zeigen den neuen Stand.
       const anders = s.ok && (s.neu || s.bezirkGewechselt !== null)
       if (anders) geaendert()
@@ -291,7 +368,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     }
   }
 
-  return { stand, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, pruefe }
+  return { stand, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, loescheDaten, pruefe }
 }
 
 module.exports = { richteKontoEin }

@@ -137,7 +137,7 @@ export const meldeGeraeteAb = async (kundeId: number) =>
 
 /** Was das Programm zurückbekommt. `status` ist der HTTP-Status der Antwort. */
 export type Antwort =
-  | { ok: true; token?: string; schluessel: string; email: string }
+  | { ok: true; token?: string; schluessel: string; email: string; /** Kundennummer — daran erkennt das Programm das Konto wieder, auch wenn sich die E-Mail-Adresse ändert (eigener Datenordner je Konto). */ kunde: number }
   | { ok: false; status: number; fehler: string; mussAendern?: boolean; falsch?: boolean }
 
 /** `falsch`: nur das Passwort stimmt nicht — der Rechner bleibt angemeldet. */
@@ -217,7 +217,7 @@ async function oeffne(konto: KontoZeile, s: { schluessel: string }, geraet: stri
   const token = randomBytes(32).toString('base64url')
   await zeilen('INSERT INTO konto_geraete (token_hash, konto_id, geraet) VALUES ($1, $2, $3)', [sha(token), konto.id, geraet.slice(0, 120)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, token, schluessel: s.schluessel, email: konto.email }
+  return { ok: true, token, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id }
 }
 
 export interface Anmeldedaten {
@@ -291,7 +291,7 @@ export async function entsperreGeraet(
   if (!('schluessel' in weiter)) return weiter
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, schluessel: weiter.schluessel, email: konto.email }
+  return { ok: true, schluessel: weiter.schluessel, email: konto.email, kunde: konto.kunde_id }
 }
 
 /** Die Hintergrundprüfung: Gilt der Ausweis noch, und welcher Schlüssel ist aktuell? */
@@ -302,7 +302,7 @@ export async function pruefeGeraet(token: string, region: string, signiere: (l: 
   const s = await aktuellerSchluessel(konto.kunde_id, region, signiere)
   if (!('schluessel' in s)) return nein(s.status, s.fehler)
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
-  return { ok: true, schluessel: s.schluessel, email: konto.email }
+  return { ok: true, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id }
 }
 
 /** Meldet einen Rechner ab (der Ausweis wird ungültig). */

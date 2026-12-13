@@ -10,7 +10,7 @@ import { sendeCode, signiere } from '@/lib/lizenzdienst'
  * Das Kundenkonto im Programm (`src/lib/admin/konten.ts`).
  *
  * Eine Adresse, mehrere Aktionen (POST, JSON):
- *   anmelden       { email, passwort, neu?, region, geraet }   → { token, schluessel, email }
+ *   anmelden       { email, passwort, neu?, region, geraet }   → { token, schluessel, email, kunde }
  *   entsperren     Bearer <Geräteausweis>, { passwort, neu?, region } → { schluessel, email }
  *                  (bei jedem Öffnen des Programms; 401 mit falsch: true = nur das Passwort falsch)
  *   pruefen        Bearer <Geräteausweis>, { region }          → { schluessel, email }
@@ -29,7 +29,7 @@ const KEIN_CACHE = { 'Cache-Control': 'no-store' }
 const text = (wert: unknown, max: number) => (typeof wert === 'string' ? wert.slice(0, max) : '')
 
 function antworte(a: Antwort): Response {
-  if (a.ok) return NextResponse.json({ ok: true, ...(a.token ? { token: a.token } : {}), schluessel: a.schluessel, email: a.email }, { headers: KEIN_CACHE })
+  if (a.ok) return NextResponse.json({ ok: true, ...(a.token ? { token: a.token } : {}), schluessel: a.schluessel, email: a.email, kunde: a.kunde }, { headers: KEIN_CACHE })
   return NextResponse.json({ fehler: a.fehler, ...(a.mussAendern ? { mussAendern: true } : {}), ...(a.falsch ? { falsch: true } : {}) }, { status: a.status, headers: KEIN_CACHE })
 }
 

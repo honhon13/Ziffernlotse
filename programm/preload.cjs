@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     code: (email) => ipcRenderer.invoke('konto:code', email),
     zuruecksetzen: (eingabe) => ipcRenderer.invoke('konto:zuruecksetzen', eingabe),
     abmelden: () => ipcRenderer.invoke('konto:abmelden'),
+    loescheDaten: () => ipcRenderer.invoke('konto:loescheDaten'),
     beiAenderung: (hoerer) => {
       ipcRenderer.on('konto:geaendert', () => hoerer())
     },

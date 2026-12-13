@@ -112,7 +112,7 @@ export interface Bruecke {
   }
   konto: {
     stand(): Promise<Kontostand>
-    /** Erste Anmeldung auf diesem Rechner (braucht Internet). */
+    /** Anmeldung mit E-Mail und Passwort (die erste auf diesem Rechner braucht Internet). Ist es ein anderes Konto als bisher, lädt das Fenster danach neu — mit dessen eigenen Daten. */
     anmelden(eingabe: { email: string; passwort: string; neu?: string }): Promise<Kontoergebnis>
     /** Die Willkommensmaske öffnen — mit Internet fragt der Dienst, sonst der lokale Hash. */
     entsperren(eingabe: { passwort: string; neu?: string }): Promise<Kontoergebnis>
@@ -124,6 +124,8 @@ export interface Bruecke {
     code(email: string): Promise<{ ok: boolean; meldung?: string }>
     zuruecksetzen(eingabe: { email: string; code: string; neu: string }): Promise<Kontoergebnis>
     abmelden(): Promise<{ ok: true }>
+    /** Abmelden und alles löschen, was dieses Konto auf diesem Rechner gespeichert hat. Das Fenster lädt danach neu. */
+    loescheDaten(): Promise<{ ok: boolean; meldung?: string }>
     beiAenderung(hoerer: () => void): void
   }
   meldung: {

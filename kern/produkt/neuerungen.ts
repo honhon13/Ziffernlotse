@@ -373,6 +373,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-13-daten-je-konto',
+    datum: '2026-12-13',
+    art: 'funktion',
+    kurz: 'Jedes Kundenkonto hat auf dem Rechner jetzt seine eigenen Daten. Meldet sich auf der Willkommensmaske über „Anderes Konto anmelden“ eine andere Praxis an, sieht sie nur ihre Einstellungen, Ärzte, Zifferneingabe und CON-Versionen.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#lizenz',
+        titel: 'Eigene Daten je Konto',
+        text: 'Ihre bisherigen Daten gehören Ihrem Konto und sind unverändert da. Unter „Kundenkonto“ entfernt „Daten dieses Kontos löschen“ alles, was Ihr Konto auf diesem Rechner gespeichert hat – Daten anderer Konten bleiben unberührt.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

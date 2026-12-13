@@ -6,7 +6,8 @@
  * Meldungen und der KI-Lotse.
  *
  * ── Speicher ────────────────────────────────────────────────────────────────
- * Eine Datei `zifferneingabe.json` im Datenordner des Programms. Darin stehen
+ * Eine Datei `zifferneingabe.json` im Datenordner des Kontos (`datenort.cjs`:
+ * jedes Kundenkonto hat auf dem Rechner seinen eigenen Ordner). Darin stehen
  * die eingetragenen Ziffern (Ziffer, Tag, Anzahl, Prüfzeit) — kein Patient,
  * kein Name. Sie bleibt beim Schließen und bei Updates erhalten. Geschrieben
  * wird erst in eine Nebendatei und dann umbenannt; der Stand davor bleibt als
@@ -37,7 +38,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
-const { entferneLizenz, lizenzstand, meldeAusweis, uebernimmSchluessel } = require('./lizenz.cjs')
+const datenort = require('./datenort.cjs')
+const { entferneLizenz, lizenzstand, meldeAusweis, pruefeSchluesselVorab, uebernimmSchluessel } = require('./lizenz.cjs')
 const { richteKiEin } = require('./ki-lokal.cjs')
 const { richteKontoEin } = require('./konto.cjs')
 const { richtePaketeEin } = require('./pakete.cjs')
@@ -46,8 +48,8 @@ const MAX_SPEICHER_BYTES = 8 * 1024 * 1024
 
 // ── Speicher ─────────────────────────────────────────────────────────────────
 
-const speicherdatei = () => path.join(app.getPath('userData'), 'zifferneingabe.json')
-const vorherdatei = () => path.join(app.getPath('userData'), 'zifferneingabe.vorher.json')
+const speicherdatei = () => path.join(datenort.ordner(), 'zifferneingabe.json')
+const vorherdatei = () => path.join(datenort.ordner(), 'zifferneingabe.vorher.json')
 
 function leseDatei(datei) {
   try {
@@ -95,7 +97,7 @@ function schreibeZiffern(daten) {
 // Reihenfolge der Reiter, Startansicht, Darstellung — eine kleine Datei im
 // Datenordner. Was darin gilt, entscheidet die Oberfläche (sie liest tolerant).
 
-const einstellungsdatei = () => path.join(app.getPath('userData'), 'einstellungen.json')
+const einstellungsdatei = () => path.join(datenort.ordner(), 'einstellungen.json')
 
 /**
  * Schreibt die Einstellungen. Die Ärzte (`aerzte`) schreibt nur `aerzte:speichere`
@@ -159,6 +161,10 @@ function pruefeMeldung(roh) {
 }
 
 function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
+  // Nur im Entwicklungslauf: Proben, die nicht um die Anmeldung gehen, laufen ohne Kundenkonto (wie ein Bau ohne Dienst).
+  const kontodienst = !app.isPackaged && process.env.ZL_PROBE_OHNE_KONTO === '1' ? null : dienst
+  // Mit Kundenkonto hat jedes Konto seinen eigenen Datenordner; ein Bestand von früher zieht jetzt um.
+  datenort.richteDatenortEin({ konten: kontodienst !== null })
   /** Der eingestellte KV-Bezirk — eine Lizenz gilt je Bezirk. */
   const bezirk = () => kern.leseProfil(leseDatei(einstellungsdatei())?.profil).region
   // Nur die eigene Seite des Programms darf die Brücke benutzen.
@@ -179,7 +185,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('ziffern:lade', nur(() => leseZiffern()))
   ipcMain.handle('ziffern:speichere', nur((_e, daten) => schreibeZiffern(daten)))
 
-  richtePaketeEin({ ipcMain, nur, einstellungen: () => leseDatei(einstellungsdatei()) })
+  const pakete = richtePaketeEin({ ipcMain, nur, einstellungen: () => leseDatei(einstellungsdatei()) })
 
   ipcMain.handle('einstellungen:lade', nur(() => leseDatei(einstellungsdatei())))
   ipcMain.handle('einstellungen:speichere', nur((_e, daten) => schreibeEinstellungen(daten)))
@@ -197,15 +203,24 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
       suchtGerade = false
     }
   }))
-  ipcMain.handle('programm:oeffneDatenordner', nur(async () => ({ ok: (await shell.openPath(app.getPath('userData'))) === '' })))
+  ipcMain.handle('programm:oeffneDatenordner', nur(async () => ({ ok: (await shell.openPath(datenort.ordner())) === '' })))
 
   ipcMain.handle('lizenz:stand', nur(() => ({ ...lizenzstand(bezirk()), dienst: dienst !== null })))
   // ── Kundenkonto (konto.cjs) ────────────────────────────────────────────────
   // Die vierte Ausnahme vom „kein Netzwerk": die Anmeldung mit E-Mail und
   // Passwort und danach gelegentlich eine Prüfung im Hintergrund.
   const konto = richteKontoEin({
-    // Nur im Entwicklungslauf: Proben, die nicht um die Anmeldung gehen, laufen ohne Kundenkonto (wie ein Bau ohne Dienst).
-    dienst: !app.isPackaged && process.env.ZL_PROBE_OHNE_KONTO === '1' ? null : dienst,
+    dienst: kontodienst,
+    pruefeVorab: pruefeSchluesselVorab,
+    // Ein anderes Konto ist dran (oder die Daten des Kontos sind gelöscht): Nichts von der Praxis davor
+    // bleibt im Arbeitsspeicher oder im Fenster — Zwischenspeicher leeren, Fenster neu laden.
+    gewechselt: () => {
+      pakete.vergiss()
+      setImmediate(async () => {
+        await session.defaultSession.clearStorageData({ storages: ['localstorage'] }).catch(() => {})
+        for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.reload()
+      })
+    },
     bezirk,
     uebernimm: uebernimmSchluessel,
     entferne: () => entferneLizenz(bezirk()),
@@ -225,6 +240,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('konto:code', nur((_e, email) => konto.code(email)))
   ipcMain.handle('konto:zuruecksetzen', nur((_e, eingabe) => konto.zuruecksetzen(eingabe)))
   ipcMain.handle('konto:abmelden', nur(() => konto.abmelden()))
+  ipcMain.handle('konto:loescheDaten', nur(() => konto.loescheDaten()))
   // Kurz nach dem Start und danach alle sechs Stunden mit dem Admin abgleichen (Tarif, Laufzeit, Bezirk, Sperre).
   // Nur im Entwicklungslauf lässt sich der Takt verkürzen (`probe-konto.cjs`).
   const takt = (!app.isPackaged && Number(process.env.ZL_PROBE_PRUEFTAKT)) || 6 * 60 * 60 * 1000

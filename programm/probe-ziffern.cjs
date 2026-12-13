@@ -162,7 +162,16 @@ dienst.listen(0, '127.0.0.1', () => {
     const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
     const taste = (auswahl, name) => js(`document.querySelector(${JSON.stringify(auswahl)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`)
     const text = () => js(`document.getElementById('wurzel').innerText`)
-    const datei = () => JSON.parse(fs.readFileSync(path.join(ordner, 'zifferneingabe.json'), 'utf8'))
+    // Mit Kundenkonto liegen die Daten im Ordner des Kontos (`datenort.cjs`) — `konten.json` sagt, welcher dran ist.
+    const kontoordner = () => {
+      try {
+        const aktiv = JSON.parse(fs.readFileSync(path.join(ordner, 'konten.json'), 'utf8')).aktiv
+        return aktiv ? path.join(ordner, 'konten', aktiv) : ordner
+      } catch {
+        return ordner
+      }
+    }
+    const datei = () => JSON.parse(fs.readFileSync(path.join(kontoordner(), 'zifferneingabe.json'), 'utf8'))
     let bildnummer = 0
     const bild = async (name) => {
       if (!process.env.ZL_PROBE_BILDER) return
@@ -174,7 +183,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
     const lizenzdatei = () => {
       try {
-        return JSON.parse(fs.readFileSync(path.join(ordner, 'lizenz.json'), 'utf8'))
+        return JSON.parse(fs.readFileSync(path.join(kontoordner(), 'lizenz.json'), 'utf8'))
       } catch {
         return {}
       }
@@ -229,7 +238,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await stelleUm(ANDERER_BEZIRK)
         await bis(`document.getElementById('profil-region').value === 'kvno'`, 'nach der Umstellung im Admin zeigt das Programm den neuen KV-Bezirk')
         await warte(300)
-        pruefe(JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8')).profil.region === 'kvno', 'der neue KV-Bezirk steht in den Einstellungen')
+        pruefe(JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8')).profil.region === 'kvno', 'der neue KV-Bezirk steht in den Einstellungen')
         pruefe(lizenzdatei().schluessel === ANDERER_BEZIRK, 'der Schlüssel vom Dienst liegt im Datenordner')
       } else if (zweiter) {
         // Nach dem Neustart: Willkommensmaske mit dem Konto, nur das Passwort fehlt.
@@ -292,7 +301,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#einrichtung-fertig')
         await bis(`!document.querySelector('dialog.einrichtung')`, 'nach „Später hochladen" ist die Einrichtung geschlossen')
         await warte(300)
-        const eingerichtet = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        const eingerichtet = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8'))
         pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
         pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'der Praxisname steht in der Seitenleiste')
         pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz des Testkontos gilt')
@@ -455,7 +464,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.getElementById('wurzel').innerText.includes('auf dem neuesten Stand')`, '„Nach Updates suchen" antwortet')
         await bild('einstellungen-geaendert')
         await warte(300)
-        const gespeichert = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        const gespeichert = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8'))
         pruefe(gespeichert.reihenfolge.join() === 'ziffern,dateiupload,pruefung,faellig,vorhaltepauschale,pruefzeiten,bilanz,regelwerk' && gespeichert.ausgeblendet.join() === 'regelwerk' && gespeichert.schmal === true && gespeichert.start === 'ziffern', 'die Einstellungen stehen in der Datei')
 
         // Das Fenster selbst hat weiter kein Netz.

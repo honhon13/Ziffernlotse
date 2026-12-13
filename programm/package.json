@@ -24,6 +24,7 @@
       "main.cjs",
       "aktualisierung.cjs",
       "dienste.cjs",
+      "datenort.cjs",
       "konto.cjs",
       "lizenz.cjs",
       "pakete.cjs",

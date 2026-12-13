@@ -11,6 +11,7 @@
  * wo es liegt.
  *
  * ── Ablage ──────────────────────────────────────────────────────────────────
+ * (im Datenordner des Kontos, `datenort.cjs`)
  *   pakete/bestand.json         Versionen, Dateiangaben, Erledigt-Haken je Version
  *   pakete/dateien/<summe>.dat  der Inhalt jeder Datei, einmal je Prüfsumme
  *                               (ein Quartal, das in v02 und v03 gleich ist,
@@ -32,6 +33,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const kern = require('./erzeugt/kern.cjs')
+const datenort = require('./datenort.cjs')
 
 const MAX_DATEI_BYTES = 80 * 1024 * 1024
 const MAX_DATEIEN = 12
@@ -39,10 +41,10 @@ const MAX_DATEIEN = 12
 /** Windows: mit dem Schutz des Benutzerkontos verschlüsseln. */
 const verschluesselt = () => process.platform === 'win32' && safeStorage.isEncryptionAvailable()
 
-const ordner = () => path.join(app.getPath('userData'), 'pakete')
+const ordner = () => path.join(datenort.ordner(), 'pakete')
 const bestandsdatei = () => path.join(ordner(), 'bestand.json')
 const ablage = (pruefsumme) => path.join(ordner(), 'dateien', `${String(pruefsumme).replace(/[^0-9a-f]/gi, '').slice(0, 64)}.dat`)
-const altordner = () => path.join(app.getPath('userData'), 'abrechnungen')
+const altordner = () => path.join(datenort.ordner(), 'abrechnungen')
 
 function schreibeAtomar(ziel, inhalt) {
   fs.mkdirSync(path.dirname(ziel), { recursive: true, mode: 0o700 })
@@ -365,7 +367,14 @@ function erzeugeSpeicher({ einstellungen }) {
     }
   }
 
-  return { stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, setzeFaelligAus, bilanz, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
+  /** Ein anderes Konto ist dran: Nichts von der Praxis davor bleibt im Arbeitsspeicher. */
+  function vergiss() {
+    bestand = null
+    fluechtig.clear()
+    befundspeicher.clear()
+  }
+
+  return { vergiss, stand, hochladen, aktiviere, kommentiere, ladePaket, setzeErledigt, loescheErledigt, vergleiche, setzeFaelligAus, bilanz, migriere, sichere, nurImArbeitsspeicher, loescheAlle }
 }
 
 /** Meldet die Aufrufe an; `nur` lässt nur die eigene Seite des Programms durch. */

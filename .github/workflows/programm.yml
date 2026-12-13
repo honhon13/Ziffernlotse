@@ -313,9 +313,12 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/neuerungsprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-neuerungen.cjs 2>&1 | tee probe11.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE NEUERUNGEN: in Ordnung" probe11.log
-          # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden (probe-konto.cjs).
+          # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden, zweite Praxis am selben Rechner (probe-konto.cjs).
           npx electron probe-konto.cjs 2>&1 | tee probe14.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE KONTO: in Ordnung" probe14.log
+          # Daten je Konto: Ein Bestand von früher zieht in den Ordner des angemeldeten Kontos, eine andere Praxis sieht ihn nicht.
+          ZL_PROBE_PHASE=alt npx electron probe-konto.cjs 2>&1 | tee probe14b.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14b.log
           # KI-Lotse: Sprachmodell laden (fortsetzen, Prüfsumme), Vorschlag erklären, übernehmen, nachfragen, entfernen (probe-ki.cjs).
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-ki.cjs 2>&1 | tee probe15.log | grep -E "^gut|^FEHLT|PROBE" || true
