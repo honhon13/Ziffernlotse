@@ -22,8 +22,6 @@ import { k as konto, kontoabschnitt, ladeKonto, oeffneAnmeldung } from './konto'
 
 export const l = {
   stand: null as Lizenzauskunft | null,
-  kiAuskunft: null as { gut: boolean; text: string } | null,
-  kiPrueft: false,
 }
 
 export async function ladeLizenz(): Promise<void> {
@@ -36,8 +34,6 @@ export async function ladeLizenz(): Promise<void> {
 
 /** Prüfung und Zifferneingabe sind gesperrt. Ohne Hauptprozess (Entwicklung im Browser) nie. */
 export const gesperrt = (): boolean => l.stand?.gesperrt === true
-/** Die KI-Frage steht zur Verfügung: Die Lizenz enthält sie, und dieser Bau kennt einen Dienst. */
-export const kiFrei = (): boolean => l.stand?.ki === true && l.stand.dienst
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 const tage = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`)
@@ -157,8 +153,8 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
         h('dd', {}, s.tarif ? tarif(s.tarif).name : ''),
         h('dt', {}, 'Gültig bis'),
         h('dd', {}, TT_MM_JJJJ(s.bis!)),
-        h('dt', {}, 'KI-Frage'),
-        h('dd', {}, s.ki ? (s.dienst ? 'enthalten' : 'enthalten — in dieser Fassung des Programms aber ohne Dienst') : s.zustand === 'aktiv' ? `nicht enthalten (nur im Tarif ${tarif('pro').name})` : 'ruht, bis die Lizenz verlängert ist')
+        h('dt', {}, 'KI-Lotse'),
+        h('dd', {}, 'enthalten — läuft auf diesem Rechner (Zifferneingabe)')
       )
     )
   } else if (s.unpassend) {
@@ -176,39 +172,6 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
   })
   if (kontoTeil) karte.append(kontoTeil)
 
-  if (s.ki && s.dienst) {
-    karte.append(
-      h(
-        'div',
-        { class: 'leiste unten' },
-        h(
-          'button',
-          {
-            id: 'ki-pruefen',
-            class: 'knopf',
-            disabled: l.kiPrueft,
-            click: () => {
-              l.kiPrueft = true
-              zeichne()
-              void (window.ziffernlotse?.lizenz.pruefeKi() ?? Promise.resolve({ ok: false, meldung: 'Nicht verfügbar.' }))
-                .catch(() => ({ ok: false, meldung: 'Der Dienst ließ sich nicht fragen.' }) as { ok: boolean; meldung?: string; eingerichtet?: boolean })
-                .then((antwort) => {
-                  l.kiPrueft = false
-                  l.kiAuskunft = antwort.ok
-                    ? antwort.eingerichtet === false
-                      ? { gut: false, text: 'Der Dienst nimmt die Lizenz an, die KI ist dort aber noch nicht eingerichtet.' }
-                      : { gut: true, text: 'Der Dienst nimmt die Lizenz an. Die KI-Frage steht in der Zifferneingabe bereit.' }
-                    : { gut: false, text: antwort.meldung ?? 'Der Dienst nimmt die Lizenz nicht an.' }
-                  zeichne('ki-pruefen')
-                })
-            },
-          },
-          l.kiPrueft ? 'Frage den Dienst …' : 'KI-Verbindung prüfen'
-        )
-      )
-    )
-  }
-  if (l.kiAuskunft) karte.append(h('p', { class: l.kiAuskunft.gut ? 'erfolg' : 'warnung', role: 'status' }, l.kiAuskunft.text))
   return karte
 }
 
@@ -335,7 +298,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
         'div',
         { class: 'sicher eng' },
         h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten —, mit Kundenkonto die Anmeldung und, auf Knopfdruck, der Text einer KI-Frage, falls Ihre Lizenz sie enthält.')
+        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten —, mit Kundenkonto die Anmeldung und, wenn Sie den KI-Lotsen einrichten, einmal der Download seines Sprachmodells. Der KI-Lotse selbst rechnet auf diesem Rechner.')
       ),
       h(
         'label',

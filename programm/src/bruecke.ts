@@ -12,18 +12,37 @@ export interface Lizenzauskunft extends Lizenzstand {
   unpassend: boolean
   /** Diese Fassung des Programms kann Lizenzen prüfen. */
   annahme: boolean
-  /** In dieser Fassung ist ein Dienst für Updates und KI eingerichtet. */
+  /** In dieser Fassung ist ein Dienst für Updates und Kundenkonto eingerichtet. */
   dienst: boolean
 }
 
-/** Ein Stück der KI-Antwort, wie der Hauptprozess es durchreicht. */
+/** Ein Stück der Antwort des KI-Lotsen, wie der Hauptprozess es durchreicht (`ki-lokal.cjs`). */
 export interface Antwortstueck {
-  art: 'text' | 'suche' | 'quellen' | 'ende' | 'fehler'
+  art: 'status' | 'text' | 'ende' | 'fehler'
   text?: string
-  anfrage?: string
-  quellen?: { titel: string }[]
   vollstaendig?: boolean
+  /** Bei `ende`: wie lange die Antwort gedauert hat. */
+  sekunden?: number
   meldung?: string
+}
+
+/** Der Stand des Sprachmodells auf diesem Rechner. */
+export interface KiStand {
+  zustand: 'fehlt' | 'laedt' | 'bereit' | 'fehler'
+  geladen: number
+  gesamt: number
+  prozent: number
+  modell: string
+  herkunft: string
+  meldung: string | null
+  /** Das Modell ist gerade im Arbeitsspeicher — die nächste Antwort kommt ohne Start. */
+  aktiv: boolean
+}
+
+/** Was an das Modell geht: Anweisung samt Angaben (`kern/ziffernvorschlag/lotse.ts`) und das Gespräch. */
+export interface Lotsenanfrage {
+  system: string
+  nachrichten: { rolle: 'nutzer' | 'assistent'; text: string }[]
 }
 
 /** Versionen und welche aktiv ist. `speichert`: liegen sie auf der Platte oder nur im Arbeitsspeicher? */
@@ -90,8 +109,6 @@ export interface Bruecke {
   }
   lizenz: {
     stand(): Promise<Lizenzauskunft>
-    /** Fragt den Dienst, ob er die Lizenz für die KI annimmt. */
-    pruefeKi(): Promise<{ ok: boolean; meldung?: string; eingerichtet?: boolean }>
   }
   konto: {
     stand(): Promise<Kontostand>
@@ -122,10 +139,18 @@ export interface Bruecke {
       umgebung: { ansicht: string; lizenz: string; ebm: string; fenster: string }
     }): Promise<{ ok: true; nr: number } | { ok: false; meldung?: string }>
   }
+  /** Der KI-Lotse — ein Sprachmodell auf diesem Rechner. */
   ki: {
-    frage(id: number, verlauf: { rolle: 'nutzer' | 'assistent'; text: string }[], gruendlich: boolean): Promise<{ ok: boolean }>
+    stand(): Promise<KiStand>
+    /** Lädt das Sprachmodell einmal herunter (oder setzt fort). */
+    laden(): Promise<{ ok: boolean; meldung?: string }>
+    ladenAbbrechen(): Promise<{ ok: boolean }>
+    /** Löscht das Sprachmodell vom Rechner. */
+    entfernen(): Promise<{ ok: boolean }>
+    frage(id: number, anfrage: Lotsenanfrage): Promise<{ ok: boolean }>
     abbrich(id: number): Promise<{ ok: boolean }>
     beiAusgabe(hoerer: (id: number, ausgabe: Antwortstueck) => void): void
+    beiStand(hoerer: (stand: KiStand) => void): void
   }
 }
 

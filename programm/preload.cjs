@@ -21,7 +21,9 @@
  *              Passwort), Code für ein neues Passwort anfordern, abmelden,
  *              den Stand erfahren und hören, wenn er sich ändert — den
  *              Ausweis des Rechners sieht das Fenster nicht
- *   ki         eine Frage stellen, abbrechen, die Antwort Stück für Stück hören
+ *   ki         der KI-Lotse auf diesem Rechner: Stand, Sprachmodell laden oder
+ *              entfernen, eine Frage stellen, abbrechen, die Antwort Stück für
+ *              Stück hören
  *   meldung    ein Bild dieses Fensters aufnehmen, einen Fehler oder Wunsch senden
  *
  * Was jeder Aufruf annimmt, prüft der Hauptprozess (`dienste.cjs`).
@@ -67,7 +69,6 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
   },
   lizenz: {
     stand: () => ipcRenderer.invoke('lizenz:stand'),
-    pruefeKi: () => ipcRenderer.invoke('lizenz:pruefeKi'),
   },
   konto: {
     stand: () => ipcRenderer.invoke('konto:stand'),
@@ -88,10 +89,17 @@ contextBridge.exposeInMainWorld('ziffernlotse', {
     sende: (meldung) => ipcRenderer.invoke('meldung:sende', meldung),
   },
   ki: {
-    frage: (id, verlauf, gruendlich) => ipcRenderer.invoke('ki:frage', id, verlauf, gruendlich),
+    stand: () => ipcRenderer.invoke('ki:stand'),
+    laden: () => ipcRenderer.invoke('ki:laden'),
+    ladenAbbrechen: () => ipcRenderer.invoke('ki:ladenAbbrechen'),
+    entfernen: () => ipcRenderer.invoke('ki:entfernen'),
+    frage: (id, anfrage) => ipcRenderer.invoke('ki:frage', id, anfrage),
     abbrich: (id) => ipcRenderer.invoke('ki:abbruch', id),
     beiAusgabe: (hoerer) => {
       ipcRenderer.on('ki:ausgabe', (_ereignis, id, ausgabe) => hoerer(id, ausgabe))
+    },
+    beiStand: (hoerer) => {
+      ipcRenderer.on('ki:stand', (_ereignis, stand) => hoerer(stand))
     },
   },
 })

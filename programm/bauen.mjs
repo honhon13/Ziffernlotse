@@ -9,8 +9,8 @@
 // ── Die Adresse des Dienstes ────────────────────────────────────────────────
 // `ZIFFERNLOTSE_DIENST` (im Workflow: die Repository-Variable gleichen Namens),
 // zum Beispiel https://ziffernlotse.de. Fehlt sie, baut das Programm trotzdem:
-// Es prüft dann wie gewohnt lokal, sucht aber nicht nach Updates und bietet
-// keine KI-Frage an.
+// Es prüft dann wie gewohnt lokal, sucht aber nicht nach Updates und kennt
+// kein Kundenkonto. (Der KI-Lotse läuft auf dem Rechner und braucht den Dienst nicht.)
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -53,4 +53,4 @@ if (dienst && !/^https:\/\/[a-z0-9.-]+$/i.test(dienst)) throw new Error(`ZIFFERN
 const lizenzZusatz = (process.env.ZIFFERNLOTSE_LIZENZ_ZUSATZ || '').split(',').map((s) => s.trim()).filter(Boolean)
 for (const s of lizenzZusatz) if (!/^[A-Za-z0-9+/]{43}=$/.test(s)) throw new Error(`ZIFFERNLOTSE_LIZENZ_ZUSATZ: kein öffentlicher Lizenzschlüssel: „${s.slice(0, 60)}".`)
 writeFileSync(join(hier, 'app', 'stand.json'), `${JSON.stringify(lizenzZusatz.length ? { ebm, dienst, lizenzZusatz } : { ebm, dienst })}\n`)
-console.log(`Gebaut: Version ${version}, EBM ${ebm.stand}, Dienst ${dienst ?? '— (keine Updates, keine KI)'}${lizenzZusatz.length ? `, ${lizenzZusatz.length} zusätzliche(r) Lizenzschlüssel (Staging)` : ''}.`)
+console.log(`Gebaut: Version ${version}, EBM ${ebm.stand}, Dienst ${dienst ?? '— (keine Updates, kein Kundenkonto)'}${lizenzZusatz.length ? `, ${lizenzZusatz.length} zusätzliche(r) Lizenzschlüssel (Staging)` : ''}.`)

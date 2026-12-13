@@ -249,6 +249,16 @@ jobs:
           rm -rf "$ziel"
           echo "Einzug und Übergabe in Ordnung (Info.plist $stempel)."
 
+      - name: Laufzeit des KI-Lotsen im Paket
+        # llama.cpp (node-llama-cpp) muss ausgepackt neben app.asar liegen, für genau diese Plattform —
+        # ohne die CUDA-Fassungen, die die Installationsdatei nur aufblähen würden.
+        run: |
+          ausgepackt="$(find ausgabe -type d -name 'app.asar.unpacked' | head -1)"
+          test -n "$ausgepackt"
+          ls "$ausgepackt/node_modules/@node-llama-cpp/"
+          if [ "${{ matrix.ziel }}" = "mac" ]; then test -d "$ausgepackt/node_modules/@node-llama-cpp/mac-arm64-metal/bins"; else test -d "$ausgepackt/node_modules/@node-llama-cpp/win-x64/bins"; fi
+          if ls "$ausgepackt/node_modules/@node-llama-cpp/" | grep -q cuda; then echo "CUDA-Fassung im Paket"; exit 1; fi
+
       - name: Probe der Aktualisierung im Fenster
         # Das echte Programm gegen einen Nachbau des Produktdienstes: Klick auf
         # „Update installieren", und die Leiste muss jeden Schritt zeigen (programm/probe.cjs).
@@ -257,7 +267,7 @@ jobs:
           grep -q "PROBE: in Ordnung" probe.log
           ZL_PROBE_FEHLER=1 npx electron probe.cjs 2>&1 | tee probe2.log | grep -E "LEISTE|KLICK|PROBE" || true
           grep -q "PROBE: in Ordnung" probe2.log
-          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz eintragen, KI fragen — dann Neustart mit demselben
+          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz vom Dienst — dann Neustart mit demselben
           # Datenordner: Die Einträge müssen noch da sein, und „Werte zurücksetzen" leert sie.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/ziffernprobe"; rm -rf "$ZL_PROBE_ORDNER"
           npx electron probe-ziffern.cjs 2>&1 | tee probe3.log | grep -E "^gut|^FEHLT|PROBE" || true
@@ -306,6 +316,13 @@ jobs:
           # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden (probe-konto.cjs).
           npx electron probe-konto.cjs 2>&1 | tee probe14.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE KONTO: in Ordnung" probe14.log
+          # KI-Lotse: Sprachmodell laden (fortsetzen, Prüfsumme), Vorschlag erklären, übernehmen, nachfragen, entfernen (probe-ki.cjs).
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-ki.cjs 2>&1 | tee probe15.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe15.log
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe2"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          ZL_PROBE_PHASE=pruefsumme npx electron probe-ki.cjs 2>&1 | tee probe16.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe16.log
 
       - name: Probe der stillen Einrichtung (Windows)
         if: matrix.ziel == 'win'
