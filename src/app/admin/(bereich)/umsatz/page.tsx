@@ -170,14 +170,14 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
           </div>
         ) : (
           <p className="leer" style={{ marginBottom: 14 }}>
-            Noch keine Kosten erfasst — etwa Vercel, Domain, Claude API, Neon, Resend, Zertifikate.
+            Noch keine Kosten erfasst — etwa Hetzner, Domain, Claude API, Zertifikate.
           </p>
         )}
         <form action={kostenSpeichern} className="formular">
           <div className="reihe drei">
             <label className="feld">
               Posten
-              <input type="text" name="bezeichnung" placeholder="z. B. Vercel Pro" required maxLength={120} />
+              <input type="text" name="bezeichnung" placeholder="z. B. Hetzner Server" required maxLength={120} />
             </label>
             <label className="feld">
               Betrag (€)

@@ -6,7 +6,7 @@
  *      (als Vorlage taugt jede vorhandene Seite; oben `await brauchtAdmin()`).
  *   2. Hier eine Zeile in der passenden Gruppe ergänzen.
  *
- * Links zu anderen Diensten (Paddle, Vercel, Resend …) lassen sich ohne Code
+ * Links zu anderen Diensten (Paddle, Hetzner …) lassen sich ohne Code
  * unter Einstellungen → Eigene Reiter anlegen.
  */
 

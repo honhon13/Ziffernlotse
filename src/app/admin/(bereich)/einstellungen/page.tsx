@@ -120,7 +120,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
       <div className="raster">
         <div className="karte">
           <h2>Eigene Reiter</h2>
-          <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>Links in der Seitenleiste, etwa zu Paddle, Vercel, Resend oder der Claude Console.</p>
+          <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>Links in der Seitenleiste, etwa zu Paddle, Hetzner oder der Claude Console.</p>
           {reiter.length ? (
             <div className="tabelle" style={{ marginBottom: 14 }}>
               <table>

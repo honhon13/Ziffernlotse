@@ -62,7 +62,7 @@ Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/d
 | Konfiguration aus `deploy/` geändert | Datei nach `/opt/ziffernlotse/` kopieren, `docker compose up -d`. |
 | Sicherung zurückspielen | Siehe Kopf von `deploy/sichern.sh`. |
 
-**Länder bei Downloads:** Bei Vercel kam das Land aus einem Kopf von Vercel. Auf dem eigenen Server gibt es das nicht — die Zählung führt das Land leer. Steht später Cloudflare davor, liefert es das Land (`deploy/Caddyfile`, Kopf X-Land); dann aber Caddy die Adressen von Cloudflare als vertrauenswürdig eintragen, sonst zählen die Bremsen alle Besucher als einen.
+**Länder bei Downloads:** Auf dem eigenen Server gibt es keine Quelle für das Land — die Zählung führt es leer. Steht später Cloudflare davor, liefert es das Land (`deploy/Caddyfile`, Kopf X-Land); dann aber Caddy die Adressen von Cloudflare als vertrauenswürdig eintragen, sonst zählen die Bremsen alle Besucher als einen.
 
 **Was der Server ist:** Auf ihm liegt `LIZENZ_PRIVAT`, und der Dienst nennt dem Programm die Prüfsummen der Updates. Wer den Server übernimmt, kann Lizenzen ausstellen und bestimmen, was in den Praxen installiert wird. Deshalb: Anmeldung nur per Schlüssel, keine weiteren Dienste auf der Maschine, Updates automatisch, `.env`-Dateien nur für `deploy` lesbar.
 
@@ -91,7 +91,7 @@ Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Re
 3. **Client-Token** (Developer tools → Authentication → Client-side tokens) → `PADDLE_CLIENT_TOKEN`.
 4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Abos, Kunden und Firmen → `PADDLE_API_KEY`.
 5. **Webhook** (Developer tools → Notifications): Ziel `https://<Dienst>/api/paddle/webhook`, Ereignisse `transaction.completed`, für den Adminbereich zusätzlich alle `subscription.*` (Kündigungen, nächste Zahlung) und `adjustment.created`/`adjustment.updated` (Erstattungen). Das Geheimnis → `PADDLE_WEBHOOK_SECRET`.
-6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` (Sensitive, nur Production). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
+6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` in `prod.env` (Staging hat ein eigenes Paar, Abschnitt 7). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
 7. **E-Mail mit dem Schlüssel:** über den eigenen Mailserver per SMTP: `SMTP_HOST`, `SMTP_PORT` (587 mit STARTTLS oder 465 mit TLS), `SMTP_BENUTZER`, `SMTP_PASSWORT`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ziffernlotse.de>`). Damit die Mails nicht im Spam landen: SPF der Domain muss den Mailserver erlauben, DKIM für die Domain einrichten.
 
 Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.

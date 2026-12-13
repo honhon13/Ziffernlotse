@@ -9,8 +9,8 @@ import { SCHEMA } from './schema'
  *
  * Ohne Variable, und nur beim Entwickeln (`npm run dev`, Tests), läuft eine
  * eingebaute Postgres (PGlite) mit Dateien unter `.daten/` — ohne etwas
- * einzurichten. Im Betrieb (Vercel, oder `NODE_ENV=production` wie im
- * Container auf dem Server) ohne Variable ist die Datenbank „nicht
+ * einzurichten. Im Betrieb (`NODE_ENV=production`, wie im Container auf dem
+ * Server) ohne Variable ist die Datenbank „nicht
  * eingerichtet": Der Adminbereich sagt das, `/api/gesund` meldet 503, und
  * Webhook, Download und KI-Frage laufen weiter, nur ohne Erfassung. So landen
  * Kundendaten nie still in einem Ordner, den niemand sichert.
@@ -29,7 +29,6 @@ const adresse = () => process.env.DATABASE_URL?.trim() || process.env.POSTGRES_U
 
 /** Darf ohne `DATABASE_URL` die eingebaute Entwicklungsdatenbank laufen? */
 export function eingebauteErlaubt(umgebung: Record<string, string | undefined> = process.env): boolean {
-  if (umgebung.VERCEL) return false
   if (umgebung.NODE_ENV === 'production') return umgebung.ZL_EINGEBAUTE_DB === '1'
   return true
 }
