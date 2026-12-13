@@ -100,7 +100,8 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.querySelectorAll('[data-geheim]').length > 1`, 'nach dem Laden stehen Namen und Nummern als „geheim" markiert im Fenster')
       await bis(`!!document.querySelector('.kaefer')`, 'der Käfer steht unten rechts')
       const ort = await js(`(() => { const r = document.querySelector('.kaefer').getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)] })()`)
-      pruefe(ort[0] < 40 && ort[1] < 40, `der Käfer sitzt in der Ecke unten rechts (Abstand ${ort.join(' / ')} px)`)
+      // Unten bleibt Platz für die Fußleiste (aktive Version, Ärzte) — der Käfer sitzt knapp darüber.
+      pruefe(ort[0] < 40 && ort[1] < 100, `der Käfer sitzt in der Ecke unten rechts, über der Fußleiste (Abstand ${ort.join(' / ')} px)`)
       await js(`document.querySelector('.personknopf')?.click()`)
       await bis(`!!document.querySelector('dialog.patient[open]')`, 'das Patientenfenster ist offen')
       await foto('1-vorher.png')

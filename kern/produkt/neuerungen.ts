@@ -317,6 +317,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-13-neues-aussehen',
+    datum: '2026-12-13',
+    art: 'funktion',
+    kurz: 'Das Programm hat ein neues Aussehen: eine blaue Seitenleiste, kantigere Felder und kräftigere Farben. Die aktive Version und die Ärzte der Praxis stehen jetzt in einer Fußleiste am unteren Fensterrand und bleiben beim Blättern sichtbar.',
+    tour: [
+      {
+        ansicht: 'pruefung',
+        ziel: '#bezug',
+        titel: 'Version und Ärzte unten',
+        text: 'Die aktive Version und die Ärzte der Praxis stehen jetzt hier unten und bleiben beim Blättern sichtbar. Die Links rechts führen wie bisher zum Dateiupload und in die Einstellungen.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
