@@ -42,7 +42,7 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
         </a>
       </Seitenkopf>
       <Meldung suche={await searchParams} />
-      {gebuehrFehlt(kunde) ? <p className="meldung hinweis">Status „Kunde“, aber keine monatliche Gebühr gewählt — zählt darum nicht in der MRR. Unten unter Angaben Basis (50 €) oder Pro (80 €) wählen.</p> : null}
+      {gebuehrFehlt(kunde) ? <p className="meldung hinweis">Status „Kunde“, aber keine monatliche Gebühr gewählt — zählt darum nicht in der MRR. Unten unter Angaben die Gebühr der Lizenz wählen.</p> : null}
 
       <div className="karte">
         <div className="kopf2">

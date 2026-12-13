@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { alsTag, type Lizenz } from '@kern/produkt/lizenz'
-import { tarif, type TarifId } from '@kern/produkt/tarife'
+import { tarif, type GespeicherterTarif } from '@kern/produkt/tarife'
 import { STANDARDPROFIL, region as bezirk } from '@kern/produkt/regionen'
 
 /**
@@ -28,8 +28,14 @@ import { STANDARDPROFIL, region as bezirk } from '@kern/produkt/regionen'
  */
 
 export interface PaddlePreise {
-  basis: string
-  pro: string
+  /** Der Preis der einen Lizenz (`PADDLE_PREIS`). */
+  lizenz: string
+  /**
+   * Preise von vor der Umstellung auf eine Lizenz (`PADDLE_PREIS_BASIS`,
+   * `PADDLE_PREIS_PRO`), solange alte Abos noch verlängert werden. Optional.
+   */
+  basis?: string
+  pro?: string
 }
 
 /** Was die Website für die Kasse braucht — nichts davon ist geheim. */
@@ -42,10 +48,14 @@ export interface PaddleKasse {
 /** Die öffentliche Einrichtung aus der Umgebung, `null`, solange etwas fehlt. */
 export function ladeKasse(umgebung: Record<string, string | undefined> = process.env): PaddleKasse | null {
   const clientToken = umgebung.PADDLE_CLIENT_TOKEN?.trim()
+  const lizenz = umgebung.PADDLE_PREIS?.trim()
+  if (!clientToken || !lizenz) return null
+  const preise: PaddlePreise = { lizenz }
   const basis = umgebung.PADDLE_PREIS_BASIS?.trim()
   const pro = umgebung.PADDLE_PREIS_PRO?.trim()
-  if (!clientToken || !basis || !pro) return null
-  return { clientToken, sandbox: umgebung.PADDLE_UMGEBUNG?.trim() === 'sandbox', preise: { basis, pro } }
+  if (basis) preise.basis = basis
+  if (pro) preise.pro = pro
+  return { clientToken, sandbox: umgebung.PADDLE_UMGEBUNG?.trim() === 'sandbox', preise }
 }
 
 /**
@@ -73,7 +83,8 @@ export interface Kauf {
   transaktion: string
   /** Abo bei Paddle; daraus wird die Lizenznummer. */
   abo: string
-  tarif: TarifId
+  /** `lizenz` — oder `basis`/`pro`, wenn ein altes Abo zu seinem alten Preis verlängert wurde. */
+  tarif: GespeicherterTarif
   /** Letzter gültiger Tag der Lizenz: Ende des bezahlten Zeitraums. */
   bis: string
   /** Tag der Zahlung — fest, damit derselbe Kauf denselben Schlüssel ergibt. */
@@ -101,8 +112,9 @@ export function leseKauf(roh: unknown, preise: PaddlePreise): Kauf | null {
 
   const posten = Array.isArray(t.items) ? (t.items as Record<string, unknown>[]) : []
   const preisIds = posten.map((p) => (typeof p?.price_id === 'string' ? p.price_id : (p?.price as { id?: unknown } | undefined)?.id)).filter((id): id is string => typeof id === 'string')
-  // Pro geht vor: Bei einem Wechsel stehen beide Preise in der Transaktion.
-  const gewaehlt: TarifId | null = preisIds.includes(preise.pro) ? 'pro' : preisIds.includes(preise.basis) ? 'basis' : null
+  // Die neue Lizenz geht vor: Bei einem Wechsel stehen alter und neuer Preis in der Transaktion.
+  const hat = (id: string | undefined) => !!id && preisIds.includes(id)
+  const gewaehlt: GespeicherterTarif | null = hat(preise.lizenz) ? 'lizenz' : hat(preise.pro) ? 'pro' : hat(preise.basis) ? 'basis' : null
   if (!gewaehlt) return null
 
   const zeitraum = t.billing_period as { ends_at?: unknown } | null | undefined

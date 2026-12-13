@@ -149,7 +149,7 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
         h('dd', {}, s.kunde ?? ''),
         h('dt', {}, 'Lizenznummer'),
         h('dd', {}, s.nr),
-        h('dt', {}, 'Tarif'),
+        h('dt', {}, 'Lizenz'),
         h('dd', {}, s.tarif ? tarif(s.tarif).name : ''),
         h('dt', {}, 'Gültig bis'),
         h('dd', {}, TT_MM_JJJJ(s.bis!)),

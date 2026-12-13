@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 type Stand =
   | { art: 'laedt' }
-  | { art: 'fertig'; nr: string; kunde: string; bis: string; tarif: 'basis' | 'pro' }
+  | { art: 'fertig'; nr: string; kunde: string; bis: string; tarif: string }
   | { art: 'fehler'; text: string }
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
@@ -46,7 +46,7 @@ export function Abholung() {
   return (
     <>
       <p>
-        Ihre Lizenz <strong>{stand.tarif === 'pro' ? 'Pro' : 'Basis'}</strong> für <strong>{stand.kunde}</strong> gilt bis {TT_MM_JJJJ(stand.bis)}.
+        Ihre Lizenz <strong>Ziffernlotse</strong> für <strong>{stand.kunde}</strong> gilt bis {TT_MM_JJJJ(stand.bis)}.
       </p>
       <h2>So geht es weiter</h2>
       <ol>

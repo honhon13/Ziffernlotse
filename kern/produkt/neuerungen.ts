@@ -332,6 +332,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     ],
   },
   {
+    kennung: '2026-12-13-eine-lizenz',
+    datum: '2026-12-13',
+    art: 'funktion',
+    kurz: 'Es gibt nur noch eine Lizenz, und sie enthält alle Funktionen. Eine bisherige Basis- oder Pro-Lizenz stellt das Programm beim nächsten Abgleich von selbst um.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#lizenz',
+        titel: 'Eine Lizenz mit allem',
+        text: 'Hier sehen Sie Ihre Lizenz. Basis und Pro gibt es nicht mehr: Jede Lizenz enthält jetzt alle Funktionen, Sie müssen dafür nichts tun.',
+      },
+    ],
+  },
+  {
     kennung: '2026-12-13-ki-lotse',
     datum: '2026-12-13',
     art: 'funktion',

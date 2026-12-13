@@ -77,9 +77,8 @@ describe('Euro-Bilanz', () => {
   })
 
   it('stellt das zusätzliche Honorar neben den Lizenzpreis des Quartals', () => {
-    expect(lizenzvergleich({ umgesetztCent: 120_000 }, 'basis')).toEqual({ tarif: 'basis', angenommen: false, lizenzCent: 15_000, saldoCent: 105_000, faktor: 8 })
-    expect(lizenzvergleich({ umgesetztCent: 120_000 }, 'pro')).toMatchObject({ lizenzCent: 24_000, faktor: 5 })
-    // Ohne Lizenz (Testzeitraum): Basis als Maß, als Annahme gekennzeichnet.
-    expect(lizenzvergleich({ umgesetztCent: 0 }, null)).toEqual({ tarif: 'basis', angenommen: true, lizenzCent: 15_000, saldoCent: -15_000, faktor: null })
+    expect(lizenzvergleich({ umgesetztCent: 118_800 }, 'lizenz')).toEqual({ tarif: 'lizenz', angenommen: false, lizenzCent: 29_700, saldoCent: 89_100, faktor: 4 })
+    // Ohne Lizenz (Testzeitraum): der Lizenzpreis als Maß, als Annahme gekennzeichnet.
+    expect(lizenzvergleich({ umgesetztCent: 0 }, null)).toEqual({ tarif: 'lizenz', angenommen: true, lizenzCent: 29_700, saldoCent: -29_700, faktor: null })
   })
 })

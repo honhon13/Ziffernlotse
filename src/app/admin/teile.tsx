@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { STATUSTEXT, euro, type Lizenzstatus } from '@/lib/admin/kennzahlen'
 import { KUNDENSTATUS, type Kundenstatus } from '@/lib/admin/daten'
+import { ALTE_TARIFE, tarifName } from '@kern/produkt/tarife'
 import { MELDUNGSARTEN, MELDUNGSSTATUS, type Meldungsart, type Meldungsstatus } from '@/lib/meldung'
 
 /** Bausteine der Seiten im Adminbereich. */
@@ -60,7 +61,7 @@ const MELDUNGSFARBE: Record<Meldungsstatus, string> = { neu: 'blau', arbeit: 'wa
 export const MeldungsMarke = ({ status }: { status: Meldungsstatus }) => <span className={`stand ${MELDUNGSFARBE[status] ?? 'neutral'}`}>{MELDUNGSSTATUS[status] ?? status}</span>
 export const ArtMarke = ({ art }: { art: Meldungsart }) => <span className={`stand ${art === 'fehler' ? 'schlecht' : 'lila'}`}>{MELDUNGSARTEN[art] ?? art}</span>
 
-export const TarifMarke = ({ tarif }: { tarif: string }) => <span className={`stand ${tarif === 'pro' ? 'blau' : 'neutral'}`}>{tarif === 'pro' ? 'Pro' : 'Basis'}</span>
+export const TarifMarke = ({ tarif }: { tarif: string }) => <span className={`stand ${tarif in ALTE_TARIFE ? 'neutral' : 'blau'}`}>{tarifName(tarif)}</span>
 
 /** Säulen für eine Reihe von Werten (eine Reihe, darum ohne Legende — der Titel der Karte nennt sie). */
 export function Saeulen({ werte, format = (n) => String(n), beschriftung }: { werte: { name: string; wert: number; titel?: string }[]; format?: (n: number) => string; beschriftung: string }) {

@@ -10,7 +10,7 @@ import { STANDARDPROFIL, region as bezirk } from '@kern/produkt/regionen'
  *   1. die Unterschrift (dieselben öffentlichen Schlüssel wie im Programm),
  *   2. das Datum — eine abgelaufene Lizenz fragt nicht mehr, auch nicht in
  *      der Kulanzfrist des Programms,
- *   3. den Zusatz „KI" — also den Tarif Pro,
+ *   3. den Zusatz „KI" — in jeder Lizenz seit der Umstellung auf eine Lizenz,
  *   4. die Sperrliste `LIZENZ_GESPERRT` (Lizenznummern, durch Komma getrennt)
  *      — für gekündigte oder weitergegebene Lizenzen.
  *
@@ -32,7 +32,7 @@ export function pruefeKiAusweis(kopfzeile: string | null, oeffentlich: readonly 
   const heute = alsTag(jetzt)
   const stand = bewerte({ lizenz, ersterStart: heute, heute })
   if (stand.zustand !== 'aktiv') return { ok: false, status: 403, fehler: 'Die Lizenz ist abgelaufen. Die KI-Frage steht nach der Verlängerung wieder bereit.' }
-  if (!stand.ki) return { ok: false, status: 403, fehler: 'Die KI-Frage gehört zum Tarif Pro. Diese Lizenz ist eine Basis-Lizenz.' }
+  if (!stand.ki) return { ok: false, status: 403, fehler: 'Diese Lizenz enthält die KI-Frage noch nicht. Das Programm holt die vollständige Lizenz beim nächsten Abgleich.' }
   // Eine Lizenz gilt für genau einen Bezirk; ältere ohne Angabe für Westfalen-Lippe.
   const region = lizenz.regionen.find((r) => bezirk(r)?.verfuegbar) ?? STANDARDPROFIL.region
   return { ok: true, nr: lizenz.nr, region }
