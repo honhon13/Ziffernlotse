@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
 import { ladeSchluessel } from '@/lib/admin/daten'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { TT_MM_JJJJ, zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { schluesselStand } from '@/lib/lizenzdienst'
@@ -19,6 +20,7 @@ export default async function Schluessel({ searchParams }: { searchParams: Suche
   await brauchtAdmin()
   const liste = await ladeSchluessel(300)
   const stand = STAND[schluesselStand()]
+  const zusatz = oeffentlicheSchluessel().slice(LIZENZ_OEFFENTLICH.length)
 
   return (
     <>
@@ -48,6 +50,18 @@ export default async function Schluessel({ searchParams }: { searchParams: Suche
                     </span>
                   ))}
             </dd>
+            {zusatz.length > 0 && (
+              <>
+                <dt>Zusätzlich anerkannt (Staging, LIZENZ_OEFFENTLICH_ZUSATZ)</dt>
+                <dd>
+                  {zusatz.map((s) => (
+                    <span key={s} className="mono" style={{ display: 'block' }}>
+                      {s}
+                    </span>
+                  ))}
+                </dd>
+              </>
+            )}
           </dl>
           <p style={{ color: 'var(--tinte-3)', fontSize: 13.5, marginTop: 14 }}>
             Schlüsselwechsel: <span className="mono">npm run lizenz -- schluesselpaar --schluessel &lt;neue Datei&gt;</span>, dann LIZENZ_PRIVAT in prod.env auf dem Server ersetzen und den Dienst neu starten. Der private

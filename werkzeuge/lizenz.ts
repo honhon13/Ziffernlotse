@@ -10,6 +10,11 @@
  *       committen und pushen — ab dem nächsten Bau nimmt das Programm
  *       Lizenzen an.
  *
+ *   npm run lizenz -- schluesselpaar --staging
+ *       Ein eigenes Paar für Staging (~/.ziffernlotse/lizenz-staging.pem).
+ *       Ändert die Liste des Programms NICHT; gibt den öffentlichen Teil und
+ *       die nächsten Schritte aus (kern/produkt/zusatzschluessel.ts).
+ *
  *   npm run lizenz -- ausstellen --nr ZL-2026-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis|pro --region kvwl|kvno|…  (Kennungen in kern/produkt/regionen.ts)
  *       Gibt den Lizenzschlüssel aus, den die Praxis im Programm einträgt.
  *       Der Tarif bestimmt die Zusätze (Pro = mit KI-Frage, `kern/produkt/tarife.ts`).
@@ -46,7 +51,7 @@ function wert(name: string): string | undefined {
   return stelle >= 0 ? rest[stelle + 1] : undefined
 }
 const hat = (name: string) => rest.includes(`--${name}`)
-const privatdatei = () => wert('schluessel') ?? join(homedir(), '.ziffernlotse', 'lizenz-privat.pem')
+const privatdatei = () => wert('schluessel') ?? join(homedir(), '.ziffernlotse', hat('staging') ? 'lizenz-staging.pem' : 'lizenz-privat.pem')
 
 function ende(meldung: string): never {
   console.error(meldung)
@@ -61,6 +66,18 @@ if (befehl === 'schluesselpaar') {
   writeFileSync(datei, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 })
   chmodSync(datei, 0o600)
   const oeffentlich = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
+
+  if (hat('staging')) {
+    // Staging: die Liste des Programms bleibt unberührt (kern/produkt/zusatzschluessel.ts).
+    console.log(`Privater Schlüssel (Staging): ${datei}  (nur für Sie lesbar — nie weitergeben)`)
+    console.log(`Öffentlicher Schlüssel:       ${oeffentlich}`)
+    console.log('\nNächste Schritte (docs/betrieb.md, Abschnitt 7):')
+    console.log(`  1. staging.env:  LIZENZ_OEFFENTLICH_ZUSATZ=${oeffentlich}`)
+    console.log(`  2. staging.env:  LIZENZ_PRIVAT=<Ausgabe von: awk '{printf "%s\\\\n", $0}' ${datei}>`)
+    console.log(`  3. GitHub → Settings → Secrets and variables → Actions → Variables: LIZENZ_OEFFENTLICH_STAGING=${oeffentlich}`)
+    console.log('  4. Auf dem Server: docker compose up -d staging')
+    process.exit(0)
+  }
 
   // Den öffentlichen Schlüssel vorn in die Liste: Der neueste steht zuerst, ältere bleiben gültig.
   const bisher = readFileSync(LISTE, 'utf8')

@@ -30,7 +30,9 @@
 # `programm-v…` — das bekommen die Praxen. „beta" baut mit
 # `ZIFFERNLOTSE_DIENST_STAGING` und veröffentlicht `programm-beta-v…` als
 # Vorabversion: Nur der Staging-Dienst (PROGRAMM_KANAL=beta) bietet sie an,
-# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7).
+# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7). Nur „beta"
+# baut zusätzlich den öffentlichen Lizenzschlüssel von Staging ein
+# (Repository-Variable `LIZENZ_OEFFENTLICH_STAGING`).
 #
 # Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
 
@@ -60,6 +62,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       ebm: ${{ steps.version.outputs.ebm }}
       dienst: ${{ steps.version.outputs.dienst }}
+      lizenz_zusatz: ${{ steps.version.outputs.lizenz_zusatz }}
       vorsatz: ${{ steps.version.outputs.vorsatz }}
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +80,7 @@ jobs:
           KANAL: ${{ inputs.kanal || 'stabil' }}
           DIENST_PROD: ${{ vars.ZIFFERNLOTSE_DIENST }}
           DIENST_STAGING: ${{ vars.ZIFFERNLOTSE_DIENST_STAGING }}
+          LIZENZ_STAGING: ${{ vars.LIZENZ_OEFFENTLICH_STAGING }}
         # Jahr und Monat, dann die laufende Nummer des Laufs: 1.2611.7
         run: |
           echo "version=1.$(date -u +%y%m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
@@ -84,6 +88,9 @@ jobs:
           if [ "$KANAL" = "beta" ]; then
             if [ -z "$DIENST_STAGING" ]; then echo "Für den Kanal beta fehlt die Repository-Variable ZIFFERNLOTSE_DIENST_STAGING."; exit 1; fi
             echo "dienst=$DIENST_STAGING" >> "$GITHUB_OUTPUT"
+            # Der öffentliche Schlüssel von Staging: nur in Beta-Bauten, nie in einem Programm für die Praxen.
+            if [ -z "$LIZENZ_STAGING" ]; then echo "::warning::Repository-Variable LIZENZ_OEFFENTLICH_STAGING fehlt — das Beta-Programm nimmt keine Staging-Lizenzen an."; fi
+            echo "lizenz_zusatz=$LIZENZ_STAGING" >> "$GITHUB_OUTPUT"
             echo "vorsatz=programm-beta-v" >> "$GITHUB_OUTPUT"
           else
             echo "dienst=$DIENST_PROD" >> "$GITHUB_OUTPUT"
@@ -134,6 +141,7 @@ jobs:
     env:
       PROGRAMM_VERSION: ${{ needs.pruefen.outputs.version }}
       ZIFFERNLOTSE_DIENST: ${{ needs.pruefen.outputs.dienst }}
+      ZIFFERNLOTSE_LIZENZ_ZUSATZ: ${{ needs.pruefen.outputs.lizenz_zusatz }}
       # Nichts signieren und nichts veröffentlichen, was electron-builder von selbst versuchen würde.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
