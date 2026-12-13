@@ -1,7 +1,7 @@
 import { REGELN } from '@kern/kvabrechnung/regeln'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
+import { LIZENZ, TARIFE, preisJahr, preistext } from '@kern/produkt/tarife'
 import { REGIONSREGELN, STANDARDPROFIL, VERFUEGBARE_REGIONEN, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { NEUERUNGEN } from '@kern/produkt/neuerungen'
@@ -60,7 +60,7 @@ const REITER = [
     bild: 'ziffern',
     titel: 'Zifferneingabe mit Tagesprofil',
     text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
-    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Im Tarif Pro: die KI-Frage für unklare Fälle'],
+    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Die KI-Frage für unklare Fälle'],
   },
 ] as const
 
@@ -81,8 +81,7 @@ export default async function Startseite() {
   const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
   const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
   const bezirksnamen = new Intl.ListFormat('de', { type: 'conjunction' }).format(bezirke.map((r) => r.name))
-  const bestellen = (name: string) =>
-    a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
+  const bestellen = () => (a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz anfragen`)}` : '#preise')
   // Nur, was die herunterladbare Fassung schon kann: Einträge bis zu ihrem Tag.
   const fassungstag = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
   const neu = fassungstag ? NEUERUNGEN.filter((n) => n.art !== 'fehlerbehebung' && n.datum <= fassungstag).slice(-4).reverse() : []
@@ -106,7 +105,7 @@ export default async function Startseite() {
               </a>
             </div>
             <p className="klein">
-              Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
+              Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach {preistext(LIZENZ.preisMonat)} im Monat
             </p>
           </div>
           <div className="muster" aria-hidden="true">
@@ -219,7 +218,7 @@ export default async function Startseite() {
               <h3>Was den Rechner verlässt</h3>
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
-                <li>Nur im Tarif Pro und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
+                <li>Nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
                 <li>Nur wenn Sie einen Fehler oder Wunsch senden: Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem Namen, Patientennummern und Geburtsdaten abgedeckt sind. Sie sehen es vor dem Senden.</li>
               </ul>
             </div>
@@ -306,17 +305,17 @@ export default async function Startseite() {
 
       <section className="block grau" id="preise">
         <div className="breite">
-          <h2>Preise: Basis und Pro</h2>
+          <h2>Preis: eine Lizenz mit allem</h2>
           <p className="einleitung">
-            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
+            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, die KI-Frage und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
-            <div className="tarife">
+            <div className="tarife eine">
               {TARIFE.map((t) => (
-                <div className={t.id === 'pro' ? 'tarif empfohlen' : 'tarif'} key={t.id}>
+                <div className="tarif empfohlen" key={t.id}>
                   <div className="tarifkopf">
-                    <h3>{t.name}</h3>
-                    {t.id === 'pro' ? <span className="marke-klein">mit KI</span> : null}
+                    <h3>Lizenz {t.name}</h3>
+                    <span className="marke-klein">alles enthalten</span>
                   </div>
                   <p className="preis">
                     <b>{preistext(t.preisMonat)}</b> je Monat
@@ -331,12 +330,12 @@ export default async function Startseite() {
                     ))}
                   </ul>
                   {kasse ? (
-                    <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
-                      {t.name} kaufen
+                    <Kaufknopf preis={kasse.preise.lizenz} token={kasse.clientToken} sandbox={kasse.sandbox} klasse="knopf haupt">
+                      Lizenz kaufen
                     </Kaufknopf>
                   ) : (
-                    <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
-                      {t.name} anfragen
+                    <a className="knopf haupt" href={bestellen()}>
+                      Lizenz anfragen
                     </a>
                   )}
                 </div>
@@ -345,17 +344,16 @@ export default async function Startseite() {
           </Bezirkswahl>
           <div className="spalten zwei">
             <div className="kachel">
-              <h3>So funktioniert die KI-Frage in Pro</h3>
+              <h3>So funktioniert die KI-Frage</h3>
               <p>
-                Sie beschreiben einen Fall in eigenen Worten — ohne Namen, Geburtsdaten oder Nummern — und erhalten Ziffernvorschläge mit Fundstelle im EBM. Nur der getippte Text geht hinaus, und nur auf Knopfdruck; die Probeabrechnung bleibt auch in Pro auf Ihrem Rechner. Beantwortet wird die Frage von einem Sprachmodell (Claude von Anthropic). Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
+                Sie beschreiben einen Fall in eigenen Worten — ohne Namen, Geburtsdaten oder Nummern — und erhalten Ziffernvorschläge mit Fundstelle im EBM. Nur der getippte Text geht hinaus, und nur auf Knopfdruck; die Probeabrechnung bleibt auf Ihrem Rechner. Beantwortet wird die Frage von einem Sprachmodell (Claude von Anthropic). Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
               </p>
             </div>
             <div className="kachel">
               <h3>Gut zu wissen</h3>
               <ul>
-                <li>{TESTTAGE} Tage kostenlos testen — mit allem aus Basis, ohne Anmeldung und ohne Zahlungsdaten.</li>
+                <li>{TESTTAGE} Tage kostenlos testen — mit allem, ohne Zahlungsdaten.</li>
                 <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; die Verlängerung übernimmt das Programm von selbst.</li>
-                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. das Programm übernimmt den Wechsel von selbst, Ihre Daten bleiben.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>

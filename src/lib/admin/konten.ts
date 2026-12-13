@@ -111,7 +111,7 @@ export async function sorgeFuerKonto(kundeId: number, emailRoh: string): Promise
 }
 
 /**
- * Testversion von der Website: Konto mit Startpasswort und eine kostenlose Testlizenz (Basis,
+ * Testversion von der Website: Konto mit Startpasswort und eine kostenlose Testlizenz (volle Lizenz,
  * TESTTAGE Tage) — falls der Kunde noch keine Lizenz hat. Ohne Anmeldung startet das Programm nicht.
  */
 export async function richteTestzugangEin(kundeId: number, email: string, region: string): Promise<{ email: string; passwort: string } | null> {
@@ -120,7 +120,7 @@ export async function richteTestzugangEin(kundeId: number, email: string, region
     const bis = alsTag(Date.now() + (TESTTAGE - 1) * 86_400_000)
     const nr = await naechsteNummer(new Date().getFullYear())
     await zeilen(
-      `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1, $2, 'basis', $3, $4, $5, 'test', 0, 'Testzeitraum (Website)') ON CONFLICT (nr) DO NOTHING`,
+      `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1, $2, 'lizenz', $3, $4, $5, 'test', 0, 'Testzeitraum (Website)') ON CONFLICT (nr) DO NOTHING`,
       [nr, kundeId, bis, heute, region]
     )
   }
@@ -173,7 +173,7 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
   }
   // Ein gespeicherter Schlüssel taugt nur, wenn er genau das sagt, was im Admin steht — sonst (Tarif,
   // KV-Bezirk, Datum oder Praxis umgestellt) einen neuen ausstellen. So kommt jede Umstellung beim nächsten Abgleich an.
-  const merkmale = [...tarif(l.tarif === 'pro' ? 'pro' : 'basis').merkmale].sort()
+  const merkmale = [...tarif(l.tarif).merkmale].sort()
   const vorhanden = await zeilen<{ schluessel: string }>('SELECT schluessel FROM schluessel WHERE lizenz_nr = $1 AND bis = $2 ORDER BY ausgestellt_am DESC LIMIT 5', [l.nr, l.bis])
   const echt = vorhanden.find((s) => {
     const inhalt = pruefeSchluessel(s.schluessel, oeffentlicheSchluessel())
@@ -190,7 +190,7 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
   if (echt) return { schluessel: echt.schluessel }
   let neu: string | null = null
   try {
-    neu = signiere({ nr: l.nr, kunde: l.praxis, bis: l.bis, merkmale: [...tarif(l.tarif === 'pro' ? 'pro' : 'basis').merkmale], regionen: [l.region], ausgestellt: alsTag(Date.now()) })
+    neu = signiere({ nr: l.nr, kunde: l.praxis, bis: l.bis, merkmale: [...tarif(l.tarif).merkmale], regionen: [l.region], ausgestellt: alsTag(Date.now()) })
   } catch {
     neu = null
   }

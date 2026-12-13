@@ -130,7 +130,7 @@ describe('Kundenkonto', () => {
     const tester = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, status) VALUES ('Praxis Test', 'test@praxis.de', 'test') RETURNING id`))!.id
     const z = await richteTestzugangEin(tester, 'Test@Praxis.de', 'kvb')
     expect(z).toMatchObject({ email: 'test@praxis.de', passwort: expect.stringMatching(/^[A-Za-z0-9-]{14,20}$/) })
-    expect(await zeile(`SELECT tarif, region, quelle, preis_monat_cent FROM lizenzen WHERE kunde_id = $1`, [tester])).toMatchObject({ tarif: 'basis', region: 'kvb', quelle: 'test', preis_monat_cent: 0 })
+    expect(await zeile(`SELECT tarif, region, quelle, preis_monat_cent FROM lizenzen WHERE kunde_id = $1`, [tester])).toMatchObject({ tarif: 'lizenz', region: 'kvb', quelle: 'test', preis_monat_cent: 0 })
     expect(await kontoVon(tester)).toMatchObject({ email: 'test@praxis.de', muss_aendern: true })
     // Noch einmal geladen: kein neues Passwort, keine zweite Lizenz.
     expect(await richteTestzugangEin(tester, 'test@praxis.de', 'kvb')).toBeNull()

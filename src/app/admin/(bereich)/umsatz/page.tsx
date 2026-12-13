@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { alsTag } from '@kern/produkt/lizenzstand'
-import { preisJahr, preistext, tarif } from '@kern/produkt/tarife'
+import { ABRECHNUNG_MONATE, preisMonatVon, preistext } from '@kern/produkt/tarife'
 import { ladeKosten, ladeKunden, ladeLizenzen, ladeZahlungen } from '@/lib/admin/daten'
 import { PADDLE_FEST_CENT, PADDLE_PROZENT, TT_MM_JJJJ, abstand, euro, umsatzJeMonat, umsatzlage, verlaengerungen } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
@@ -71,7 +71,7 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
                     </td>
                     <td className="zahl-r">
                       {euro(j.cent)}/Monat
-                      <span className="neben">{preistext(preisJahr(tarif(j.tarif)))}/Jahr</span>
+                      <span className="neben">{preistext(preisMonatVon(j.tarif) * ABRECHNUNG_MONATE)}/Jahr</span>
                     </td>
                     <td className="zahl-r">{j.anzahl}</td>
                     <td className="zahl-r">{euro(j.mrr)}</td>

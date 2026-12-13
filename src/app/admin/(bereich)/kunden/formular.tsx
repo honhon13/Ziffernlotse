@@ -47,7 +47,7 @@ export function KundeFormular({ kunde }: { kunde?: Kunde }) {
           Monatliche Gebühr
           <select name="gebuehr" defaultValue={kunde?.gebuehr_monat_cent ? String(kunde.gebuehr_monat_cent) : ''}>
             <option value="">Keine</option>
-            {GEBUEHREN.map((g) => (
+            {GEBUEHREN.filter((g) => !g.alt || g.cent === kunde?.gebuehr_monat_cent).map((g) => (
               <option key={g.cent} value={g.cent}>
                 {g.name} · {euro(g.cent)} im Monat
               </option>

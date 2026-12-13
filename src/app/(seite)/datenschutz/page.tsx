@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { tarif } from '@kern/produkt/tarife'
 import { ANFRAGEN_JE_FENSTER, FENSTER_MS } from '@kern/ziffernvorschlag/begrenzung'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { BILD_AUFBEWAHRUNG_TAGE } from '@/lib/meldung'
@@ -31,8 +30,6 @@ export default async function DatenschutzSeite() {
 
 function Eingebaut() {
   const a = anbieter()
-  const basis = tarif('basis').name
-  const pro = tarif('pro').name
   return (
     <div className="text">
       <h1>Datenschutzerklärung</h1>
@@ -45,16 +42,16 @@ function Eingebaut() {
       <h2>1. Auf einen Blick</h2>
       <ul>
         <li>
-          <strong>Abrechnungsdaten verlassen Ihren Rechner nicht</strong> — in keinem Tarif. {PRODUKTNAME} prüft die Probeabrechnung auf dem Rechner der Praxis; wir erhalten keine Patientendaten.
+          <strong>Abrechnungsdaten verlassen Ihren Rechner nicht</strong> — nie. {PRODUKTNAME} prüft die Probeabrechnung auf dem Rechner der Praxis; wir erhalten keine Patientendaten.
         </li>
         <li>
-          <strong>Tarif {basis}:</strong> Das Programm verbindet sich nur, um nach Updates zu fragen — ohne Kennung, ohne Lizenz, ohne Daten aus dem Programm.
+          <strong>Updates:</strong> Das Programm verbindet sich, um nach Updates zu fragen — ohne Kennung, ohne Lizenz, ohne Daten aus dem Programm.
         </li>
         <li>
-          <strong>Tarif {pro}:</strong> Zusätzlich geht, nur wenn Sie eine KI-Frage abschicken, der Text, den Sie selbst eintippen, über unseren Dienst an Anthropic (Claude-API, USA) und wird dort beantwortet. Wir speichern weder Frage noch Antwort.
+          <strong>KI-Frage:</strong> Nur wenn Sie eine KI-Frage abschicken, geht der Text, den Sie selbst eintippen, über unseren Dienst an Anthropic (Claude-API, USA) und wird dort beantwortet. Wir speichern weder Frage noch Antwort.
         </li>
         <li>
-          <strong>Kauf und Zahlung</strong> wickelt Paddle als Wiederverkäufer ab. Wir erhalten von Paddle nur, was wir für die Lizenz brauchen (Name der Praxis, E-Mail, Tarif, Laufzeit), und schicken Ihnen die Zugangsdaten für das Programm per E-Mail. Zahlungsdaten wie Kartennummern sehen wir nie.
+          <strong>Kauf und Zahlung</strong> wickelt Paddle als Wiederverkäufer ab. Wir erhalten von Paddle nur, was wir für die Lizenz brauchen (Name der Praxis, E-Mail, Laufzeit), und schicken Ihnen die Zugangsdaten für das Programm per E-Mail. Zahlungsdaten wie Kartennummern sehen wir nie.
         </li>
         <li>
           <strong>Testversion:</strong> Zum Herunterladen tragen Sie Praxis und E-Mail-Adresse ein. Wir nutzen sie, um Ihren Test zuzuordnen und Fragen zu beantworten, und löschen sie ohne Kauf nach {TEST_AUFBEWAHRUNG_TAGE} Tagen.
@@ -79,7 +76,7 @@ function Eingebaut() {
 
       <h2>3. Das Programm: Verarbeitung auf Ihrem Rechner</h2>
       <p>
-        {PRODUKTNAME} liest und prüft Probeabrechnungen ausschließlich auf dem Rechner, auf dem es installiert ist. Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Patientendaten aus der Probeabrechnung — Namen, Geburtsdaten, Diagnosen, Leistungen — werden weder an uns noch an Dritte übertragen; wir erhalten sie nicht und verarbeiten sie nicht. Das gilt im Tarif {basis} wie im Tarif {pro}.
+        {PRODUKTNAME} liest und prüft Probeabrechnungen ausschließlich auf dem Rechner, auf dem es installiert ist. Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Patientendaten aus der Probeabrechnung — Namen, Geburtsdaten, Diagnosen, Leistungen — werden weder an uns noch an Dritte übertragen; wir erhalten sie nicht und verarbeiten sie nicht.
       </p>
       <p>Auf Ihrem Rechner speichert das Programm in seinem Datenordner:</p>
       <ul>
@@ -92,7 +89,7 @@ function Eingebaut() {
         Diese Daten verarbeitet die Praxis selbst und in eigener Verantwortung; wir haben darauf keinen Zugriff. Sie lassen sich im Programm jederzeit löschen. Auch die Lizenz wird auf Ihrem Rechner geprüft; Verbindungen dafür gibt es nur für die Anmeldung und den Abgleich (Abschnitt 6).
       </p>
 
-      <h2>4. Update-Anfrage (beide Tarife)</h2>
+      <h2>4. Update-Anfrage</h2>
       <p>
         Beim Start, zweimal täglich und auf Knopfdruck fragt das Programm unseren Dienst nach der aktuellen Fassung und lädt sie gegebenenfalls. Die Anfrage enthält keine Kennung, keine Lizenz und keine Daten aus dem Programm. Technisch fallen dabei die IP-Adresse, der Zeitpunkt und die aufgerufene Adresse an; die Installationsdatei selbst liefert GitHub aus (Abschnitt 8).
       </p>
@@ -100,15 +97,15 @@ function Eingebaut() {
         Zweck: das Programm und das Regelwerk aktuell und sicher zu halten, insbesondere neue Fassungen des EBM auszuliefern. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Updates sind Teil der Lizenz) und lit. f DSGVO (berechtigtes Interesse an einer sicheren, aktuellen Software, auch im Testzeitraum).
       </p>
 
-      <h2>5. KI-Frage (nur Tarif {pro})</h2>
+      <h2>5. KI-Frage</h2>
       <p>
-        Mit einer Lizenz im Tarif {pro} können Sie im Programm einen Fall in eigenen Worten beschreiben und erhalten Ziffernvorschläge mit Fundstelle im EBM. Eine Verbindung entsteht nur, wenn Sie eine Frage abschicken oder „KI-Verbindung prüfen“ wählen. Im Tarif {basis} und im Testzeitraum ist die KI-Frage nicht verfügbar; dann findet diese Übertragung nicht statt.
+        Mit Ihrer Lizenz und im Testzeitraum können Sie im Programm einen Fall in eigenen Worten beschreiben und erhalten Ziffernvorschläge mit Fundstelle im EBM. Eine Verbindung entsteht nur, wenn Sie eine Frage abschicken oder „KI-Verbindung prüfen“ wählen. Ohne gültige Lizenz ist die KI-Frage nicht verfügbar; dann findet diese Übertragung nicht statt.
       </p>
       <p>
-        <strong>Was übertragen wird:</strong> der Text, den Sie in das Fragefeld tippen, samt dem bisherigen Gesprächsverlauf dieser Frage, und Ihr Lizenzschlüssel als Ausweis. Der Lizenzschlüssel enthält Lizenznummer, Namen der Praxis, Gültigkeit, Tarif und KV-Bezirk. Nichts aus einer Probeabrechnung wird übertragen.
+        <strong>Was übertragen wird:</strong> der Text, den Sie in das Fragefeld tippen, samt dem bisherigen Gesprächsverlauf dieser Frage, und Ihr Lizenzschlüssel als Ausweis. Der Lizenzschlüssel enthält Lizenznummer, Namen der Praxis, Gültigkeit, Zusätze und KV-Bezirk. Nichts aus einer Probeabrechnung wird übertragen.
       </p>
       <p>
-        <strong>Was wir damit tun:</strong> Unser Dienst prüft den Lizenzschlüssel (Unterschrift, Datum, Tarif, Sperrliste) und reicht nur den Fragetext an die Claude-API von Anthropic weiter; die Antwort wird an das Programm zurückgegeben. Wir speichern weder Frage noch Antwort noch den Lizenzschlüssel; in unseren Serverprotokollen stehen nur Statuscodes und Zahlen. Zum Schutz vor Missbrauch zählen wir Anfragen kurzzeitig im Arbeitsspeicher (höchstens {ANFRAGEN_JE_FENSTER} Fragen in {FENSTER_MS / 60_000} Minuten je Lizenz; Fehlversuche je IP-Adresse). Diese Zähler werden nicht dauerhaft gespeichert und verfallen nach {FENSTER_MS / 60_000} Minuten.
+        <strong>Was wir damit tun:</strong> Unser Dienst prüft den Lizenzschlüssel (Unterschrift, Datum, Sperrliste) und reicht nur den Fragetext an die Claude-API von Anthropic weiter; die Antwort wird an das Programm zurückgegeben. Wir speichern weder Frage noch Antwort noch den Lizenzschlüssel; in unseren Serverprotokollen stehen nur Statuscodes und Zahlen. Zum Schutz vor Missbrauch zählen wir Anfragen kurzzeitig im Arbeitsspeicher (höchstens {ANFRAGEN_JE_FENSTER} Fragen in {FENSTER_MS / 60_000} Minuten je Lizenz; Fehlversuche je IP-Adresse). Diese Zähler werden nicht dauerhaft gespeichert und verfallen nach {FENSTER_MS / 60_000} Minuten.
       </p>
       <p>
         <strong>Keine Patientendaten eingeben:</strong> Beschreiben Sie Fälle bitte ohne Namen, Geburtsdaten, Versicherten- oder Fallnummern und ohne andere Angaben, die einen Patienten erkennbar machen. Das Programm und unser Dienst weisen Eingaben ab, die danach aussehen. Die KI-Frage ist nicht dafür bestimmt, Gesundheitsdaten identifizierbarer Personen zu verarbeiten; eine Übermittlung solcher Daten an uns oder Anthropic ist nicht vorgesehen.
@@ -120,7 +117,7 @@ function Eingebaut() {
         <strong>Übermittlung in die USA:</strong> Die Verarbeitung durch Anthropic kann in den USA stattfinden. Grundlage der Übermittlung: {OFFEN} (Angemessenheitsbeschluss der EU-Kommission zum EU-US Data Privacy Framework, sofern Anthropic zertifiziert ist, andernfalls Standardvertragsklauseln nach Art. 46 Abs. 2 lit. c DSGVO).
       </p>
       <p>
-        <strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1 lit. b DSGVO — die KI-Frage ist Bestandteil des gebuchten Tarifs {pro}. Ihre Nutzung ist freiwillig; die Prüfung der Abrechnung arbeitet vollständig ohne sie.
+        <strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1 lit. b DSGVO — die KI-Frage ist Bestandteil der Lizenz. Ihre Nutzung ist freiwillig; die Prüfung der Abrechnung arbeitet vollständig ohne sie.
       </p>
       <p>
         <strong>Keine automatisierte Entscheidung:</strong> Die Antworten sind Vorschläge. Ob eine Ziffer abgerechnet wird, entscheidet die Praxis; eine automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.
@@ -134,7 +131,7 @@ function Eingebaut() {
         <strong>Die Kasse auf unserer Website:</strong> Die Kasse von Paddle (das Skript Paddle.js von cdn.paddle.com) wird erst geladen, wenn Sie auf „kaufen“ klicken. Ab dann verarbeitet Paddle Verbindungs- und Gerätedaten, die für eine sichere Zahlung und zur Betrugsabwehr nötig sind, und kann dafür Cookies oder ähnliche Techniken einsetzen. Weil das für den von Ihnen ausdrücklich gewünschten Kauf unbedingt erforderlich ist, ist dafür keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
       </p>
       <p>
-        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Tarif, Laufzeit und KV-Bezirk und richten damit die Lizenz ein. Haben Sie noch kein Kundenkonto für das Programm, legen wir eines an und schicken Ihnen die Zugangsdaten per E-Mail; sonst eine Bestätigung des Kaufs, ebenso bei jeder jährlichen Verlängerung. Diese Angaben, den ausgestellten Lizenzschlüssel, Beträge und Stand Ihres Abos (etwa eine Kündigung) speichern wir außerdem in unserer Kundenverwaltung, um Lizenzen, Verlängerungen und Rechnungsfragen nachvollziehen zu können. Sie liegt auf unserem Server bei Hetzner in der EU (Abschnitt 9).
+        <strong>Was wir von Paddle erhalten:</strong> Nach einer Zahlung meldet Paddle unserem Dienst die Transaktion. Daraus und aus Ihrem Kundenkonto bei Paddle lesen wir Name der Praxis bzw. Ihren Namen, E-Mail-Adresse, Laufzeit und KV-Bezirk und richten damit die Lizenz ein. Haben Sie noch kein Kundenkonto für das Programm, legen wir eines an und schicken Ihnen die Zugangsdaten per E-Mail; sonst eine Bestätigung des Kaufs, ebenso bei jeder jährlichen Verlängerung. Diese Angaben, den ausgestellten Lizenzschlüssel, Beträge und Stand Ihres Abos (etwa eine Kündigung) speichern wir außerdem in unserer Kundenverwaltung, um Lizenzen, Verlängerungen und Rechnungsfragen nachvollziehen zu können. Sie liegt auf unserem Server bei Hetzner in der EU (Abschnitt 9).
       </p>
       <p>
         <strong>Versand der E-Mail:</strong> E-Mails mit Zugangsdaten, Kaufbestätigung oder einem Code für ein neues Passwort versenden wir über den Mailserver unseres Webhostings bei der Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen, Deutschland, als Auftragsverarbeiter; übermittelt werden E-Mail-Adresse, Name der Praxis und der Inhalt der E-Mail (z. B. Startpasswort, Lizenznummer, Laufzeit). Eine Übermittlung in Drittländer findet dabei nicht statt.
@@ -179,7 +176,7 @@ function Eingebaut() {
           <strong>Auslieferung der Installationsdateien:</strong> GitHub, Inc., San Francisco, USA. Grundlage der Übermittlung: {OFFEN}
         </li>
         <li>
-          <strong>Beantwortung der KI-Frage (nur Tarif {pro}):</strong> Anthropic, PBC, San Francisco, USA (Claude-API). Grundlage der Übermittlung: siehe Abschnitt 5.
+          <strong>Beantwortung der KI-Frage:</strong> Anthropic, PBC, San Francisco, USA (Claude-API). Grundlage der Übermittlung: siehe Abschnitt 5.
         </li>
         <li>
           <strong>Kauf und Zahlung:</strong> Paddle.com Market Limited, London, Vereinigtes Königreich — als Wiederverkäufer eigenverantwortlich (Abschnitt 6).
@@ -198,7 +195,7 @@ function Eingebaut() {
 
       <h2>10. Für Praxen: Berufsgeheimnis und Auftragsverarbeitung</h2>
       <p>
-        Weil Probeabrechnungen den Rechner nicht verlassen, offenbart die Praxis uns durch die Nutzung von {PRODUKTNAME} keine Patientengeheimnisse. Das gilt auch für Fehlermeldungen: Das Programm deckt Namen und Nummern auf dem Bildschirmfoto ab, und die Praxis sieht vor dem Senden, was übertragen wird (Abschnitt 7). Für die KI-Frage im Tarif {pro} stellen wir auf Wunsch einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO bereit, der Anthropic als Unterauftragsverarbeiter nennt: {OFFEN}
+        Weil Probeabrechnungen den Rechner nicht verlassen, offenbart die Praxis uns durch die Nutzung von {PRODUKTNAME} keine Patientengeheimnisse. Das gilt auch für Fehlermeldungen: Das Programm deckt Namen und Nummern auf dem Bildschirmfoto ab, und die Praxis sieht vor dem Senden, was übertragen wird (Abschnitt 7). Für die KI-Frage stellen wir auf Wunsch einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO bereit, der Anthropic als Unterauftragsverarbeiter nennt: {OFFEN}
       </p>
 
       <h2>11. Ihre Rechte</h2>

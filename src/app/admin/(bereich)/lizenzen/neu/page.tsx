@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { alsTag } from '@kern/produkt/lizenzstand'
 import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
-import { TARIFE, preistext } from '@kern/produkt/tarife'
+import { LIZENZ, preistext } from '@kern/produkt/tarife'
 import { kundenAuswahl, naechsteNummer } from '@/lib/admin/daten'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { kontenAuswahl } from '@/lib/admin/konten'
@@ -72,16 +72,6 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
             </div>
             <div className="reihe">
               <label className="feld">
-                Tarif
-                <select name="tarif" defaultValue="basis">
-                  {TARIFE.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} — {preistext(t.preisMonat)} / Monat
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="feld">
                 Gültig bis
                 <input type="date" name="bis" defaultValue={inEinemJahr} required />
               </label>
@@ -89,8 +79,8 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
             <div className="reihe">
               <label className="feld">
                 Preis je Monat (€, netto)
-                <small>Leer = Preis des Tarifs. 0 für kostenlose Pilotlizenzen — zählt dann nicht in den Umsatz.</small>
-                <input type="text" name="preis" inputMode="decimal" placeholder="Preis des Tarifs" />
+                <small>Leer = Preis der Lizenz ({preistext(LIZENZ.preisMonat)}). 0 für kostenlose Pilotlizenzen — zählt dann nicht in den Umsatz.</small>
+                <input type="text" name="preis" inputMode="decimal" placeholder={String(LIZENZ.preisMonat)} />
               </label>
               <label className="feld">
                 Notiz

@@ -142,11 +142,10 @@ const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${ta
 export async function sendeKaufbestaetigung(a: Ausstellung): Promise<boolean> {
   if (!a.email) return false
   const kontakt = anbieter().email
-  const name = tarif(a.lizenz.merkmale.includes('ki') ? 'pro' : 'basis').name
   const text = [
     'Guten Tag,',
     '',
-    `vielen Dank für Ihre Lizenz ${PRODUKTNAME} ${name}.`,
+    `vielen Dank für Ihre Lizenz für ${PRODUKTNAME}.`,
     '',
     `Praxis: ${a.lizenz.kunde}`,
     `Lizenznummer: ${a.lizenz.nr}`,
@@ -157,7 +156,7 @@ export async function sendeKaufbestaetigung(a: Ausstellung): Promise<boolean> {
     'Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
     ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
   ].join('\n')
-  return sendeEmail(a.email, `Ihre Lizenz für ${PRODUKTNAME} ${name}`, text)
+  return sendeEmail(a.email, `Ihre Lizenz für ${PRODUKTNAME}`, text)
 }
 
 /** Der Mailserver aus der Umgebung — `null`, solange SMTP_HOST, SMTP_BENUTZER, SMTP_PASSWORT oder LIZENZ_ABSENDER fehlt. */
