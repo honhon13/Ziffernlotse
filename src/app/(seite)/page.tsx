@@ -219,7 +219,7 @@ export default async function Startseite() {
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
                 <li>Die Anmeldung mit Ihrem Kundenkonto und der Abgleich der Lizenz — E-Mail-Adresse, Passwort und KV-Bezirk, keine Daten aus dem Programm.</li>
-                <li>Einmal auf Knopfdruck: das Laden des Sprachmodells für den KI-Lotsen (rund 3 GB von Hugging Face). Fragen und Antworten bleiben danach auf dem Rechner.</li>
+                <li>Einmal auf Knopfdruck: das Laden des Sprachmodells für den KI-Lotsen (rund 3 GB von unserem Server in der EU). Fragen und Antworten bleiben danach auf dem Rechner.</li>
                 <li>Nur wenn Sie einen Fehler oder Wunsch senden: Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem Namen, Patientennummern und Geburtsdaten abgedeckt sind. Sie sehen es vor dem Senden.</li>
               </ul>
             </div>

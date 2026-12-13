@@ -57,7 +57,7 @@ const scheine = (q) => [
 ]
 const paket = QUARTALE.map((q) => ({ name: `Z01${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheine(q), [[A, 'Anna', 'Erfunden']]), 'latin1')] }))
 
-// Das „Modell": 3 MB Zufall, ausgeliefert mit Range wie von Hugging Face.
+// Das „Modell": 3 MB Zufall, ausgeliefert mit Range wie vom eigenen Server (Caddy).
 const MODELL = crypto.randomBytes(3 * 1024 * 1024)
 const SUMME = falscheSumme ? '0'.repeat(64) : crypto.createHash('sha256').update(MODELL).digest('hex')
 const gesehen = { anfragen: [] }
@@ -66,7 +66,7 @@ const nachbau = http.createServer((anfrage, antwort) => {
     antwort.setHeader('Content-Type', 'application/json')
     return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
   }
-  if (anfrage.url !== '/modell.gguf') {
+  if (anfrage.url !== '/modelle/probe-modell.gguf') {
     antwort.statusCode = 404
     return antwort.end()
   }
@@ -96,7 +96,7 @@ const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 nachbau.listen(0, '127.0.0.1', () => {
   const basis = `http://127.0.0.1:${nachbau.address().port}`
   process.env.ZL_DIENST_PROBE = basis
-  process.env.ZL_PROBE_KI_MODELL = JSON.stringify({ adresse: `${basis}/modell.gguf`, bytes: MODELL.length, sha256: SUMME, datei: 'probe-modell.gguf' })
+  process.env.ZL_PROBE_KI_MODELL = JSON.stringify({ bytes: MODELL.length, sha256: SUMME, datei: 'probe-modell.gguf' })
   // Ein angefangener Download liegt schon da: Er muss fortgesetzt werden, nicht von vorn beginnen.
   const modellordner = path.join(ordner, 'ki-modell')
   fs.mkdirSync(modellordner, { recursive: true })
@@ -126,6 +126,12 @@ nachbau.listen(0, '127.0.0.1', () => {
       fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
       fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `ki-${String(++nr).padStart(2, '0')}-${name}.png`), (await fenster.webContents.capturePage()).toPNG())
     }
+    // ── Woher das Modell kommen darf: nur /modelle/ des eigenen Servers ──
+    const { zielErlaubt } = require(path.join(PROG, 'ki-lokal.cjs'))
+    pruefe(zielErlaubt('https://ziffernlotse.de/modelle/gemma.gguf', 'https://ziffernlotse.de'), 'das Modell darf vom eigenen Server kommen')
+    pruefe(!zielErlaubt('https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/x/gemma.gguf', 'https://ziffernlotse.de'), 'Hugging Face ist für den Download gesperrt')
+    pruefe(!zielErlaubt('https://ziffernlotse.de/api/programm/konto', 'https://ziffernlotse.de'), 'die Download-Sitzung erreicht sonst nichts auf dem Server')
+    pruefe(!zielErlaubt('https://ziffernlotse.de/modelle/gemma.gguf', null), 'ohne Server gibt es keinen Download')
     const reiter = (t) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(t)}).click()`)
 
     try {
@@ -188,7 +194,7 @@ nachbau.listen(0, '127.0.0.1', () => {
         await bis(`!document.getElementById('lotse-verlauf')?.innerText.includes('Beispielantwort')`, 'ohne Patient beginnt das Gespräch neu')
 
         // ── Das Fenster selbst hat weiter kein Netz ──
-        const netz = await js(`fetch(${JSON.stringify(`${basis}/modell.gguf`)}).then(() => 'offen', () => 'zu')`)
+        const netz = await js(`fetch(${JSON.stringify(`${basis}/modelle/probe-modell.gguf`)}).then(() => 'offen', () => 'zu')`)
         pruefe(netz === 'zu', 'das Fenster selbst erreicht den Download nicht')
 
         // ── Sprachmodell entfernen ──

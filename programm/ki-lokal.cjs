@@ -18,12 +18,14 @@
  * ── Das Modell ──────────────────────────────────────────────────────────────
  * Gemma 4 E2B von Google (Apache 2.0) in der Fassung Q4_K_M, rund 3,1 GB. Es
  * steckt nicht in der Installationsdatei — die bliebe sonst nicht handlich.
- * Auf Knopfdruck lädt das Programm es EINMAL von Hugging Face, auf eine fest
- * eingetragene Fassung (Commit) und mit Prüfsumme: Eine Datei, die nicht
- * Byte für Byte stimmt, wird nicht benutzt. Ein abgebrochener Download macht
- * beim nächsten Mal dort weiter, wo er stand. Die Sitzung des Downloads kennt
- * nur die Adressen von Hugging Face und sendet nichts außer der Anfrage nach
- * der Datei.
+ * Auf Knopfdruck lädt das Programm es EINMAL vom eigenen Server des Anbieters
+ * (Hetzner, EU: `<dienst>/modelle/<datei>`, ausgeliefert von Caddy, dorthin
+ * geholt mit `deploy/modell-holen.sh`) — nicht von Hugging Face in den USA.
+ * Fest eingetragen sind Größe und Prüfsumme: Eine Datei, die nicht Byte für
+ * Byte stimmt, wird nicht benutzt. Ein abgebrochener Download macht beim
+ * nächsten Mal dort weiter, wo er stand. Die Sitzung des Downloads kennt nur
+ * die Adresse des eigenen Servers und sendet nichts außer der Anfrage nach der
+ * Datei.
  *
  * ── Arbeitsspeicher ─────────────────────────────────────────────────────────
  * Geladen wird das Modell erst bei der ersten Frage (das dauert ein paar
@@ -39,7 +41,8 @@ const MODELL = Object.freeze({
   name: 'Gemma 4 E2B',
   herkunft: 'Google, Lizenz Apache 2.0',
   datei: 'gemma-4-E2B-it-Q4_K_M.gguf',
-  adresse: 'https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf',
+  // Herkunft der Datei auf dem Server: huggingface.co/unsloth/gemma-4-E2B-it-GGUF, Commit
+  // 0314792d7f1f7e229411f620751375812bb9faf2 (deploy/modell-holen.sh holt sie von dort).
   bytes: 3_106_738_272,
   sha256: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
 })
@@ -57,6 +60,10 @@ const PROBE_MODELL = (() => {
 })()
 const ATTRAPPE = !app.isPackaged && process.env.ZL_PROBE_KI === 'attrappe'
 const modell = () => PROBE_MODELL ?? MODELL
+
+/** Der eigene Server (wie für Updates und Kundenkonto); ohne ihn gibt es keinen Download. Setzt `richteKiEin`. */
+let dienst = null
+const modelladresse = () => (dienst ? `${dienst.replace(/\/+$/, '')}/modelle/${encodeURIComponent(modell().datei)}` : null)
 
 const MAX_SYSTEM = 16_000
 const MAX_NACHRICHTEN = 12
@@ -120,14 +127,14 @@ function pruefeVorhanden() {
 
 // ── Download ─────────────────────────────────────────────────────────────────
 
-/** Wohin die Sitzung des Downloads darf: Hugging Face und seine Auslieferung — im Entwicklungslauf auch der Nachbau. */
-function zielErlaubt(adresse) {
+/** Wohin die Sitzung des Downloads darf: nur der Ordner /modelle/ des eigenen Servers (im Entwicklungslauf auch über http, für den Nachbau). */
+function zielErlaubt(adresse, basis = dienst) {
   try {
+    if (!basis) return false
     const ziel = new URL(adresse)
-    if (PROBE_MODELL && ziel.origin === new URL(PROBE_MODELL.adresse).origin) return true
-    if (ziel.protocol !== 'https:') return false
-    const host = ziel.hostname
-    return host === 'huggingface.co' || host.endsWith('.huggingface.co') || host.endsWith('.hf.co')
+    const eigen = new URL(basis)
+    if (ziel.origin !== eigen.origin || !ziel.pathname.startsWith('/modelle/')) return false
+    return ziel.protocol === 'https:' || (!app.isPackaged && ziel.protocol === 'http:')
   } catch {
     return false
   }
@@ -204,13 +211,16 @@ async function lade() {
       schon = 0
     }
 
-    const antwort = await downloadsitzung().fetch(m.adresse, {
+    const adresse = modelladresse()
+    if (!adresse) throw new Error('Dieses Programm ist mit keinem Server verbunden — das Sprachmodell lässt sich nicht laden.')
+    const antwort = await downloadsitzung().fetch(adresse, {
       headers: schon > 0 ? { Range: `bytes=${schon}-` } : {},
       credentials: 'omit',
       cache: 'no-store',
       signal: abbruch.signal,
     })
     if (antwort.status === 200 && schon > 0) schon = 0 // Der Server setzt nicht fort: von vorn.
+    else if (antwort.status === 404) throw new Error('Das Sprachmodell liegt auf dem Server noch nicht bereit. Bitte später noch einmal versuchen.')
     else if (!antwort.ok) throw new Error(`Der Download antwortet mit ${antwort.status}. Bitte später noch einmal versuchen.`)
     if (!antwort.body) throw new Error('Der Download liefert keine Daten.')
 
@@ -259,7 +269,7 @@ async function lade() {
     }
     zustand.art = 'fehler'
     zustand.meldung = fehler instanceof Error && fehler.message ? fehler.message.slice(0, 300) : 'Der Download ist gescheitert.'
-    if (/fetch|net::|network|ENOTFOUND|ECONN/i.test(zustand.meldung)) zustand.meldung = 'Hugging Face ist nicht erreichbar. Besteht eine Internetverbindung? Der Download setzt beim nächsten Versuch fort.'
+    if (/fetch|net::|network|ENOTFOUND|ECONN/i.test(zustand.meldung)) zustand.meldung = 'Der Server ist nicht erreichbar. Besteht eine Internetverbindung? Der Download setzt beim nächsten Versuch fort.'
     return { ok: false, meldung: zustand.meldung }
   } finally {
     download = null
@@ -395,7 +405,8 @@ async function beantworte(anfrage, sende, signal) {
 }
 
 /** Was das Fenster über die Brücke erreicht: Stand, Laden, Entfernen, Fragen. */
-function richteKiEin({ ipcMain, nur }) {
+function richteKiEin({ ipcMain, nur, dienst: basis }) {
+  dienst = typeof basis === 'string' && basis ? basis : null
   pruefeVorhanden()
   ipcMain.handle(
     'ki:stand',

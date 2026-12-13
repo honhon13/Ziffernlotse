@@ -99,10 +99,10 @@ describe('Vorlagen', () => {
 
   it('beschreiben den heutigen Stand: eine Lizenz, KI-Lotse auf dem Rechner, Hetzner — keine Cloud-KI, kein Vercel', () => {
     const beide = VORLAGEN.agb + VORLAGEN.datenschutz
-    for (const alt of ['Anthropic', 'Claude', 'KI-Frage', 'Vercel', 'Neon', 'Resend', 'Tarif Pro', 'Basis-Tarif']) expect(beide, alt).not.toContain(alt)
+    for (const alt of ['Anthropic', 'Claude', 'KI-Frage', 'Vercel', 'Neon', 'Resend', 'Hugging Face', 'Tarif Pro', 'Basis-Tarif']) expect(beide, alt).not.toContain(alt)
     expect(VORLAGEN.agb).toContain(`${preistext(LIZENZ.preisMonat)} / Monat`)
     expect(VORLAGEN.agb).toContain('§ 13 KI-Lotse')
-    expect(VORLAGEN.datenschutz).toContain('Hugging Face')
+    expect(VORLAGEN.datenschutz).toContain('Download des Sprachmodells')
     expect(VORLAGEN.datenschutz).toContain('Helsinki')
   })
 })

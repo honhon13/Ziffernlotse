@@ -19,6 +19,6 @@ export default async function DatenschutzSeite() {
   if (fassung) return <Rechtstextseite art="datenschutz" fassung={fassung} />
   const a = anbieter()
   return (
-    <VorlageSeite art="datenschutz" html={datenschutzVorlage(a)} entwurf={a.oeffentlich ? null : 'Entwurf zur anwaltlichen Prüfung. Die technische Beschreibung entspricht dem Stand von Programm und Server; Rechtsgrundlagen, Speicherfristen und die Übermittlungen in die USA (GitHub, Hugging Face) sind vor der Veröffentlichung zu prüfen, gelb markierte Stellen zu ergänzen.'} />
+    <VorlageSeite art="datenschutz" html={datenschutzVorlage(a)} entwurf={a.oeffentlich ? null : 'Entwurf zur anwaltlichen Prüfung. Die technische Beschreibung entspricht dem Stand von Programm und Server; Rechtsgrundlagen, Speicherfristen und die Übermittlung in die USA beim Programm-Download (GitHub) sind vor der Veröffentlichung zu prüfen, gelb markierte Stellen zu ergänzen.'} />
   )
 }

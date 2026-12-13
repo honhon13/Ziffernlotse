@@ -300,7 +300,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   }))
 
   // ── KI-Lotse (ki-lokal.cjs) ────────────────────────────────────────────────
-  richteKiEin({ ipcMain, nur })
+  richteKiEin({ ipcMain, nur, dienst })
 }
 
 module.exports = { richteDiensteEin, leseZiffern, schreibeZiffern, pruefeMeldung }

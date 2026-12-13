@@ -33,6 +33,8 @@ services:
       STAGING_PASSWORT_HASH: ${STAGING_PASSWORT_HASH:?STAGING_PASSWORT_HASH fehlt in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sprachmodell des KI-Lotsen (deploy/modell-holen.sh), nur lesend.
+      - ./modelle:/srv/modelle:ro
       - caddy-daten:/data
       - caddy-konfig:/config
     depends_on:
