@@ -101,7 +101,7 @@ export function KontoFelder({ kunden, startpasswort, versand }: { kunden: { id: 
   const kunde = kunden.find((k) => k.id === kundeId) ?? null
   const konto = kunde?.konto ?? null
   return (
-    <div ref={feld} className="feld" style={{ border: '1px solid var(--linie)', borderRadius: 10, padding: 14 }}>
+    <div ref={feld} className="feld" style={{ border: '1px solid var(--linie)', borderRadius: 4, padding: 14 }}>
       <strong style={{ display: 'block' }}>Anmeldung im Programm</strong>
       <small>Mit dieser E-Mail-Adresse und dem Startpasswort meldet sich die Praxis beim Start des Programms an; das Programm holt sich den Lizenzschlüssel dann selbst. Bei der ersten Anmeldung muss sie das Passwort ändern.</small>
       {konto ? (
