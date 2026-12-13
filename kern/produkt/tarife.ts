@@ -47,7 +47,7 @@ export const LIZENZ: Tarif = {
     'Zifferneingabe mit Tagesprofil aus den CON-Dateien',
     'Fällig-Liste: was bei welchem Patienten beim nächsten Besuch ansteht',
     'Bilanz: was die Hinweise im Quartal gebracht haben, in Euro',
-    'KI-Frage: einen Fall in eigenen Worten beschreiben, Ziffernvorschläge mit Fundstelle im EBM erhalten',
+    'KI-Lotse in der Zifferneingabe: erklärt Vorschläge und beantwortet Fragen — läuft auf dem Rechner, ohne Cloud',
     'Alle Updates — neue EBM-Fassungen und neue Regeln',
     'Arbeitet ohne Verbindung: Abrechnungsdaten bleiben auf dem Rechner',
   ],

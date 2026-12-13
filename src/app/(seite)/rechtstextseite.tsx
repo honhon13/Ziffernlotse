@@ -17,3 +17,14 @@ export function Rechtstextseite({ art, fassung }: { art: RechtstextArt; fassung:
     </div>
   )
 }
+
+/** Der eingebaute Entwurf (src/lib/rechtstext-vorlagen.ts), solange nichts veröffentlicht ist. */
+export function VorlageSeite({ art, html, entwurf }: { art: RechtstextArt; html: string; entwurf: string | null }) {
+  return (
+    <div className="text">
+      <h1>{RECHTSTEXTE[art].titel}</h1>
+      {entwurf ? <p className="entwurf">{entwurf}</p> : null}
+      <div className="rechtstext" dangerouslySetInnerHTML={{ __html: saeubere(html) }} />
+    </div>
+  )
+}

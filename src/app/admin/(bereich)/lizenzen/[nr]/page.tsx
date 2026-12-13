@@ -36,7 +36,7 @@ export default async function LizenzSeite({ params, searchParams }: { params: Pr
         zurueck={{ href: '/admin/lizenzen', titel: 'Lizenzen' }}
       />
       <Meldung suche={await searchParams} />
-      {l.gesperrt ? <p className="meldung fehler">Gesperrt: {l.sperrgrund || 'ohne Angabe'}. Das Programm der Praxis ist beim nächsten Abgleich zu (beim Öffnen, spätestens nach sechs Stunden), die KI-Frage sofort.</p> : null}
+      {l.gesperrt ? <p className="meldung fehler">Gesperrt: {l.sperrgrund || 'ohne Angabe'}. Das Programm der Praxis ist beim nächsten Abgleich zu (beim Öffnen, spätestens nach sechs Stunden).</p> : null}
 
       <div className="raster">
         <div className="karte">

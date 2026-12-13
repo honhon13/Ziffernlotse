@@ -60,7 +60,7 @@ const REITER = [
     bild: 'ziffern',
     titel: 'Zifferneingabe mit Tagesprofil',
     text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
-    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Die KI-Frage für unklare Fälle'],
+    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Der KI-Lotse erklärt Vorschläge und beantwortet Fragen — direkt auf Ihrem Rechner'],
   },
 ] as const
 
@@ -209,8 +209,8 @@ export default async function Startseite() {
               🔒
             </span>
             <div>
-              <strong>Kein Upload, kein Konto, kein Server mit Patientendaten</strong>
-              Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Auch die Lizenz wird auf Ihrem Rechner geprüft — das Programm meldet sich dafür nirgends.
+              <strong>Kein Upload, keine Cloud-KI, kein Server mit Patientendaten</strong>
+              Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Auch der KI-Lotse rechnet auf Ihrem Rechner. Für die Lizenz meldet sich das Programm nur mit Ihrem Kundenkonto an.
             </div>
           </div>
           <div className="spalten zwei">
@@ -218,7 +218,8 @@ export default async function Startseite() {
               <h3>Was den Rechner verlässt</h3>
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
-                <li>Nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
+                <li>Die Anmeldung mit Ihrem Kundenkonto und der Abgleich der Lizenz — E-Mail-Adresse, Passwort und KV-Bezirk, keine Daten aus dem Programm.</li>
+                <li>Einmal auf Knopfdruck: das Laden des Sprachmodells für den KI-Lotsen (rund 3 GB von Hugging Face). Fragen und Antworten bleiben danach auf dem Rechner.</li>
                 <li>Nur wenn Sie einen Fehler oder Wunsch senden: Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem Namen, Patientennummern und Geburtsdaten abgedeckt sind. Sie sehen es vor dem Senden.</li>
               </ul>
             </div>
@@ -227,6 +228,7 @@ export default async function Startseite() {
               <ul>
                 <li>Die Probeabrechnungen als CON-Pakete mit allen Versionen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
                 <li>Ärzte mit LANR, die Angaben der Praxis für die Vorhaltepauschale, Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
+                <li>Alles, was Sie den KI-Lotsen fragen, und seine Antworten. Das Gespräch wird nicht gespeichert.</li>
               </ul>
             </div>
           </div>
@@ -275,7 +277,7 @@ export default async function Startseite() {
             </label>
             <p className="klein">
               Wir speichern Praxis, E-Mail-Adresse, KV-Bezirk und Zeitpunkt, um Ihr Testkonto einzurichten und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
-              <a href="/datenschutz#test">Datenschutzerklärung</a>.
+              <a href="/datenschutz">Datenschutzerklärung</a>.
             </p>
           </div>
           <div className="laden">
@@ -307,7 +309,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Preis: eine Lizenz mit allem</h2>
           <p className="einleitung">
-            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, die KI-Frage und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
+            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
             <div className="tarife eine">
@@ -344,9 +346,9 @@ export default async function Startseite() {
           </Bezirkswahl>
           <div className="spalten zwei">
             <div className="kachel">
-              <h3>So funktioniert die KI-Frage</h3>
+              <h3>So funktioniert der KI-Lotse</h3>
               <p>
-                Sie beschreiben einen Fall in eigenen Worten — ohne Namen, Geburtsdaten oder Nummern — und erhalten Ziffernvorschläge mit Fundstelle im EBM. Nur der getippte Text geht hinaus, und nur auf Knopfdruck; die Probeabrechnung bleibt auf Ihrem Rechner. Beantwortet wird die Frage von einem Sprachmodell (Claude von Anthropic). Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
+                In der Zifferneingabe erklärt der KI-Lotse, warum eine Ziffer vorgeschlagen wird, und beantwortet Fragen zum gewählten Patienten und Tag. Er stützt sich auf die Ergebnisse der Regelprüfung und den EBM und läuft mit einem Sprachmodell auf Ihrem Rechner, ohne Cloud. Das Modell laden Sie einmal auf Knopfdruck. Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
               </p>
             </div>
             <div className="kachel">
@@ -356,7 +358,7 @@ export default async function Startseite() {
                 <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; die Verlängerung übernimmt das Programm von selbst.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
-                <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
+                <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar.</li>
               </ul>
             </div>
           </div>

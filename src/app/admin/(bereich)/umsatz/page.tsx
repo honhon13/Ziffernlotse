@@ -170,7 +170,7 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
           </div>
         ) : (
           <p className="leer" style={{ marginBottom: 14 }}>
-            Noch keine Kosten erfasst — etwa Hetzner, Domain, Claude API, Zertifikate.
+            Noch keine Kosten erfasst — etwa Hetzner, Domain, Zertifikate.
           </p>
         )}
         <form action={kostenSpeichern} className="formular">

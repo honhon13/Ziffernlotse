@@ -4,7 +4,8 @@ import { preisMonatVon, tarifName } from '@kern/produkt/tarife'
 import type { Ausstellung } from '@/lib/lizenzdienst'
 import type { Kauf } from '@/lib/paddle'
 import { lizenzAusKauf } from '@/lib/paddle'
-import { BILD_AUFBEWAHRUNG_TAGE, type Meldungseingabe } from '@/lib/meldung'
+import type { Meldungseingabe } from '@/lib/meldung'
+import { BILD_AUFBEWAHRUNG_TAGE, TEST_AUFBEWAHRUNG_TAGE } from '@/lib/fristen'
 import { datenbankEingerichtet, zeile, zeilen } from './db'
 import { sorgeFuerKonto } from './konten'
 
@@ -175,8 +176,7 @@ export function vergissSperrliste(): void {
 
 // ── Anmeldung zur Testversion ────────────────────────────────────────────────
 
-/** Nach so vielen Tagen ohne Kauf werden Testanmeldungen gelöscht (steht so in der Datenschutzerklärung). */
-export const TEST_AUFBEWAHRUNG_TAGE = 180
+export { TEST_AUFBEWAHRUNG_TAGE }
 
 export interface Testanmeldung {
   email: string

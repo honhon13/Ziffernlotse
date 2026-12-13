@@ -4,7 +4,7 @@ import { zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { RECHTSTEXTE, RECHTSTEXT_ARTEN, istRechtstextArt, offeneStellen, type RechtstextArt } from '@/lib/rechtstext'
 import { anbieter } from '@/lib/anbieter'
-import { VORLAGEN, VORLAGE_STAND, impressumVorlage } from '@/lib/rechtstext-vorlagen'
+import { VORLAGE_STAND, vorlageFuer } from '@/lib/rechtstext-vorlagen'
 import { rechtstextErneutVeroeffentlichen, rechtstextZuruecknehmen } from '../../aktionen'
 import { Rechtstexteditor } from '../../rechtstexteditor'
 import { Meldung, Seitenkopf, eins, type Suche } from '../../teile'
@@ -26,8 +26,8 @@ export default async function Rechtstexte({ searchParams }: { searchParams: Such
     gewuenscht ? ladeFassung(art, gewuenscht) : Promise.resolve(null),
   ])
   const imEditor = gewaehlt ?? juengste
-  // Impressum: was in der Einrichtung des Dienstes steht, gleich einsetzen.
-  const vorlage = art === 'impressum' ? impressumVorlage(anbieter()) : VORLAGEN[art]
+  // Was in der Einrichtung des Dienstes steht (Anbieter, E-Mail), gleich einsetzen.
+  const vorlage = vorlageFuer(art, anbieter())
   const anfang = imEditor?.inhalt ?? vorlage
   const offen = offeneStellen(anfang)
 

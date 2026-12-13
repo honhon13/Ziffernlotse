@@ -40,7 +40,7 @@
 }
 
 # Staging: hinter einem Passwort — bis auf /api/*, denn dorthin fragen das
-# Staging-Programm (Update, KI, Meldung) und die Paddle-Sandbox (Webhook).
+# Staging-Programm (Update, Anmeldung, Meldung) und die Paddle-Sandbox (Webhook).
 # Die Routen dort prüfen selbst, was sie annehmen.
 {$DOMAIN_STAGING} {
 	import dienst

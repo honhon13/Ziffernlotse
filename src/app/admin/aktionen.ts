@@ -310,7 +310,7 @@ export async function lizenzSperren(f: FormData): Promise<void> {
   if (!z) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
   vergissSperrliste()
   await protokolliere(admin.email, sperren ? 'Lizenz gesperrt' : 'Sperre aufgehoben', nr, grund)
-  zurueck(pfad, 'ok', sperren ? 'Gesperrt. Das Programm der Praxis sperrt beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden); die KI-Frage ist innerhalb einer Minute zu.' : 'Sperre aufgehoben. Mit dem nächsten Abgleich ist das Programm wieder offen.')
+  zurueck(pfad, 'ok', sperren ? 'Gesperrt. Das Programm der Praxis sperrt beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).' : 'Sperre aufgehoben. Mit dem nächsten Abgleich ist das Programm wieder offen.')
 }
 
 // ── Schlüssel ────────────────────────────────────────────────────────────────
