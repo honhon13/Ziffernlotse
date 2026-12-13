@@ -203,6 +203,11 @@ CREATE TABLE IF NOT EXISTS konten (
   geaendert     timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS konten_email ON konten (lower(email));
+-- Wiederherstellungshilfe für die Verschlüsselung im Programm: ein Zufallswert je Konto. Das Programm
+-- verschlüsselt die Daten der Praxis mit einem eigenen Schlüssel, der den Rechner nie verlässt; diesen
+-- Schlüssel legt es zweimal verpackt ab — mit dem Passwort und mit diesem Wert. So bleiben die Daten nach
+-- „Passwort vergessen“ lesbar. Der Wert allein öffnet nichts: Die Daten liegen nur auf dem Rechner der Praxis.
+ALTER TABLE konten ADD COLUMN IF NOT EXISTS datenhilfe text;
 
 CREATE TABLE IF NOT EXISTS konto_geraete (
   token_hash    text PRIMARY KEY,

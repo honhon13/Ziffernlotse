@@ -137,7 +137,7 @@ export const meldeGeraeteAb = async (kundeId: number) =>
 
 /** Was das Programm zurückbekommt. `status` ist der HTTP-Status der Antwort. */
 export type Antwort =
-  | { ok: true; token?: string; schluessel: string; email: string }
+  | { ok: true; token?: string; schluessel: string; email: string; /** Kundennummer — daran erkennt das Programm das Konto wieder, auch wenn sich die E-Mail-Adresse ändert (eigener Datenordner je Konto). */ kunde: number; /** Wiederherstellungshilfe für die Verschlüsselung im Programm (nur nach geprüftem Passwort oder Code). */ hilfe?: string }
   | { ok: false; status: number; fehler: string; mussAendern?: boolean; falsch?: boolean }
 
 /** `falsch`: nur das Passwort stimmt nicht — der Rechner bleibt angemeldet. */
@@ -212,12 +212,21 @@ async function vermerkeFehlversuch(merkmale: string[]): Promise<void> {
   for (const m of merkmale) await zeilen('INSERT INTO admin_versuche (merkmal) VALUES ($1)', [m])
 }
 
+/**
+ * Die Wiederherstellungshilfe des Kontos (siehe `schema.ts`, Spalte `datenhilfe`) — beim ersten Mal gewürfelt,
+ * danach immer dieselbe. Sie geht nur hinaus, wenn gerade das Passwort oder der Code aus der E-Mail gestimmt hat.
+ */
+async function datenhilfe(kontoId: number): Promise<string> {
+  const z = await zeile<{ datenhilfe: string }>('UPDATE konten SET datenhilfe = COALESCE(datenhilfe, $2) WHERE id = $1 RETURNING datenhilfe', [kontoId, randomBytes(32).toString('base64url')])
+  return z!.datenhilfe
+}
+
 /** Gibt dem Rechner einen Ausweis und den Schlüssel (vorher mit `aktuellerSchluessel` geholt). */
 async function oeffne(konto: KontoZeile, s: { schluessel: string }, geraet: string): Promise<Antwort> {
   const token = randomBytes(32).toString('base64url')
   await zeilen('INSERT INTO konto_geraete (token_hash, konto_id, geraet) VALUES ($1, $2, $3)', [sha(token), konto.id, geraet.slice(0, 120)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, token, schluessel: s.schluessel, email: konto.email }
+  return { ok: true, token, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id) }
 }
 
 export interface Anmeldedaten {
@@ -291,7 +300,7 @@ export async function entsperreGeraet(
   if (!('schluessel' in weiter)) return weiter
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, schluessel: weiter.schluessel, email: konto.email }
+  return { ok: true, schluessel: weiter.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id) }
 }
 
 /** Die Hintergrundprüfung: Gilt der Ausweis noch, und welcher Schlüssel ist aktuell? */
@@ -302,7 +311,7 @@ export async function pruefeGeraet(token: string, region: string, signiere: (l: 
   const s = await aktuellerSchluessel(konto.kunde_id, region, signiere)
   if (!('schluessel' in s)) return nein(s.status, s.fehler)
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
-  return { ok: true, schluessel: s.schluessel, email: konto.email }
+  return { ok: true, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id }
 }
 
 /** Meldet einen Rechner ab (der Ausweis wird ungültig). */

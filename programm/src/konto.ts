@@ -38,6 +38,10 @@ export const k = {
   grund: null as null | 'pause',
   laeuft: false,
   abmeldenFrage: false,
+  /** Auf der Maske: Statt des angemeldeten Kontos meldet sich ein anderes an (eine andere Praxis am selben Rechner). */
+  anderes: false,
+  loeschenFrage: false,
+  loeschenFehler: null as string | null,
   abgleich: null as null | 'laeuft' | 'fertig' | 'unerreichbar',
 }
 
@@ -60,6 +64,7 @@ export function maskeZeigen(): boolean {
 /** Die Maske zur Anmeldung vorziehen (Einstellungen, Sperrseite). */
 export function oeffneAnmeldung(): void {
   k.schritt = k.stand?.angemeldet ? 'entsperren' : 'anmelden'
+  k.anderes = false
   k.meldung = null
   k.info = null
   k.grund = null
@@ -110,13 +115,22 @@ function feld(id: string, titel: string, typ: string, wert: string, setze: (w: s
 export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
   const bruecke = window.ziffernlotse
   const s = k.stand!
-  if (s.angemeldet && k.schritt === 'anmelden') k.schritt = 'entsperren'
+  if (!s.angemeldet) k.anderes = false
+  if (s.angemeldet && k.schritt === 'anmelden' && !k.anderes) k.schritt = 'entsperren'
+  /** Entsperrt wird das angemeldete Konto — alles andere ist eine Anmeldung mit E-Mail und Passwort. */
+  const mitAusweis = s.angemeldet && !k.anderes
   if (!s.angemeldet && k.schritt === 'entsperren') k.schritt = 'anmelden'
 
   const fertig = (antwort: Kontoergebnis) => {
     k.laeuft = false
+    if (antwort.ok && antwort.neuLaden) {
+      // Bis eben waren die Daten des Kontos verschlüsselt und das Fenster leer: mit den geöffneten Daten neu beginnen.
+      window.location.reload()
+      return
+    }
     if (antwort.ok) {
       leeren()
+      k.anderes = false
       k.schritt = 'entsperren'
       k.meldung = null
       k.info = null
@@ -163,7 +177,7 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
     if (k.schritt === 'entsperren') void bruecke.konto.entsperren({ passwort: k.passwort }).then(fertig, scheitert)
     else if (k.schritt === 'anmelden') void bruecke.konto.anmelden({ email: k.email, passwort: k.passwort }).then(fertig, scheitert)
     else if (k.schritt === 'aendern') {
-      const weiter = s.angemeldet ? bruecke.konto.entsperren({ passwort: k.passwort, neu: k.neu }) : bruecke.konto.anmelden({ email: k.email, passwort: k.passwort, neu: k.neu })
+      const weiter = mitAusweis ? bruecke.konto.entsperren({ passwort: k.passwort, neu: k.neu }) : bruecke.konto.anmelden({ email: k.email, passwort: k.passwort, neu: k.neu })
       void weiter.then(fertig, scheitert)
     } else if (k.schritt === 'vergessen') {
       void bruecke.konto.code(k.email).then(
@@ -189,7 +203,7 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
     k.info = null
     t.zeichne(fokus)
   }
-  const zurueckZu: Schritt = s.angemeldet ? 'entsperren' : 'anmelden'
+  const zurueckZu: Schritt = mitAusweis ? 'entsperren' : 'anmelden'
 
   // ── Linke Seite: der Gruß ──
   const name = t.praxis.trim()
@@ -247,6 +261,7 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
       )
     )
   } else if (k.schritt === 'anmelden') {
+    if (k.anderes) form.append(h('p', { class: 'hinweis' }, 'Jedes Konto hat auf diesem Rechner seine eigenen Daten. Nach der Anmeldung sehen Sie nur die Ihrer Praxis.'))
     form.append(
       feld('anmeldung-email', 'E-Mail-Adresse', 'email', k.email, (w) => (k.email = w), { autocomplete: 'username' }),
       feld('anmeldung-passwort', 'Passwort', 'password', k.passwort, (w) => (k.passwort = w), { autocomplete: 'current-password' }),
@@ -278,6 +293,44 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
   if (k.schritt !== 'anmelden' && k.schritt !== 'entsperren') {
     form.append(h('button', { type: 'button', id: 'anmeldung-zurueck', class: 'knopf breit', click: () => wechsle(zurueckZu, 'anmeldung-passwort') }, 'Zurück'))
   }
+  if (k.schritt === 'entsperren') {
+    form.append(
+      h(
+        'button',
+        {
+          type: 'button',
+          id: 'anmeldung-anderes',
+          class: 'knopf breit',
+          click: () => {
+            k.anderes = true
+            k.email = ''
+            leeren()
+            wechsle('anmelden', 'anmeldung-email')
+          },
+        },
+        'Anderes Konto anmelden'
+      )
+    )
+  }
+  if (k.schritt === 'anmelden' && k.anderes) {
+    form.append(
+      h(
+        'button',
+        {
+          type: 'button',
+          id: 'anmeldung-zurueck',
+          class: 'knopf breit',
+          click: () => {
+            k.anderes = false
+            k.email = s.email ?? ''
+            leeren()
+            wechsle('entsperren', 'anmeldung-passwort')
+          },
+        },
+        `Zurück zu ${s.email ?? 'dem angemeldeten Konto'}`
+      )
+    )
+  }
   if (k.schritt === 'anmelden' && !s.angemeldet) {
     form.append(h('p', { class: 'fuss' }, `Noch keine Zugangsdaten? Wer die Testversion auf der Website lädt, bekommt sie per E-Mail — ${TESTTAGE} Tage kostenlos.`))
   }
@@ -286,7 +339,7 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
       h(
         'p',
         { class: 'fuss sicher-zeile' },
-        s.angemeldet
+        mitAusweis
           ? 'Ohne Internet öffnet das zuletzt verwendete Passwort. Mit Internet gleicht das Programm dabei Ihre Lizenz ab — Patientendaten gehen nicht hinaus.'
           : 'Bei der Anmeldung gehen nur E-Mail-Adresse, Passwort und KV-Bezirk an den Anbieter — keine Patientendaten. Für die erste Anmeldung braucht es Internet.'
       )
@@ -358,12 +411,51 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
     )
     if (k.abgleich === 'fertig') teil.append(h('p', { class: 'erfolg', role: 'status' }, 'Abgeglichen — die Lizenz ist auf dem Stand des Anbieters.'))
     if (k.abgleich === 'unerreichbar') teil.append(h('p', { class: 'warnung', role: 'status' }, 'Der Anbieter ist gerade nicht erreichbar. Besteht eine Internetverbindung?'))
-    if (k.abmeldenFrage) {
+    if (k.loeschenFrage) {
       teil.append(
         h(
           'div',
           { class: 'leiste unten rueckfrage' },
-          h('span', {}, 'Auf diesem Rechner abmelden? Die Lizenz wird hier entfernt; mit E-Mail und Passwort melden Sie sich jederzeit wieder an (dafür braucht es Internet).'),
+          h(
+            'span',
+            {},
+            `Alle Daten von ${s.email ?? 'diesem Konto'} auf diesem Rechner löschen? Das entfernt Einstellungen, Ärzte, Zifferneingabe und alle CON-Versionen dieses Kontos und meldet es hier ab. Es lässt sich nicht rückgängig machen. Daten anderer Konten auf diesem Rechner bleiben unberührt.`
+          ),
+          h(
+            'button',
+            {
+              id: 'konto-loeschen-ja',
+              class: 'knopf gefahr',
+              click: () => {
+                void (window.ziffernlotse?.konto.loescheDaten() ?? Promise.resolve({ ok: false } as { ok: boolean; meldung?: string })).then((a) => {
+                  k.loeschenFrage = false
+                  k.loeschenFehler = a.ok ? null : (a.meldung ?? 'Die Daten ließen sich nicht löschen.')
+                  if (a.ok) k.schritt = 'anmelden'
+                  nachAenderung()
+                })
+              },
+            },
+            'Ja, alles löschen'
+          ),
+          h(
+            'button',
+            {
+              class: 'knopf',
+              click: () => {
+                k.loeschenFrage = false
+                zeichne('konto-loeschen')
+              },
+            },
+            'Abbrechen'
+          )
+        )
+      )
+    } else if (k.abmeldenFrage) {
+      teil.append(
+        h(
+          'div',
+          { class: 'leiste unten rueckfrage' },
+          h('span', {}, 'Auf diesem Rechner abmelden? Die Lizenz wird hier entfernt, Ihre Daten bleiben liegen; mit E-Mail und Passwort melden Sie sich jederzeit wieder an (dafür braucht es Internet).'),
           h(
             'button',
             {
@@ -436,9 +528,30 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
               },
             },
             'Abmelden'
+          ),
+          h(
+            'button',
+            {
+              id: 'konto-loeschen',
+              class: 'knopf',
+              click: () => {
+                k.loeschenFrage = true
+                k.loeschenFehler = null
+                zeichne('konto-loeschen-ja')
+              },
+            },
+            'Daten dieses Kontos löschen'
           )
+        ),
+        h(
+          'p',
+          { class: 'hinweis' },
+          s.verschluesselt
+            ? 'Jedes Konto hat auf diesem Rechner seinen eigenen Datenordner. CON-Dateien, Erledigt-Haken und Zifferneingabe liegen darin verschlüsselt und lassen sich nur mit Ihrem Passwort öffnen — auch nicht von einem anderen Konto an diesem Rechner.'
+            : 'Jedes Konto hat auf diesem Rechner seinen eigenen Datenordner. Meldet sich auf der Willkommensmaske ein anderes Konto an, sieht es nur seine eigenen Daten.'
         )
       )
+      if (k.loeschenFehler) teil.append(h('p', { class: 'fehler', role: 'alert' }, k.loeschenFehler))
     }
   } else {
     if (s.hinweis) teil.append(h('p', { class: 'warnung' }, s.hinweis))

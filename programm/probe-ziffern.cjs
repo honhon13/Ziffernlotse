@@ -69,6 +69,8 @@ if (abgelaufen) {
 }
 // Was der Dienst als aktuellen Schlüssel des Kontos ausgibt (im Admin umstellbar).
 let dienstSchluessel = abgelaufen ? ABGELAUFEN : TEST
+// Die Wiederherstellungshilfe des Kontos — der Dienst schickt sie nach geprüftem Passwort mit.
+const HILFE = 'P'.repeat(43)
 
 const gesehen = { fragen: [], ausweise: [] }
 const dienst = http.createServer((anfrage, antwort) => {
@@ -89,12 +91,12 @@ const dienst = http.createServer((anfrage, antwort) => {
       const bearer = /^Bearer \S+$/.test(anfrage.headers.authorization ?? '')
       if (k.aktion === 'anmelden') {
         if (k.email !== EMAIL || k.passwort !== PASSWORT) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
-        return sende(200, { ok: true, token: crypto.randomBytes(32).toString('base64url'), schluessel: dienstSchluessel, email: EMAIL })
+        return sende(200, { ok: true, token: crypto.randomBytes(32).toString('base64url'), schluessel: dienstSchluessel, email: EMAIL, kunde: 7, hilfe: HILFE })
       }
       if (k.aktion === 'entsperren') {
         if (!bearer) return sende(401, { fehler: 'Ohne Anmeldung.' })
         if (k.passwort !== PASSWORT) return sende(401, { fehler: 'Das Passwort stimmt nicht.', falsch: true })
-        return sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL })
+        return sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL, kunde: 7, hilfe: HILFE })
       }
       if (k.aktion === 'pruefen') return bearer ? sende(200, { ok: true, schluessel: dienstSchluessel, email: EMAIL }) : sende(401, { fehler: 'Ohne Anmeldung.' })
       sende(400, { fehler: 'Unbekannt' })
@@ -162,7 +164,30 @@ dienst.listen(0, '127.0.0.1', () => {
     const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
     const taste = (auswahl, name) => js(`document.querySelector(${JSON.stringify(auswahl)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`)
     const text = () => js(`document.getElementById('wurzel').innerText`)
-    const datei = () => JSON.parse(fs.readFileSync(path.join(ordner, 'zifferneingabe.json'), 'utf8'))
+    // Mit Kundenkonto liegen die Daten im Ordner des Kontos (`datenort.cjs`) — `konten.json` sagt, welcher dran ist.
+    const kontoordner = () => {
+      try {
+        const aktiv = JSON.parse(fs.readFileSync(path.join(ordner, 'konten.json'), 'utf8')).aktiv
+        return aktiv ? path.join(ordner, 'konten', aktiv) : ordner
+      } catch {
+        return ordner
+      }
+    }
+    // Die Zifferneingabe liegt verschlüsselt da (`tresor.cjs`). Die Probe öffnet sie wie das Programm nach
+    // „Passwort vergessen“: mit der Wiederherstellungshilfe des Dienstes — und prüft so das Format von außen.
+    const datei = () => {
+      const roh = fs.readFileSync(path.join(kontoordner(), 'zifferneingabe.json'))
+      if (roh.subarray(0, 3).toString() !== 'ZT1') throw new Error('zifferneingabe.json liegt nicht verschlüsselt da')
+      const oeffne = (schluessel, iv, marke, daten) => {
+        const d = crypto.createDecipheriv('aes-256-gcm', schluessel, iv)
+        d.setAuthTag(marke)
+        return Buffer.concat([d.update(daten), d.final()])
+      }
+      const t = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'tresor.json'), 'utf8')).mitHilfe
+      const ausHilfe = crypto.createHash('sha256').update('ziffernlotse-tresor-hilfe:').update(HILFE).digest()
+      const schluessel = oeffne(ausHilfe, Buffer.from(t.iv, 'base64url'), Buffer.from(t.marke, 'base64url'), Buffer.from(t.daten, 'base64url'))
+      return JSON.parse(oeffne(schluessel, roh.subarray(3, 15), roh.subarray(15, 31), roh.subarray(31)).toString('utf8'))
+    }
     let bildnummer = 0
     const bild = async (name) => {
       if (!process.env.ZL_PROBE_BILDER) return
@@ -174,7 +199,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
     const lizenzdatei = () => {
       try {
-        return JSON.parse(fs.readFileSync(path.join(ordner, 'lizenz.json'), 'utf8'))
+        return JSON.parse(fs.readFileSync(path.join(kontoordner(), 'lizenz.json'), 'utf8'))
       } catch {
         return {}
       }
@@ -229,7 +254,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await stelleUm(ANDERER_BEZIRK)
         await bis(`document.getElementById('profil-region').value === 'kvno'`, 'nach der Umstellung im Admin zeigt das Programm den neuen KV-Bezirk')
         await warte(300)
-        pruefe(JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8')).profil.region === 'kvno', 'der neue KV-Bezirk steht in den Einstellungen')
+        pruefe(JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8')).profil.region === 'kvno', 'der neue KV-Bezirk steht in den Einstellungen')
         pruefe(lizenzdatei().schluessel === ANDERER_BEZIRK, 'der Schlüssel vom Dienst liegt im Datenordner')
       } else if (zweiter) {
         // Nach dem Neustart: Willkommensmaske mit dem Konto, nur das Passwort fehlt.
@@ -292,7 +317,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#einrichtung-fertig')
         await bis(`!document.querySelector('dialog.einrichtung')`, 'nach „Später hochladen" ist die Einrichtung geschlossen')
         await warte(300)
-        const eingerichtet = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        const eingerichtet = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8'))
         pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
         pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'der Praxisname steht in der Seitenleiste')
         pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz des Testkontos gilt')
@@ -455,7 +480,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`document.getElementById('wurzel').innerText.includes('auf dem neuesten Stand')`, '„Nach Updates suchen" antwortet')
         await bild('einstellungen-geaendert')
         await warte(300)
-        const gespeichert = JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8'))
+        const gespeichert = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8'))
         pruefe(gespeichert.reihenfolge.join() === 'ziffern,dateiupload,pruefung,faellig,vorhaltepauschale,pruefzeiten,bilanz,regelwerk' && gespeichert.ausgeblendet.join() === 'regelwerk' && gespeichert.schmal === true && gespeichert.start === 'ziffern', 'die Einstellungen stehen in der Datei')
 
         // Das Fenster selbst hat weiter kein Netz.

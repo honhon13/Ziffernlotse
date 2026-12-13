@@ -43,8 +43,12 @@ describe('Kundenkonto', () => {
     expect(await meldeKontoAn(anmeldung({ neu: START }), signiere)).toMatchObject({ ok: false, status: 422 })
     expect(await meldeKontoAn(anmeldung({ neu: 'kurz' }), signiere)).toMatchObject({ ok: false, status: 422 })
     const a = await meldeKontoAn(anmeldung({ neu: 'Eigenes-Passwort-99' }), signiere)
-    expect(a).toMatchObject({ ok: true, email: 'praxis@beispiel.de', schluessel: 'ZL1-test.ZL-1.kvwl.2099-12-31' })
+    // Die Kundennummer geht mit — daran erkennt das Programm das Konto wieder (eigener Datenordner je Konto).
+    expect(a).toMatchObject({ ok: true, email: 'praxis@beispiel.de', kunde, schluessel: 'ZL1-test.ZL-1.kvwl.2099-12-31' })
     expect(a.ok && a.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    // Die Wiederherstellungshilfe: ein Zufallswert je Konto, beim Konto vermerkt (bei jeder Anmeldung derselbe).
+    expect(a.ok && a.hilfe).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect((await zeile<{ datenhilfe: string }>('SELECT datenhilfe FROM konten WHERE kunde_id = $1', [kunde]))?.datenhilfe).toBe(a.ok && a.hilfe)
     // Das Startpasswort gilt nicht mehr.
     expect(await meldeKontoAn(anmeldung(), signiere)).toMatchObject({ ok: false, status: 401 })
     expect(await kontoVon(kunde)).toMatchObject({ muss_aendern: false, geraete: 1 })

@@ -6,7 +6,7 @@
  * Die Regeln stehen in `kern/produkt/lizenz.ts` (hier über `erzeugt/kern.cjs`).
  * Diese Datei kümmert sich nur um das Aufbewahren:
  *
- *   lizenz.json im Datenordner des Programms
+ *   lizenz.json im Datenordner des Kontos (`datenort.cjs`)
  *     ersterStart  der Tag, an dem das Programm zum ersten Mal lief — Beginn
  *                  des Testzeitraums
  *     zuletzt      der späteste Tag, den das Programm gesehen hat. Steht die
@@ -24,6 +24,7 @@ const { app } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const kern = require('./erzeugt/kern.cjs')
+const datenort = require('./datenort.cjs')
 
 // Nur im Entwicklungslauf (nie im installierten Programm): Die Probe im Bau stellt sich mit einem
 // eigenen Schlüsselpaar Lizenzen aus und nennt hier dessen öffentlichen Teil.
@@ -40,7 +41,7 @@ const ZUSATZ = (() => {
 const OEFFENTLICH = !app.isPackaged && process.env.ZL_PROBE_OEFFENTLICH ? [process.env.ZL_PROBE_OEFFENTLICH] : [...kern.LIZENZ_OEFFENTLICH, ...ZUSATZ]
 
 const TAG = /^\d{4}-\d{2}-\d{2}$/
-const datei = () => path.join(app.getPath('userData'), 'lizenz.json')
+const datei = () => path.join(datenort.ordner(), 'lizenz.json')
 
 function lies() {
   try {
@@ -106,6 +107,14 @@ function uebernimmSchluessel(eingabe) {
   return { ok: true, neu, regionen: lizenz.regionen }
 }
 
+/** Nimmt diese Fassung den Schlüssel an? Prüft nur — verwahrt wird nichts. */
+function pruefeSchluesselVorab(eingabe) {
+  if (typeof eingabe !== 'string') return { ok: false, meldung: 'Der Dienst hat keinen Lizenzschlüssel geschickt.' }
+  if (OEFFENTLICH.length === 0) return { ok: false, meldung: 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.' }
+  if (!kern.pruefeSchluessel(kern.normalisiere(eingabe), OEFFENTLICH)) return { ok: false, meldung: 'Der Lizenzschlüssel vom Dienst passt nicht zu dieser Fassung des Programms. Bitte das Programm aktualisieren.' }
+  return { ok: true }
+}
+
 function entferneLizenz(region) {
   const merk = merkzettel()
   schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute })
@@ -127,4 +136,4 @@ function meldeAusweis() {
   return merk.schluessel && kern.pruefeSchluessel(merk.schluessel, OEFFENTLICH) ? merk.schluessel : null
 }
 
-module.exports = { lizenzstand, uebernimmSchluessel, entferneLizenz, kiAusweis, meldeAusweis }
+module.exports = { lizenzstand, uebernimmSchluessel, pruefeSchluesselVorab, entferneLizenz, kiAusweis, meldeAusweis }

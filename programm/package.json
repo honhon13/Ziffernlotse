@@ -24,6 +24,8 @@
       "main.cjs",
       "aktualisierung.cjs",
       "dienste.cjs",
+      "datenort.cjs",
+      "tresor.cjs",
       "konto.cjs",
       "lizenz.cjs",
       "pakete.cjs",
@@ -58,6 +60,7 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
+      "deleteAppDataOnUninstall": true,
       "shortcutName": "Ziffernlotse",
       "language": "1031"
     },
