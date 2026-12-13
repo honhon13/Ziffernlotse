@@ -1,5 +1,5 @@
 import { KULANZTAGE, tageZwischen } from '@kern/produkt/lizenzstand'
-import { TARIFE, type TarifId } from '@kern/produkt/tarife'
+import { ALTE_TARIFE, TARIFE, type GespeicherterTarif } from '@kern/produkt/tarife'
 
 /**
  * Kennzahlen des Adminbereichs — nur Rechnen, keine Datenbank.
@@ -50,12 +50,17 @@ export const PADDLE_FEST_CENT = 50
 export const paddleGebuehr = (bruttoCent: number): number => Math.round((bruttoCent * PADDLE_PROZENT) / 100 + PADDLE_FEST_CENT)
 
 /**
- * Die monatliche Gebühr, die im Reiter „Kunden" je Kunde gewählt wird —
- * genau die Monatspreise der Tarife (Basis 50 €, Pro 80 €).
+ * Die monatliche Gebühr, die im Reiter „Kunden" je Kunde gewählt wird: der
+ * Preis der einen Lizenz (99 €). Dazu die Preise der früheren Tarife Basis
+ * (50 €) und Pro (80 €), solange Kunden noch zu ihnen laufen — `alt: true`,
+ * zur Auswahl nur bei Kunden, die sie schon haben.
  */
-export const GEBUEHREN: readonly { tarif: TarifId; name: string; cent: number }[] = TARIFE.map((t) => ({ tarif: t.id, name: t.name, cent: t.preisMonat * 100 }))
+export const GEBUEHREN: readonly { tarif: GespeicherterTarif; name: string; cent: number; alt: boolean }[] = [
+  ...TARIFE.map((t) => ({ tarif: t.id as GespeicherterTarif, name: t.name, cent: t.preisMonat * 100, alt: false })),
+  ...(['basis', 'pro'] as const).map((id) => ({ tarif: id, name: ALTE_TARIFE[id].name, cent: ALTE_TARIFE[id].preisMonat * 100, alt: true })),
+]
 export const istGebuehr = (cent: number): boolean => GEBUEHREN.some((g) => g.cent === cent)
-/** „Pro · 80 €" oder „—". */
+/** „Ziffernlotse · 99 €" oder „—". */
 export const gebuehrText = (cent: number | null | undefined): string => {
   if (!cent) return '—'
   const g = GEBUEHREN.find((x) => x.cent === cent)
@@ -89,8 +94,8 @@ export interface Umsatzlage {
   zahlend: number
   /** Status „Kunde", aber ohne Gebühr — zählt nicht, sollte nachgetragen werden. */
   ohneGebuehr: number
-  /** Je Gebühr (Basis, Pro): Anzahl Kunden und MRR. */
-  jeGebuehr: { tarif: TarifId; name: string; cent: number; anzahl: number; mrr: number }[]
+  /** Je Gebühr (die Lizenz, frühere Tarife nur, wenn sie noch jemand zahlt): Anzahl Kunden und MRR. */
+  jeGebuehr: { tarif: GespeicherterTarif; name: string; cent: number; anzahl: number; mrr: number }[]
   /** Laufende (gültige, nicht gesperrte) Lizenzen — zur Information, nicht Teil der MRR. */
   laufend: number
   /** Geschätzte Gebühren von Paddle, auf den Monat umgelegt. */
@@ -123,8 +128,8 @@ export function umsatzlage(kunden: readonly KundeDaten[], lizenzen: readonly Liz
     ohneGebuehr: kunden.filter(gebuehrFehlt).length,
     jeGebuehr: GEBUEHREN.map((g) => {
       const liste = zahlende.filter((k) => gebuehr(k) === g.cent)
-      return { ...g, anzahl: liste.length, mrr: liste.reduce((s, k) => s + gebuehr(k), 0) }
-    }),
+      return { tarif: g.tarif, name: g.name, cent: g.cent, anzahl: liste.length, mrr: liste.reduce((s, k) => s + gebuehr(k), 0), alt: g.alt }
+    }).filter((g) => !g.alt || g.anzahl > 0).map(({ alt: _alt, ...g }) => g),
     laufend: laufende.length,
     gebuehrMonat,
     jeKunde: zahlende.length ? Math.round(mrr / zahlende.length) : 0,

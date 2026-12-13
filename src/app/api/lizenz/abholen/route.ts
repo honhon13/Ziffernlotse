@@ -30,7 +30,7 @@ export async function GET(anfrage: Request): Promise<Response> {
     const ausstellung = await stelleKaufAus(transaktion)
     if (!ausstellung) return NextResponse.json({ fehler: 'Zu diesem Kauf gehört keine Lizenz.' }, { status: 404, headers: KEIN_CACHE })
     const { lizenz } = ausstellung
-    return NextResponse.json({ nr: lizenz.nr, kunde: lizenz.kunde, bis: lizenz.bis, tarif: lizenz.merkmale.includes('ki') ? 'pro' : 'basis' }, { headers: KEIN_CACHE })
+    return NextResponse.json({ nr: lizenz.nr, kunde: lizenz.kunde, bis: lizenz.bis, tarif: 'lizenz' }, { headers: KEIN_CACHE })
   } catch (fehler) {
     console.error(`[lizenz] Abholen: ${fehler instanceof Error ? fehler.message : 'Fehler'}`)
     return NextResponse.json({ fehler: 'Die Lizenz lässt sich gerade nicht abrufen. Ihre Zugangsdaten kommen per E-Mail.' }, { status: 503, headers: KEIN_CACHE })

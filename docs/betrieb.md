@@ -82,11 +82,11 @@ Die Seiten werden bei jedem Aufruf erzeugt; eine geänderte Variable gilt nach `
 
 Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Rechnung und führt die Umsatzsteuer ab. Der Dienst stellt nach jeder Zahlung den Lizenzschlüssel aus (`src/lib/paddle.ts`, `src/lib/lizenzdienst.ts`). Zum Erproben alles zuerst in der **Sandbox** von Paddle einrichten (`PADDLE_UMGEBUNG=sandbox`), dann mit den Live-Werten wiederholen.
 
-1. **Produkte und Preise** (Catalog → Products): ein Produkt „Ziffernlotse" mit zwei Preisen, beide **jährlich wiederkehrend**, Steuer **exklusive**:
-   - Basis: 600 € / Jahr
-   - Pro: 960 € / Jahr
+1. **Produkt und Preis** (Catalog → Products): ein Produkt „Ziffernlotse" mit einem Preis, **jährlich wiederkehrend**, Steuer **exklusive**: 1.188 € / Jahr (99 € im Monat).
 
-   Die Preisnummern (`pri_…`) kommen nach `PADDLE_PREIS_BASIS` und `PADDLE_PREIS_PRO`. Die Beträge stehen auch in `kern/produkt/tarife.ts` — bei einer Preisänderung beides anpassen.
+   Die Preisnummer (`pri_…`) kommt nach `PADDLE_PREIS`. Der Betrag steht auch in `kern/produkt/tarife.ts` — bei einer Preisänderung beides anpassen.
+
+   Bis Dezember 2026 gab es zwei Preise (Basis 600 €, Pro 960 €). Laufen noch Abos zu diesen Preisen, ihre Preisnummern in `PADDLE_PREIS_BASIS` und `PADDLE_PREIS_PRO` stehen lassen: Dann stellt der Dienst auch bei deren Verlängerung den Schlüssel aus (mit allem) und trägt im Adminbereich den alten Preis ein. Die alten Preise in Paddle archivieren, nicht löschen.
 2. **Website freigeben** (Checkout → Website approval): die Domain des Dienstes. Unter Checkout settings die Standard-Adresse für Zahlungslinks auf die Website setzen.
 3. **Client-Token** (Developer tools → Authentication → Client-side tokens) → `PADDLE_CLIENT_TOKEN`.
 4. **API-Schlüssel** (Developer tools → Authentication → API keys), Rechte: Lesen von Transaktionen, Abos, Kunden und Firmen → `PADDLE_API_KEY`.
@@ -94,9 +94,9 @@ Paddle ist Wiederverkäufer (Merchant of Record): Paddle kassiert, stellt die Re
 6. **Privater Lizenzschlüssel beim Dienst:** Inhalt von `~/.ziffernlotse/lizenz-privat.pem` → `LIZENZ_PRIVAT` in `prod.env` (Staging hat ein eigenes Paar, Abschnitt 7). Wer Zugang zu dieser Variable hat, kann Lizenzen ausstellen.
 7. **E-Mail mit dem Schlüssel:** über den eigenen Mailserver per SMTP: `SMTP_HOST`, `SMTP_PORT` (587 mit STARTTLS oder 465 mit TLS), `SMTP_BENUTZER`, `SMTP_PASSWORT`, Absender → `LIZENZ_ABSENDER` (z. B. `Ziffernlotse <lizenz@ziffernlotse.de>`). Damit die Mails nicht im Spam landen: SPF der Domain muss den Mailserver erlauben, DKIM für die Domain einrichten.
 
-Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.
+Sobald `PADDLE_CLIENT_TOKEN` und `PADDLE_PREIS` gesetzt sind, zeigt die Preisseite „kaufen" statt „anfragen". Ohne Versand per E-Mail funktioniert der Kauf trotzdem — die Praxis sieht den Schlüssel auf der Bestätigungsseite —, aber Verlängerungen kämen dann nicht an.
 
-**Probe in der Sandbox:** Basis kaufen (Testkarte `4242 4242 4242 4242`), der Schlüssel erscheint auf `/lizenz/fertig` und kommt per E-Mail; im Programm eintragen. Im Protokoll (`docker compose logs staging`) steht `[paddle] Lizenz ZL-… ausgestellt`. Die Sandbox gehört nach Staging (Abschnitt 7).
+**Probe in der Sandbox:** die Lizenz kaufen (Testkarte `4242 4242 4242 4242`), der Schlüssel erscheint auf `/lizenz/fertig` und kommt per E-Mail; im Programm eintragen. Im Protokoll (`docker compose logs staging`) steht `[paddle] Lizenz ZL-… ausgestellt`. Die Sandbox gehört nach Staging (Abschnitt 7).
 
 **Was Paddle auslöst:**
 
@@ -104,8 +104,7 @@ Sobald `PADDLE_CLIENT_TOKEN` und beide Preise gesetzt sind, zeigt die Preisseite
 |---|---|
 | Kauf | Schlüssel bis Ende des bezahlten Jahres, sofort auf der Seite und per E-Mail |
 | Jährliche Verlängerung | neuer Schlüssel per E-Mail, gleiche Nummer |
-| Wechsel Basis → Pro | in Paddle das Abo auf den Pro-Preis ändern, „Prorate and charge now" → neuer Schlüssel mit KI per E-Mail |
-| Wechsel Pro → Basis | in Paddle zum Ende des Jahres ändern; die nächste Verlängerung bringt den Basis-Schlüssel |
+| Altes Abo (Basis/Pro) auf 99 € umstellen | in Paddle das Abo auf den neuen Preis ändern (zur nächsten Verlängerung, ohne „Prorate") |
 | Kündigung | nichts zu tun — der Schlüssel endet mit dem bezahlten Jahr |
 | Erstattung, Rückbuchung | im Adminbereich als erstattet markiert; Lizenz dort sperren (wirkt auf die KI-Frage) |
 
@@ -145,17 +144,15 @@ Die Adresse steckt danach fest im Programm. **Programme, die ohne Adresse gebaut
 Nur nötig für Lizenzen außerhalb von Paddle (Pilotpraxen, Ersatz).
 
 ```
-npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif basis --region kvwl
-npm run lizenz -- ausstellen --nr ZL-2027-0002 --kunde "Praxis Beispiel" --bis 2027-12-31 --tarif pro --region kvb
+npm run lizenz -- ausstellen --nr ZL-2027-0001 --kunde "Praxis Beispiel" --bis 2027-12-31 --region kvwl
 ```
 
-Die Tarife stehen in `kern/produkt/tarife.ts`: **Basis** 50 € und **Pro** 80 € je Praxis und Monat (netto). Pro ist Basis mit der KI-Frage — im Schlüssel steht dafür der Zusatz `ki`. Website, AGB und Programm lesen Namen und Preise von dort.
+Die Lizenz steht in `kern/produkt/tarife.ts`: **eine Lizenz mit allem**, 99 € je Praxis und Monat (netto). Sie enthält alle Zusätze (derzeit `ki`). Website, AGB und Programm lesen Name und Preis von dort. Lizenzen der früheren Tarife Basis (50 €) und Pro (80 €) behalten im Adminbereich ihre Kennung und ihren Preis; ihr Schlüssel wird beim nächsten Abgleich des Programms mit allen Zusätzen neu ausgestellt.
 
 Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellungen → Lizenz ein.
 
 - **Nummer:** frei wählbar, aber je Lizenz eindeutig — über sie wird gesperrt.
 - **Verlängern:** neuen Schlüssel mit neuem Datum ausstellen; die Praxis trägt ihn ein.
-- **Tarif wechseln:** neuen Schlüssel mit dem anderen Tarif und einer neuen Nummer ausstellen; die Praxis trägt ihn ein. Beim Wechsel von Pro zu Basis die alte Pro-Nummer in `LIZENZ_GESPERRT` aufnehmen, sonst kann der alte Schlüssel die KI-Frage bis zu seinem Datum weiter nutzen.
 - **Ablauf:** Nach dem Datum bleibt das Programm 14 Tage nutzbar, dann sind Prüfung und Zifferneingabe gesperrt. Die KI-Frage endet mit dem Datum.
 - **Sperren:** Nummer in `LIZENZ_GESPERRT` aufnehmen. Das wirkt auf die KI-Frage. Die lokale Prüfung fragt bewusst nirgends nach — eine ausgestellte Lizenz gilt dort bis zu ihrem Datum.
 
@@ -167,7 +164,7 @@ Lizenz und Schlüssel werden **nur im Adminbereich** verwaltet. Die Praxis bekom
 
 Woher Konten kommen:
 
-- **Testversion** (Formular auf der Website): Kunde mit Status „Test“, Konto mit zufälligem Startpasswort und eine Testlizenz (Basis, 30 Tage, Preis 0, Quelle `test`, gewählter KV-Bezirk). Die Zugangsdaten stehen auf `/testversion` (nur im Fragment der Adresse) und gehen per E-Mail hinaus.
+- **Testversion** (Formular auf der Website): Kunde mit Status „Test“, Konto mit zufälligem Startpasswort und eine Testlizenz (volle Lizenz, 30 Tage, Preis 0, Quelle `test`, gewählter KV-Bezirk). Die Zugangsdaten stehen auf `/testversion` (nur im Fragment der Adresse) und gehen per E-Mail hinaus.
 - **Kauf über Paddle**: Hat der Kunde noch kein Konto, legt der Webhook eins an und schickt die Zugangsdaten; sonst eine Kaufbestätigung (ohne Schlüssel).
 - **Von Hand**: Lizenz ausstellen (`/admin/lizenzen/neu`, Abschnitt „Anmeldung im Programm“) oder beim Kunden (`/admin/kunden/<id>`: E-Mail ändern, neues Startpasswort, alle Rechner abmelden, Konto löschen).
 
@@ -185,7 +182,7 @@ Bestehende Kunden, die bisher nur einen Schlüssel hatten: Im Admin beim Kunden 
 |---|---|---|
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
-| KI-Frage, „KI-Verbindung prüfen" (nur Tarif Pro, nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
+| KI-Frage, „KI-Verbindung prüfen" (nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
 | Anmeldung und jedes Öffnen (Willkommensmaske); alle sechs Stunden Abgleich | `/api/programm/konto` | E-Mail bzw. Ausweis des Rechners, Passwort (Anmeldung, Öffnen), KV-Bezirk, System und Version; beim Abgleich nur Ausweis und KV-Bezirk |
 | Fehler melden / Wunsch äußern (Käfer unten rechts, nur auf Knopfdruck) | `/api/programm/meldung` | Beschreibung, Art, auf Wunsch ein Bild des Programmfensters (Namen und Nummern abgedeckt), E-Mail für Rückfragen, Version und Reiter, ein eingetragener Lizenzschlüssel |
 

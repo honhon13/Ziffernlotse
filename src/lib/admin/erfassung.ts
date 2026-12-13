@@ -1,6 +1,6 @@
 import 'server-only'
 import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
-import { tarif } from '@kern/produkt/tarife'
+import { preisMonatVon, tarifName } from '@kern/produkt/tarife'
 import type { Ausstellung } from '@/lib/lizenzdienst'
 import type { Kauf } from '@/lib/paddle'
 import { lizenzAusKauf } from '@/lib/paddle'
@@ -49,7 +49,7 @@ export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
   const { kauf } = m
   const lizenz = lizenzAusKauf(kauf, m.praxis)
   // Wer bei Paddle zahlt, ist zahlender Kunde mit der Gebühr seines Tarifs (auch nach Deaktivieren wieder aktiv).
-  const gebuehr = tarif(kauf.tarif).preisMonat * 100
+  const gebuehr = preisMonatVon(kauf.tarif) * 100
   const kunde = kauf.kunde
     ? await zeile<{ id: number }>(
         `INSERT INTO kunden (praxis, email, region, status, paddle_kunde, paddle_firma, gebuehr_monat_cent) VALUES ($1, $2, $3, 'kunde', $4, $5, $6)
@@ -105,7 +105,7 @@ export async function erfasseAusstellung(a: Ausstellung, transaktion: unknown): 
   try {
     const kundeId = await erfasseKauf({ kauf: a.kauf, praxis: a.lizenz.kunde, email: a.email, schluessel: a.schluessel, versandt: false, transaktion })
     const zugang = a.email ? await sorgeFuerKonto(kundeId, a.email) : null
-    await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('paddle', 'Kauf erfasst', $1, $2)`, [a.lizenz.nr, `${tarif(a.kauf.tarif).name} bis ${a.kauf.bis}${zugang ? ', Konto angelegt' : ''}`])
+    await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('paddle', 'Kauf erfasst', $1, $2)`, [a.lizenz.nr, `${tarifName(a.kauf.tarif)} bis ${a.kauf.bis}${zugang ? ', Konto angelegt' : ''}`])
     return { kundeId, zugang }
   } catch (fehler) {
     console.error(`[admin] Kauf nicht erfasst: ${fehler instanceof Error ? fehler.message : 'Fehler'}`)

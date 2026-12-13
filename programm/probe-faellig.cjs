@@ -178,7 +178,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="abgehakt"] b')?.textContent === '1'`, 'Bilanz: ein Hinweis abgehakt')
       pruefe(Number(await js(`document.getElementById('bilanz-kopf').dataset.umgesetztCent`)) > 0, 'der abgehakte Hinweis zählt in Euro')
       pruefe(/Eine Version/.test(await js(`document.getElementById('bilanz-versionen').innerText`)), 'die Grundlage nennt die eine Version — und dass erst eine neuere Datei bestätigt')
-      pruefe(/Testzeitraum/.test(await js(`document.getElementById('bilanz-kopf').innerText`)) && (await js(`document.getElementById('bilanz-kopf').dataset.lizenzCent`)) === '15000', 'ohne Lizenz: Tarif Basis als Maß (150 € im Quartal), als Annahme benannt')
+      pruefe(/Testzeitraum/.test(await js(`document.getElementById('bilanz-kopf').innerText`)) && (await js(`document.getElementById('bilanz-kopf').dataset.lizenzCent`)) === '29700', 'ohne Lizenz: Preis der Lizenz als Maß (297 € im Quartal), als Annahme benannt')
 
       // Zweite Version desselben Quartals: Nr. 4 und 5 sind jetzt geimpft → in der Datei bestätigt.
       const b = await lade(paket('Z02', 5))

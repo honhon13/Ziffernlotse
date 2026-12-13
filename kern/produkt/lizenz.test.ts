@@ -76,8 +76,8 @@ describe('Lizenzstand', () => {
 
   it('eine Lizenz ohne KI erlaubt die KI nicht', () => {
     expect(bewerte({ lizenz: { ...LIZENZ, merkmale: [] }, ersterStart: '2026-01-01', heute: '2027-01-01' }).ki).toBe(false)
-    expect(bewerte({ lizenz: { ...LIZENZ, merkmale: [] }, ersterStart: '2026-01-01', heute: '2027-01-01' }).tarif).toBe('basis')
-    expect(bewerte({ lizenz: LIZENZ, ersterStart: '2026-01-01', heute: '2027-01-01' }).tarif).toBe('pro')
+    expect(bewerte({ lizenz: { ...LIZENZ, merkmale: [] }, ersterStart: '2026-01-01', heute: '2027-01-01' }).tarif).toBe('lizenz')
+    expect(bewerte({ lizenz: LIZENZ, ersterStart: '2026-01-01', heute: '2027-01-01' }).tarif).toBe('lizenz')
     expect(bewerte({ lizenz: null, ersterStart: '2026-01-01', heute: '2026-01-02' }).tarif).toBeNull()
   })
 

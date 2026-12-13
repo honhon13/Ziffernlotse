@@ -73,13 +73,15 @@ describe('Kennzahlen', () => {
     const lage = umsatzlage(kunden, lizenzen, HEUTE)
     expect(lage).toMatchObject({ mrr: 18000, arr: 216000, mrrGekuendigt: 8000, zahlend: 3, ohneGebuehr: 1, laufend: 4, jeKunde: 6000 })
     expect(lage.jeGebuehr.map((g) => [g.name, g.anzahl, g.mrr])).toEqual([
-      ['Basis', 2, 10000],
-      ['Pro', 1, 8000],
+      // Die Lizenz steht immer da, frühere Tarife nur, solange jemand zu ihnen zahlt.
+      ['Ziffernlotse', 0, 0],
+      ['Basis (bis 12/2026)', 2, 10000],
+      ['Pro (bis 12/2026)', 1, 8000],
     ])
     expect(paddleGebuehr(60000)).toBe(3050)
     expect(lage.gebuehrMonat).toBe(Math.round((paddleGebuehr(60000) + paddleGebuehr(96000)) / 12))
     expect(gebuehrFehlt(kunden[5])).toBe(true)
-    expect([istGebuehr(5000), istGebuehr(8000), istGebuehr(6500), istGebuehr(0)]).toEqual([true, true, false, false])
+    expect([istGebuehr(9900), istGebuehr(5000), istGebuehr(8000), istGebuehr(6500), istGebuehr(0)]).toEqual([true, true, true, false, false])
   })
 
   it('zählt bei Verlängerungen nur Lizenzen zahlender Kunden, wenn Kunden angegeben sind', () => {
@@ -120,7 +122,8 @@ describe('Kennzahlen', () => {
   })
 })
 
-const PREISE = { basis: 'pri_01basisbasisbasis', pro: 'pri_01proproproprop' }
+// Ein altes Pro-Abo (vor der Umstellung auf eine Lizenz): läuft zu seinem Preis weiter.
+const PREISE = { lizenz: 'pri_01lizenzlizenzliz', basis: 'pri_01basisbasisbasis', pro: 'pri_01proproproprop' }
 const TRANSAKTION = {
   id: 'txn_01hv8wptq8987qeep44cyrewp9',
   status: 'completed',

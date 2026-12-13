@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { alsTag, tageZwischen } from '@kern/produkt/lizenzstand'
 import { REGIONEN, VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
-import { TARIFE } from '@kern/produkt/tarife'
 import { kundenAuswahl, ladeKunde, ladeLizenz, ladeProtokoll, schluesselVon } from '@/lib/admin/daten'
 import { TT_MM_JJJJ, abstand, euro, lizenzStatus, zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
@@ -153,16 +152,6 @@ export default async function LizenzSeite({ params, searchParams }: { params: Pr
                 {kunden.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.praxis}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="feld">
-              Tarif
-              <select name="tarif" defaultValue={l.tarif}>
-                {TARIFE.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
                   </option>
                 ))}
               </select>

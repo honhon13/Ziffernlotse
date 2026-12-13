@@ -18,7 +18,7 @@ Dieses Repository enthält das ganze Produkt:
 
 - Regelwerk für **hausärztliche Praxen im Bezirk der KV Westfalen-Lippe**. Andere Bezirke und Fachgruppen stehen im Programm als „in Vorbereitung" — die Stellen dafür sind angelegt (`docs/erweitern.md`).
 - **30 Tage Test** ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
-- **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst), jährlich abgerechnet über Paddle — `kern/produkt/tarife.ts`.
+- **Eine Lizenz mit allem:** 99 €/Monat netto je Praxis, jährlich abgerechnet über Paddle (1.188 €/Jahr) — `kern/produkt/tarife.ts`.
 - Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
 
 ## Neuerungen je Update

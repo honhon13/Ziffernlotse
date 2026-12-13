@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
+import { LIZENZ, preisJahr, preistext } from '@kern/produkt/tarife'
 import { anbieter } from '@/lib/anbieter'
 import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
 import { Rechtstextseite } from '../rechtstextseite'
@@ -28,7 +28,7 @@ function Eingebaut() {
   return (
     <div className="text">
       <h1>Allgemeine Geschäftsbedingungen</h1>
-      {a.oeffentlich ? null : <p className="entwurf">Entwurf — kein fertiger Vertragstext. Die Punkte beschreiben, wie das Programm arbeitet; Tarife, Preise, Laufzeit und Kündigung stehen fest; Gewährleistung, Haftung und Arbeitsplätze sind festzulegen und anwaltlich zu prüfen.</p>}
+      {a.oeffentlich ? null : <p className="entwurf">Entwurf — kein fertiger Vertragstext. Die Punkte beschreiben, wie das Programm arbeitet; Preis, Laufzeit und Kündigung stehen fest; Gewährleistung, Haftung und Arbeitsplätze sind festzulegen und anwaltlich zu prüfen.</p>}
 
       <h2>1. Gegenstand</h2>
       <p>
@@ -41,11 +41,11 @@ function Eingebaut() {
       </p>
 
       <h2>3. Testzeitraum</h2>
-      <p>Wer die Testversion über die Website lädt, erhält ein Testkonto (E-Mail-Adresse und Startpasswort) mit einer Testlizenz über {TESTTAGE} Tage im Umfang des Tarifs {tarif('basis').name}, also ohne die KI-Frage. Der Test ist kostenlos und endet von selbst; er verlängert sich nicht in ein Abonnement. Danach sind Prüfung und Zifferneingabe gesperrt; die auf dem Rechner gespeicherten Daten bleiben erhalten und lassen sich löschen.</p>
+      <p>Wer die Testversion über die Website lädt, erhält ein Testkonto (E-Mail-Adresse und Startpasswort) mit einer Testlizenz über {TESTTAGE} Tage mit allem, was die Lizenz enthält. Der Test ist kostenlos und endet von selbst; er verlängert sich nicht in ein Abonnement. Danach sind Prüfung und Zifferneingabe gesperrt; die auf dem Rechner gespeicherten Daten bleiben erhalten und lassen sich löschen.</p>
 
       <h2>4. Lizenz</h2>
       <p>
-        Die Lizenz gilt für eine Praxis, einen KV-Bezirk und einen Tarif bis zum Ende des bezahlten Jahres. Lizenz, Tarif, KV-Bezirk und Laufzeit verwaltet der Anbieter; das Programm übernimmt sie über das Kundenkonto. Nach Ablauf bleibt das Programm noch {KULANZTAGE} Tage nutzbar, danach ist es gesperrt, bis die Lizenz verlängert ist. Anzahl der Arbeitsplätze und Weitergabe: {OFFEN}
+        Die Lizenz gilt für eine Praxis und einen KV-Bezirk bis zum Ende des bezahlten Jahres. Lizenz, KV-Bezirk und Laufzeit verwaltet der Anbieter; das Programm übernimmt sie über das Kundenkonto. Nach Ablauf bleibt das Programm noch {KULANZTAGE} Tage nutzbar, danach ist es gesperrt, bis die Lizenz verlängert ist. Anzahl der Arbeitsplätze und Weitergabe: {OFFEN}
       </p>
 
       <h3>Kundenkonto</h3>
@@ -53,35 +53,28 @@ function Eingebaut() {
         Das Programm lässt sich nur mit einem Kundenkonto nutzen: einer E-Mail-Adresse und einem Startpasswort, das die Praxis bei der ersten Anmeldung im Programm durch ein eigenes ersetzt. Bei jedem Öffnen und nach einer einstellbaren Zeit ohne Eingabe fragt das Programm nach dem Passwort. Es holt sich die Lizenz selbst und gleicht sie beim Öffnen und alle sechs Stunden mit dem Anbieter ab; Verlängerungen und Umstellungen kommen so von selbst. Ohne Internet gilt die Lizenz bis zu ihrem Datum. Die Praxis hält ihr Passwort geheim und gibt es nicht an Dritte weiter. Endet die Lizenz, wird sie gesperrt oder deaktiviert der Anbieter das Kundenkonto, endet der Zugang im Programm beim nächsten Abgleich.
       </p>
 
-      <h2>5. Tarife</h2>
-      <p>Es gibt zwei Tarife. Sie unterscheiden sich allein in der KI-Frage; Prüfung, Regelwerk und Updates sind in beiden gleich.</p>
+      <h2>5. Leistungsumfang</h2>
+      <p>Es gibt eine Lizenz; sie enthält alle Funktionen des Programms:</p>
       <ul>
-        {TARIFE.map((t) => (
-          <li key={t.id}>
-            <strong>{t.name}:</strong> {t.leistungen.join('; ')}.
-          </li>
+        {LIZENZ.leistungen.map((l) => (
+          <li key={l}>{l}</li>
         ))}
       </ul>
-      <p>Einen Tarifwechsel stellt der Anbieter ein; das Programm übernimmt ihn beim nächsten Abgleich. Die Daten im Programm bleiben erhalten.</p>
 
-      <h2>6. KI-Frage (Tarif {tarif('pro').name})</h2>
+      <h2>6. KI-Frage</h2>
       <p>
         Die KI-Frage beantwortet ein Sprachmodell (Claude-API von Anthropic). Antworten können falsch oder unvollständig sein; maßgeblich ist der Wortlaut des EBM. In das Fragefeld gehören keine Angaben, die einen Patienten erkennbar machen — das Programm weist Eingaben ab, die nach Namen, Geburtsdaten oder Nummern aussehen. Die Zahl der Fragen ist zum Schutz des Dienstes begrenzt (derzeit 20 Fragen in 10 Minuten je Lizenz). Weitere Grenzen der Nutzung: {OFFEN}
       </p>
 
       <h2>7. Preise, Laufzeit, Kündigung</h2>
-      <ul>
-        {TARIFE.map((t) => (
-          <li key={t.id}>
-            {t.name}: {preistext(t.preisMonat)} je Praxis und Monat, abgerechnet jährlich im Voraus mit {preistext(preisJahr(t))} je Jahr, jeweils zuzüglich der gesetzlichen Umsatzsteuer.
-          </li>
-        ))}
-      </ul>
+      <p>
+        Die Lizenz kostet {preistext(LIZENZ.preisMonat)} je Praxis und Monat, abgerechnet jährlich im Voraus mit {preistext(preisJahr(LIZENZ))} je Jahr, jeweils zuzüglich der gesetzlichen Umsatzsteuer.
+      </p>
       <p>
         Die Lizenz läuft ein Jahr ab dem Kauf und verlängert sich jeweils um ein weiteres Jahr, wenn sie nicht vor Ablauf gekündigt wird. Die Kündigung ist jederzeit zum Ende des laufenden Jahres möglich, über den Link in den E-Mails von Paddle oder formlos per E-Mail an den Anbieter. Jede Verlängerung übernimmt das Programm über das Kundenkonto von selbst.
       </p>
       <p>
-        Ein Wechsel von {tarif('basis').name} zu {tarif('pro').name} ist jederzeit auf Wunsch der Praxis möglich; der Unterschied wird für den Rest des Jahres anteilig berechnet, und die Praxis erhält sofort einen neuen Schlüssel. Ein Wechsel von {tarif('pro').name} zu {tarif('basis').name} wird zum Ende des laufenden Jahres wirksam.
+        Lizenzen, die vor der Umstellung auf eine Lizenz zu den früheren Tarifen gekauft wurden, enthalten ab sofort ebenfalls alle Funktionen und laufen bis zum Ende ihres bezahlten Jahres zu ihrem bisherigen Preis. Was bei ihrer Verlängerung gilt: {OFFEN}
       </p>
 
       <h2>8. Kauf und Zahlung über Paddle</h2>
@@ -97,7 +90,7 @@ function Eingebaut() {
       <p>{OFFEN}</p>
 
       <h2>11. Datenschutz</h2>
-      <p>Abrechnungsdaten verlassen den Rechner der Praxis nicht. Näheres steht in der Datenschutzerklärung. Für die KI-Frage im Tarif {tarif('pro').name} bietet der Anbieter einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO an. Inhalt und Unterauftragsverarbeiter: {OFFEN}</p>
+      <p>Abrechnungsdaten verlassen den Rechner der Praxis nicht. Näheres steht in der Datenschutzerklärung. Für die KI-Frage bietet der Anbieter einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO an. Inhalt und Unterauftragsverarbeiter: {OFFEN}</p>
     </div>
   )
 }

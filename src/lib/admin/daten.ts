@@ -1,6 +1,7 @@
 import 'server-only'
 import type { Meldungsart, Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from './db'
+import type { GespeicherterTarif } from '@kern/produkt/tarife'
 
 /** Lesen für die Seiten des Adminbereichs. Schreiben steht in `app/admin/aktionen.ts`. */
 
@@ -32,7 +33,7 @@ export interface Kunde {
   kontakt_erlaubt: boolean
   /** Deaktivierte Kunden bleiben gespeichert, zählen aber nirgends mit. */
   aktiv: boolean
-  /** Monatliche Gebühr in Cent (5000 Basis, 8000 Pro); zählt nur bei Status „kunde" und aktiv. */
+  /** Monatliche Gebühr in Cent (9900 die Lizenz; 5000/8000 frühere Tarife Basis/Pro); zählt nur bei Status „kunde" und aktiv. */
   gebuehr_monat_cent: number | null
 }
 
@@ -40,7 +41,8 @@ export interface LizenzZeile {
   nr: string
   kunde_id: number | null
   praxis: string | null
-  tarif: 'basis' | 'pro'
+  /** `lizenz`; ältere Lizenzen `basis` oder `pro` (vor der Umstellung auf eine Lizenz). */
+  tarif: GespeicherterTarif
   bis: string
   ausgestellt: string
   region: string

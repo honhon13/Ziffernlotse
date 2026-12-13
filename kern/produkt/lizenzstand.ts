@@ -37,7 +37,7 @@ export interface Lizenzstand {
   /** Tage, die der Zustand noch anhält (bei `aktiv`: bis zum Ablauf). 0 bei gesperrt. */
   tage: number
   ki: boolean
-  /** Der Tarif der eingetragenen Lizenz (Basis oder Pro), `null` ohne Lizenz. */
+  /** Die eingetragene Lizenz (es gibt nur eine), `null` ohne Lizenz. */
   tarif: TarifId | null
   nr: string | null
   kunde: string | null

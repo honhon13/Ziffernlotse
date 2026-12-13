@@ -127,9 +127,9 @@ export interface Lizenzvergleich {
   faktor: number | null
 }
 
-/** Stellt die Bilanz neben den Preis der Lizenz für dasselbe Quartal. Ohne Lizenz gilt der Tarif Basis als Maß. */
+/** Stellt die Bilanz neben den Preis der Lizenz für dasselbe Quartal. Ohne Lizenz (Testzeitraum) gilt ihr Preis als Maß. */
 export function lizenzvergleich(b: Pick<Bilanz, 'umgesetztCent'>, tarifId: TarifId | null): Lizenzvergleich {
-  const id = tarifId ?? 'basis'
+  const id: TarifId = tarifId ?? 'lizenz'
   const lizenzCent = tarif(id).preisMonat * 3 * 100
   return {
     tarif: id,

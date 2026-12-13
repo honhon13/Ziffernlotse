@@ -108,7 +108,7 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
     'section',
     { class: `fortschritt bilanz-kopf${vergleich.saldoCent >= 0 ? ' fertig' : ''}`, id: 'bilanz-kopf', 'data-umgesetzt-cent': String(umgesetzt), 'data-lizenz-cent': String(vergleich.lizenzCent) },
     h('div', { class: 'kopfzeile' }, h('span', {}, h('b', {}, `Ziffernlotse hat Ihnen in ${quartalAlsText(bilanz.quartal)} rund ${euro(umgesetzt)} gebracht`)), h('span', { class: 'zahlen' }, `Lizenz ${tarifname}: ${euro(vergleich.lizenzCent)} im Quartal`)),
-    h('p', { class: 'vp-stufe' }, h('b', {}, verhaeltnis), vergleich.angenommen ? ` Sie sind im Testzeitraum — gerechnet ist mit dem Tarif ${tarifname} (${tarif(vergleich.tarif).preisMonat} € im Monat, netto).` : ''),
+    h('p', { class: 'vp-stufe' }, h('b', {}, verhaeltnis), vergleich.angenommen ? ` Sie sind im Testzeitraum — gerechnet ist mit dem Preis der Lizenz (${tarif(vergleich.tarif).preisMonat} € im Monat, netto).` : ''),
     h('p', { class: 'fuss' }, 'Gezählt ist zusätzliches Honorar aus Hinweisen „Nachtragen“ und „Potenzial“, die umgesetzt sind. Vermiedene Kürzungen stehen daneben und sind nicht eingerechnet.')
   )
 

@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
 import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
-import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
+import { LIZENZ, preistext, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
 import { KUNDENSTATUS, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
 import { MELDUNGSSTATUS, type Meldungsstatus } from '@/lib/meldung'
@@ -88,8 +88,8 @@ export async function kundeSpeichern(f: FormData): Promise<void> {
   if (email && !MAIL.test(email)) zurueck(zurueckPfad, 'fehler', 'Die E-Mail-Adresse sieht nicht richtig aus.')
   if (!(status in KUNDENSTATUS)) zurueck(zurueckPfad, 'fehler', 'Unbekannter Status.')
   if (!REGIONEN.some((r) => r.id === region)) zurueck(zurueckPfad, 'fehler', 'Unbekannter KV-Bezirk.')
-  if (gebuehr !== null && !istGebuehr(gebuehr)) zurueck(zurueckPfad, 'fehler', 'Bitte als monatliche Gebühr Basis (50 €) oder Pro (80 €) wählen.')
-  if (status === 'kunde' && gebuehr === null) zurueck(zurueckPfad, 'fehler', 'Ein zahlender Kunde braucht eine monatliche Gebühr: bitte Basis (50 €) oder Pro (80 €) wählen.')
+  if (gebuehr !== null && !istGebuehr(gebuehr)) zurueck(zurueckPfad, 'fehler', `Bitte als monatliche Gebühr die Lizenz (${preistext(LIZENZ.preisMonat)}) wählen.`)
+  if (status === 'kunde' && gebuehr === null) zurueck(zurueckPfad, 'fehler', `Ein zahlender Kunde braucht eine monatliche Gebühr: bitte die Lizenz (${preistext(LIZENZ.preisMonat)}) wählen.`)
   const werte = [praxis, text(f, 'ansprechpartner', 120), email, text(f, 'telefon', 60), text(f, 'ort', 120), region, status, text(f, 'notiz', 4000), f.get('kontakt') === 'ja', gebuehr]
   let neueId = id
   if (id) {
@@ -193,8 +193,7 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
   const kundeId = Number(text(f, 'kunde', 12))
   const kunde = kundeId ? await ladeKunde(kundeId) : null
   if (!kunde) zurueck(zurueckPfad, 'fehler', 'Bitte einen Kunden wählen (oder zuerst anlegen).')
-  const tarifId = text(f, 'tarif', 10) as TarifId
-  if (!TARIFE.some((t) => t.id === tarifId)) zurueck(zurueckPfad, 'fehler', 'Bitte einen Tarif wählen.')
+  const tarifId: TarifId = LIZENZ.id
   const bis = text(f, 'bis', 10)
   if (!TAG.test(bis) || bis <= alsTag(Date.now())) zurueck(zurueckPfad, 'fehler', 'Das Datum „gültig bis" muss in der Zukunft liegen.')
   // Der Bezirk wird ausdrücklich gewählt — kein Rückgriff auf den Kunden oder Westfalen-Lippe.
@@ -232,7 +231,7 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
     await zeilen(`UPDATE kunden SET status = 'kunde', aktiv = true, gebuehr_monat_cent = COALESCE(gebuehr_monat_cent, $2), geaendert = now() WHERE id = $1`, [kunde.id, tarif(tarifId).preisMonat * 100])
   }
   if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell')`, [nr, schluessel, tarifId, bis])
-  await protokolliere(admin.email, 'Lizenz angelegt', nr, `${kunde.praxis}, ${tarif(tarifId).name} bis ${bis}${schluessel ? '' : ' (ohne Schlüssel: LIZENZ_PRIVAT fehlt)'}`)
+  await protokolliere(admin.email, 'Lizenz angelegt', nr, `${kunde.praxis} bis ${bis}${schluessel ? '' : ' (ohne Schlüssel: LIZENZ_PRIVAT fehlt)'}`)
   let kontoText = ''
   if (kontoAendern) {
     const fehler = await setzeKonto(kunde.id, kontoEmail, kontoPasswort)
@@ -278,13 +277,13 @@ export async function lizenzBearbeiten(f: FormData): Promise<void> {
   if (!Number.isFinite(preis) || preis < 0) zurueck(pfad, 'fehler', 'Der Preis je Monat ist keine gültige Zahl.')
   const kundeId = Number(text(f, 'kunde', 12)) || null
   const alt = (await ladeLizenz(nr))!
-  const tarifId = (text(f, 'tarif', 10) || alt.tarif) as TarifId
-  if (!TARIFE.some((t) => t.id === tarifId)) zurueck(pfad, 'fehler', 'Bitte einen Tarif wählen.')
+  // Es gibt nur noch eine Lizenz: Alte Basis-/Pro-Lizenzen behalten ihre Kennung (und damit ihren Preis in der Übersicht).
+  const tarifId = alt.tarif
   const region = text(f, 'region', 20) || alt.region
   if (region !== alt.region && !bezirk(region)?.verfuegbar) zurueck(pfad, 'fehler', 'Diesen KV-Bezirk gibt es (noch) nicht.')
   await zeilen('UPDATE lizenzen SET preis_monat_cent = $2, notiz = $3, kunde_id = $4, tarif = $5, region = $6, geaendert = now() WHERE nr = $1', [nr, Math.round(preis * 100), text(f, 'notiz', 2000), kundeId, tarifId, region])
-  // Tarif, Bezirk oder Praxis umgestellt: gleich den passenden Schlüssel ausstellen (sonst tut es der nächste Abgleich des Programms).
-  const umgestellt = tarifId !== alt.tarif || region !== alt.region || kundeId !== alt.kunde_id
+  // Bezirk oder Praxis umgestellt: gleich den passenden Schlüssel ausstellen (sonst tut es der nächste Abgleich des Programms).
+  const umgestellt = region !== alt.region || kundeId !== alt.kunde_id
   let zusatz = ''
   if (umgestellt) {
     const neu = await ladeLizenz(nr)
@@ -296,7 +295,7 @@ export async function lizenzBearbeiten(f: FormData): Promise<void> {
     }
     zusatz = ' Das Programm der Praxis übernimmt die Umstellung beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).'
   }
-  await protokolliere(admin.email, 'Lizenz geändert', nr, umgestellt ? `${tarif(tarifId).name}, ${bezirk(region)?.kurz ?? region}` : '')
+  await protokolliere(admin.email, 'Lizenz geändert', nr, umgestellt ? `${bezirk(region)?.kurz ?? region}` : '')
   zurueck(pfad, 'ok', `Gespeichert.${zusatz}`)
 }
 
