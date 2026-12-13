@@ -23,7 +23,6 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
     { name: 'Webhook', ok: gesetzt('PADDLE_WEBHOOK_SECRET'), text: gesetzt('PADDLE_WEBHOOK_SECRET') ? 'gesetzt' : 'PADDLE_WEBHOOK_SECRET fehlt' },
     { name: 'Lizenzschlüssel', ok: schluesselStand() === 'passt', text: { passt: 'LIZENZ_PRIVAT passt zum Programm', fehlt: 'LIZENZ_PRIVAT fehlt', 'passt-nicht': 'LIZENZ_PRIVAT passt nicht zum Programm' }[schluesselStand()] },
     { name: 'E-Mail-Versand', ok: emailEingerichtet(), text: emailEingerichtet() ? `Mailserver ${process.env.SMTP_HOST?.trim()} eingerichtet` : 'SMTP_HOST / SMTP_BENUTZER / SMTP_PASSWORT / LIZENZ_ABSENDER fehlen' },
-    { name: 'KI-Frage', ok: gesetzt('ANTHROPIC_API_KEY'), text: gesetzt('ANTHROPIC_API_KEY') ? 'ANTHROPIC_API_KEY gesetzt' : 'ANTHROPIC_API_KEY fehlt' },
     { name: 'Downloads', ok: gesetzt('PROGRAMM_GITHUB_TOKEN'), text: gesetzt('PROGRAMM_GITHUB_TOKEN') ? 'PROGRAMM_GITHUB_TOKEN gesetzt' : 'PROGRAMM_GITHUB_TOKEN fehlt' },
   ]
 
@@ -120,7 +119,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Su
       <div className="raster">
         <div className="karte">
           <h2>Eigene Reiter</h2>
-          <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>Links in der Seitenleiste, etwa zu Paddle, Hetzner oder der Claude Console.</p>
+          <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>Links in der Seitenleiste, etwa zu Paddle, Hetzner oder GitHub.</p>
           {reiter.length ? (
             <div className="tabelle" style={{ marginBottom: 14 }}>
               <table>

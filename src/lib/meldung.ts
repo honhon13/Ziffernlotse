@@ -23,8 +23,7 @@ export type Meldungsstatus = keyof typeof MELDUNGSSTATUS
 export const MAX_TEXT = 4000
 /** Länge der Daten-Adresse (Base64) — gut 2 MB Bild. Ein JPEG des Fensters hat meist 150–500 KB. */
 export const MAX_BILD_ZEICHEN = 3_000_000
-/** Nach so vielen Tagen verlieren erledigte und abgelehnte Meldungen ihr Bild (steht so in der Datenschutzerklärung). */
-export const BILD_AUFBEWAHRUNG_TAGE = 90
+export { BILD_AUFBEWAHRUNG_TAGE } from './fristen'
 
 const UMGEBUNG = ['version', 'plattform', 'system', 'ansicht', 'lizenz', 'ebm', 'fenster'] as const
 export type Umgebung = Partial<Record<(typeof UMGEBUNG)[number], string>>

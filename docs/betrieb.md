@@ -71,8 +71,6 @@ Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/d
 | Variable | Wozu |
 |---|---|
 | `PROGRAMM_GITHUB_TOKEN` | Fein abgestufter Zugangsschlüssel von GitHub, nur dieses Repository, „Contents: Read". Damit findet der Dienst die Installationsdateien. |
-| `ANTHROPIC_API_KEY` | Für die KI-Frage. In der Claude Console ein monatliches Ausgabenlimit setzen. |
-| `LIZENZ_GESPERRT` | Optional: gesperrte Lizenznummern, durch Komma getrennt. |
 | `ANBIETER_NAME`, `ANBIETER_ANSCHRIFT`, `KONTAKT_EMAIL` … | Impressum, Datenschutz, Kontakt (siehe `.env.example`). |
 | `SEITE_OEFFENTLICH` | `1`, sobald die Rechtstexte geprüft sind. Bis dahin steht „Vorschau" auf der Seite, und Suchmaschinen werden gebeten, sie nicht aufzunehmen. |
 
@@ -104,9 +102,9 @@ Sobald `PADDLE_CLIENT_TOKEN` und `PADDLE_PREIS` gesetzt sind, zeigt die Preissei
 |---|---|
 | Kauf | Schlüssel bis Ende des bezahlten Jahres, sofort auf der Seite und per E-Mail |
 | Jährliche Verlängerung | neuer Schlüssel per E-Mail, gleiche Nummer |
-| Altes Abo (Basis/Pro) auf 99 € umstellen | in Paddle das Abo auf den neuen Preis ändern (zur nächsten Verlängerung, ohne „Prorate") |
+| Altes Abo (Basis/Pro) auf 99 € umstellen | in Paddle das Abo auf den neuen Preis ändern, „Prorate and charge now" → der Webhook trägt die Lizenz und 99 € im Admin ein |
 | Kündigung | nichts zu tun — der Schlüssel endet mit dem bezahlten Jahr |
-| Erstattung, Rückbuchung | im Adminbereich als erstattet markiert; Lizenz dort sperren (wirkt auf die KI-Frage) |
+| Erstattung, Rückbuchung | im Adminbereich als erstattet markiert; Lizenz dort sperren (das Programm ist beim nächsten Abgleich zu) |
 
 Die Lizenznummer ergibt sich aus dem Abo bei Paddle (`ZL-` + Nummer des Abos ohne `sub_`); so findet man zu jeder Lizenz das Abo.
 
@@ -131,7 +129,7 @@ Unter `/admin`: Kunden, Lizenzen und Schlüssel verwalten, Testversionen (Downlo
 
 **Was gespeichert wird:** Kunden (aus Paddle, aus der Testanmeldung oder von Hand), Lizenzen, ausgestellte Schlüssel, Zahlungen, Stand der Abos, Kosten, Protokoll. Downloads nur als Zahl je Tag, Plattform und Land. Ohne `DATABASE_URL` läuft der Dienst wie bisher, nur ohne Erfassung.
 
-**Sperren** im Adminbereich wirkt wie `LIZENZ_GESPERRT` (beides gilt) — nach höchstens einer Minute.
+**Sperren** im Adminbereich wirkt beim nächsten Abgleich des Programms (beim Öffnen, spätestens nach sechs Stunden).
 
 ## 3. Adresse ins Programm
 
@@ -153,8 +151,8 @@ Ausgegeben wird der Schlüssel (`ZL1-…`). Die Praxis fügt ihn unter Einstellu
 
 - **Nummer:** frei wählbar, aber je Lizenz eindeutig — über sie wird gesperrt.
 - **Verlängern:** neuen Schlüssel mit neuem Datum ausstellen; die Praxis trägt ihn ein.
-- **Ablauf:** Nach dem Datum bleibt das Programm 14 Tage nutzbar, dann sind Prüfung und Zifferneingabe gesperrt. Die KI-Frage endet mit dem Datum.
-- **Sperren:** Nummer in `LIZENZ_GESPERRT` aufnehmen. Das wirkt auf die KI-Frage. Die lokale Prüfung fragt bewusst nirgends nach — eine ausgestellte Lizenz gilt dort bis zu ihrem Datum.
+- **Ablauf:** Nach dem Datum bleibt das Programm 14 Tage nutzbar, dann sind Prüfung und Zifferneingabe gesperrt.
+- **Sperren:** im Adminbereich. Das Programm erfährt es beim nächsten Abgleich über das Kundenkonto; ohne Verbindung gilt eine ausgestellte Lizenz bis zu ihrem Datum.
 
 `npm run lizenz -- pruefen "<Schlüssel>"` zeigt, was in einem Schlüssel steht.
 
@@ -182,7 +180,7 @@ Bestehende Kunden, die bisher nur einen Schlüssel hatten: Im Admin beim Kunden 
 |---|---|---|
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
-| KI-Frage, „KI-Verbindung prüfen" (nur auf Knopfdruck) | `/api/programm/ki` | der getippte Text und der Lizenzschlüssel |
+| KI-Lotse: Sprachmodell laden (einmal, nur auf Knopfdruck) | Hugging Face (`huggingface.co`, feste Fassung, Prüfsumme) | nichts — keine Kennung, keine Lizenz. Fragen und Antworten des KI-Lotsen bleiben auf dem Rechner |
 | Anmeldung und jedes Öffnen (Willkommensmaske); alle sechs Stunden Abgleich | `/api/programm/konto` | E-Mail bzw. Ausweis des Rechners, Passwort (Anmeldung, Öffnen), KV-Bezirk, System und Version; beim Abgleich nur Ausweis und KV-Bezirk |
 | Fehler melden / Wunsch äußern (Käfer unten rechts, nur auf Knopfdruck) | `/api/programm/meldung` | Beschreibung, Art, auf Wunsch ein Bild des Programmfensters (Namen und Nummern abgedeckt), E-Mail für Rückfragen, Version und Reiter, ein eingetragener Lizenzschlüssel |
 
@@ -203,7 +201,6 @@ Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://s
 | Datenbank | `ziffernlotse_prod` | `ziffernlotse_staging` (eigener Benutzer, kommt an Prod nicht heran) |
 | Paddle | Live | **Sandbox** (`PADDLE_UMGEBUNG=sandbox`, eigene Preise, eigener Webhook auf Staging) |
 | Lizenzschlüssel | `lizenz-privat.pem` | **eigenes Paar** (`npm run lizenz -- schluesselpaar --staging`), öffentlicher Teil **nicht** in `lizenzschluessel.ts`, sondern nur in `LIZENZ_OEFFENTLICH_ZUSATZ` (staging.env) und in der Repository-Variable `LIZENZ_OEFFENTLICH_STAGING` — Staging-Lizenzen gelten nur im Beta-Programm |
-| Claude API | eigener Schlüssel, Monatslimit | eigener Schlüssel, **kleines** Limit |
 | E-Mail (SMTP) | an | aus oder eigenes Testpostfach — sonst gehen Test-Mails an echte Adressen |
 | Programm-Fassungen | `programm-v…` (Latest) | `programm-beta-v…` (Vorabversion) |
 | Suchmaschinen | nach `SEITE_OEFFENTLICH=1` | nie (Passwort, `noindex`) |
@@ -219,5 +216,5 @@ Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://s
 
 **Ablauf einer Änderung:**
 1. Push auf `main` → Staging läuft mit der neuen Fassung des Dienstes.
-2. Betrifft es das Programm: „Ziffernlotse bauen", Kanal `beta` → auf dem Testrechner ausprobieren (Update, KI-Frage, Meldung kommen auf Staging an).
+2. Betrifft es das Programm: „Ziffernlotse bauen", Kanal `beta` → auf dem Testrechner ausprobieren (Update, Anmeldung, Meldung kommen auf Staging an).
 3. Passt alles: „Dienst ausrollen" → `prod` (gleicher Commit), und „Ziffernlotse bauen", Kanal `stabil`.

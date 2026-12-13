@@ -9,7 +9,7 @@ Dieses Repository enthält das ganze Produkt:
 | `kern/` | Leser, Regelwerk, Zifferneingabe — der fachliche Kern, ohne Fenster und ohne Server |
 | `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
 | `programm/` | Das Programm für Windows und Mac (Electron) |
-| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
+| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, Kundenkonto, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
 | `deploy/`, `Dockerfile` | Betrieb des Dienstes auf dem eigenen Server (Hetzner): Prod und Staging mit Caddy und Postgres |
 | `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
 | `docs/` | Betrieb und Erweiterung |

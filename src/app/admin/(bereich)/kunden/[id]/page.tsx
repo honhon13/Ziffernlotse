@@ -207,7 +207,7 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
               {kunde.lizenzen > 0 ? (
                 <label className="feld" style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 500 }}>
                   <input type="checkbox" name="sperren" value="ja" style={{ width: 18, height: 18 }} />
-                  Auch die Lizenzen sperren (die KI-Frage geht dann innerhalb einer Minute zu)
+                  Auch die Lizenzen sperren
                 </label>
               ) : null}
               {kunde.paddle_kunde ? <small style={{ color: 'var(--tinte-3)' }}>Das Paddle-Abo läuft davon unberührt weiter; kündigen geht nur bei Paddle. Zahlt der Kunde dort erneut, wird er wieder aktiv.</small> : null}

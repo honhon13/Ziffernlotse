@@ -11,7 +11,8 @@
     "test": "vitest run",
     "lizenz": "tsx werkzeuge/lizenz.ts",
     "admin": "tsx werkzeuge/admin.ts",
-    "ebm": "tsx werkzeuge/ebm-aktualisieren.ts"
+    "ebm": "tsx werkzeuge/ebm-aktualisieren.ts",
+    "rechtstexte": "tsx werkzeuge/rechtstexte.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
