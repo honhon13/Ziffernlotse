@@ -72,7 +72,7 @@ export function seitenleiste({
   return h(
     'aside',
     { class: 'seitenleiste' },
-    h('div', { class: 'leistenkopf' }, h('img', { src: 'icon.png', alt: '' }), h('div', { class: 'name' }, h('b', {}, PRODUKTNAME), h('span', {}, einstellungen.praxisname || PRODUKTZEILE))),
+    h('div', { class: 'leistenkopf', id: 'leistenkopf' }, h('img', { src: 'icon-hell.png', alt: '' }), h('div', { class: 'name' }, h('b', {}, PRODUKTNAME), h('span', {}, einstellungen.praxisname || PRODUKTZEILE))),
     h('nav', { 'aria-label': 'Reiter' }, ...sichtbareReiter(einstellungen).map((id) => eintrag(id, reiter(id).titel, reiter(id).hinweis))),
     h(
       'div',

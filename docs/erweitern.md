@@ -54,4 +54,4 @@ Paddle ist angeschlossen (`docs/betrieb.md`, Abschnitt 2a). Der Kauf wird zur Li
 
 ## Name und Farben
 
-Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`).
+Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`) und die helle Fassung `programm/build/icon-hell.svg` (daraus `programm/app/icon-hell.png`, für ultramarine Flächen: Seitenleiste, Willkommensmaske).

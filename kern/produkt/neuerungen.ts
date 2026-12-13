@@ -359,6 +359,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-13-neues-logo',
+    datum: '2026-12-13',
+    art: 'funktion',
+    kurz: 'Ziffernlotse hat ein neues Logo: das Z als Kurs vom Startpunkt zur Pfeilspitze. Sie finden es oben in der Seitenleiste, als Programmsymbol und auf der Website.',
+    tour: [
+      {
+        ansicht: 'pruefung',
+        ziel: '#leistenkopf',
+        titel: 'Das neue Logo',
+        text: 'Das Z steht für Ziffernlotse und ist zugleich ein Kurs: vom Startpunkt bis zur Pfeilspitze, so wie das Programm Sie durch die Abrechnung lotst.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
