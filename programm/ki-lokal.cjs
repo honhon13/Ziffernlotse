@@ -1,0 +1,464 @@
+'use strict'
+
+/**
+ * Der KI-Lotse: ein kleines Sprachmodell, das auf DIESEM Rechner läuft.
+ *
+ * ── Was er tut ──────────────────────────────────────────────────────────────
+ * Er erklärt die Vorschläge der Regelprüfung in einfachen Worten und
+ * beantwortet Rückfragen zum EBM. Welche Ziffern fehlen, erlaubt sind oder in
+ * Frage kommen, rechnet weiter die Regelprüfung aus (`kern/`). Das Fenster
+ * baut die Anfrage samt EBM-Auszügen (`kern/ziffernvorschlag/lotse.ts`); hier
+ * läuft nur das Modell darüber.
+ *
+ * ── Kein Text verlässt den Rechner ──────────────────────────────────────────
+ * Das Modell rechnet über llama.cpp (`node-llama-cpp`) im Hauptprozess, ohne
+ * Netz. Die Anfrage geht über die Brücke (`preload.cjs`) vom Fenster hierher
+ * und nirgends sonst hin.
+ *
+ * ── Das Modell ──────────────────────────────────────────────────────────────
+ * Gemma 4 E2B von Google (Apache 2.0) in der Fassung Q4_K_M, rund 3,1 GB. Es
+ * steckt nicht in der Installationsdatei — die bliebe sonst nicht handlich.
+ * Auf Knopfdruck lädt das Programm es EINMAL von Hugging Face, auf eine fest
+ * eingetragene Fassung (Commit) und mit Prüfsumme: Eine Datei, die nicht
+ * Byte für Byte stimmt, wird nicht benutzt. Ein abgebrochener Download macht
+ * beim nächsten Mal dort weiter, wo er stand. Die Sitzung des Downloads kennt
+ * nur die Adressen von Hugging Face und sendet nichts außer der Anfrage nach
+ * der Datei.
+ *
+ * ── Arbeitsspeicher ─────────────────────────────────────────────────────────
+ * Geladen wird das Modell erst bei der ersten Frage (das dauert ein paar
+ * Sekunden) und nach zehn Minuten ohne Frage wieder entladen.
+ */
+
+const { app, BrowserWindow, session } = require('electron')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const MODELL = Object.freeze({
+  name: 'Gemma 4 E2B',
+  herkunft: 'Google, Lizenz Apache 2.0',
+  datei: 'gemma-4-E2B-it-Q4_K_M.gguf',
+  adresse: 'https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf',
+  bytes: 3_106_738_272,
+  sha256: '740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8',
+})
+
+// Nur im Entwicklungslauf: eine kleine Datei vom Nachbau der Probe statt des echten Modells,
+// und ein Modell, das feste Sätze schreibt (`probe-ki.cjs`).
+const PROBE_MODELL = (() => {
+  if (app.isPackaged || !process.env.ZL_PROBE_KI_MODELL) return null
+  try {
+    const m = JSON.parse(process.env.ZL_PROBE_KI_MODELL)
+    return { ...MODELL, ...m }
+  } catch {
+    return null
+  }
+})()
+const ATTRAPPE = !app.isPackaged && process.env.ZL_PROBE_KI === 'attrappe'
+const modell = () => PROBE_MODELL ?? MODELL
+
+const MAX_SYSTEM = 16_000
+const MAX_NACHRICHTEN = 12
+const MAX_FRAGE = 4_000
+const MAX_ANTWORT = 8_000
+const LEERLAUF_MS = 10 * 60 * 1000
+
+const ordner = () => path.join(app.getPath('userData'), 'ki-modell')
+const modellpfad = () => path.join(ordner(), modell().datei)
+const teilpfad = () => `${modellpfad()}.teil`
+
+// ── Stand ────────────────────────────────────────────────────────────────────
+
+const zustand = {
+  /** 'fehlt' | 'laedt' | 'bereit' | 'fehler' */
+  art: 'fehlt',
+  geladen: 0,
+  meldung: null,
+}
+
+function stand() {
+  const m = modell()
+  return {
+    zustand: zustand.art,
+    geladen: zustand.geladen,
+    gesamt: m.bytes,
+    prozent: m.bytes > 0 ? Math.min(100, Math.floor((zustand.geladen / m.bytes) * 100)) : 0,
+    modell: m.name,
+    herkunft: m.herkunft,
+    meldung: zustand.meldung,
+    aktiv: motor !== null,
+  }
+}
+
+function meldeStand() {
+  const s = stand()
+  for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('ki:stand', s)
+}
+
+/** Liegt das Modell schon da? Die Prüfsumme ist beim Download geprüft worden; hier zählt die Größe. */
+function pruefeVorhanden() {
+  if (zustand.art === 'laedt') return
+  try {
+    const groesse = fs.statSync(modellpfad()).size
+    if (groesse === modell().bytes) {
+      zustand.art = 'bereit'
+      zustand.geladen = groesse
+      zustand.meldung = null
+      return
+    }
+  } catch {
+    /* Noch nicht geladen. */
+  }
+  if (zustand.art === 'bereit') zustand.art = 'fehlt'
+  try {
+    zustand.geladen = fs.statSync(teilpfad()).size
+  } catch {
+    zustand.geladen = 0
+  }
+}
+
+// ── Download ─────────────────────────────────────────────────────────────────
+
+/** Wohin die Sitzung des Downloads darf: Hugging Face und seine Auslieferung — im Entwicklungslauf auch der Nachbau. */
+function zielErlaubt(adresse) {
+  try {
+    const ziel = new URL(adresse)
+    if (PROBE_MODELL && ziel.origin === new URL(PROBE_MODELL.adresse).origin) return true
+    if (ziel.protocol !== 'https:') return false
+    const host = ziel.hostname
+    return host === 'huggingface.co' || host.endsWith('.huggingface.co') || host.endsWith('.hf.co')
+  } catch {
+    return false
+  }
+}
+
+let ladesitzung = null
+function downloadsitzung() {
+  if (!ladesitzung) {
+    ladesitzung = session.fromPartition('ki-modell', { cache: false })
+    ladesitzung.webRequest.onBeforeRequest((anfrage, weiter) => weiter({ cancel: !zielErlaubt(anfrage.url) }))
+  }
+  return ladesitzung
+}
+
+/** Freier Platz im Datenordner in Bytes — `null`, wenn das System es nicht sagt. */
+function freierPlatz() {
+  try {
+    const s = fs.statfsSync(app.getPath('userData'))
+    return Number(s.bavail) * Number(s.bsize)
+  } catch {
+    return null
+  }
+}
+
+/** Die Prüfsumme über den schon geladenen Teil — damit ein fortgesetzter Download am Ende die ganze Datei prüft. */
+function hasheVorhandenes(datei, hash) {
+  return new Promise((fertig, scheitere) => {
+    const strom = fs.createReadStream(datei)
+    strom.on('data', (stueck) => hash.update(stueck))
+    strom.on('end', fertig)
+    strom.on('error', scheitere)
+  })
+}
+
+let download = null
+
+async function lade() {
+  if (download || zustand.art === 'bereit') return { ok: true }
+  const m = modell()
+  const abbruch = new AbortController()
+  download = abbruch
+  zustand.art = 'laedt'
+  zustand.meldung = null
+  meldeStand()
+  let griff = null
+  try {
+    fs.mkdirSync(ordner(), { recursive: true })
+    let schon = 0
+    try {
+      schon = fs.statSync(teilpfad()).size
+    } catch {
+      schon = 0
+    }
+    if (schon > m.bytes) {
+      fs.rmSync(teilpfad(), { force: true })
+      schon = 0
+    }
+    const frei = freierPlatz()
+    if (frei !== null && frei < m.bytes - schon + 300 * 1024 * 1024) {
+      throw new Error(`Zu wenig Speicherplatz: Für das Sprachmodell werden rund ${Math.ceil((m.bytes - schon) / 1e9 + 0.3)} GB frei gebraucht.`)
+    }
+
+    // Schon ganz da (nach einem Abbruch kurz vor dem Umbenennen): nur noch prüfen.
+    if (schon === m.bytes) {
+      const hash = crypto.createHash('sha256')
+      await hasheVorhandenes(teilpfad(), hash)
+      if (hash.digest('hex') === m.sha256) {
+        fs.renameSync(teilpfad(), modellpfad())
+        zustand.art = 'bereit'
+        zustand.geladen = m.bytes
+        return { ok: true }
+      }
+      fs.rmSync(teilpfad(), { force: true })
+      schon = 0
+    }
+
+    const antwort = await downloadsitzung().fetch(m.adresse, {
+      headers: schon > 0 ? { Range: `bytes=${schon}-` } : {},
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: abbruch.signal,
+    })
+    if (antwort.status === 200 && schon > 0) schon = 0 // Der Server setzt nicht fort: von vorn.
+    else if (!antwort.ok) throw new Error(`Der Download antwortet mit ${antwort.status}. Bitte später noch einmal versuchen.`)
+    if (!antwort.body) throw new Error('Der Download liefert keine Daten.')
+
+    const hash = crypto.createHash('sha256')
+    if (schon > 0) await hasheVorhandenes(teilpfad(), hash)
+    griff = fs.openSync(teilpfad(), schon > 0 ? 'a' : 'w')
+    zustand.geladen = schon
+    let zuletzt = 0
+    const leser = antwort.body.getReader()
+    for (;;) {
+      const { done, value } = await leser.read()
+      if (done) break
+      hash.update(value)
+      fs.writeSync(griff, value)
+      zustand.geladen += value.byteLength
+      if (zustand.geladen > m.bytes) throw new Error('Die Datei ist größer als erwartet — sie wird nicht benutzt.')
+      if (Date.now() - zuletzt > 400) {
+        zuletzt = Date.now()
+        meldeStand()
+      }
+    }
+    fs.closeSync(griff)
+    griff = null
+    if (zustand.geladen !== m.bytes) throw new Error('Der Download ist unvollständig. Bitte noch einmal starten — er setzt dort fort, wo er stand.')
+    if (hash.digest('hex') !== m.sha256) {
+      fs.rmSync(teilpfad(), { force: true })
+      zustand.geladen = 0
+      throw new Error('Die geladene Datei stimmt nicht mit der Prüfsumme überein und wurde verworfen. Bitte noch einmal laden.')
+    }
+    fs.renameSync(teilpfad(), modellpfad())
+    zustand.art = 'bereit'
+    zustand.meldung = null
+    return { ok: true }
+  } catch (fehler) {
+    if (griff !== null) {
+      try {
+        fs.closeSync(griff)
+      } catch {
+        /* schon zu */
+      }
+    }
+    if (abbruch.signal.aborted) {
+      zustand.art = 'fehlt'
+      zustand.meldung = null
+      return { ok: false, meldung: 'Abgebrochen.' }
+    }
+    zustand.art = 'fehler'
+    zustand.meldung = fehler instanceof Error && fehler.message ? fehler.message.slice(0, 300) : 'Der Download ist gescheitert.'
+    if (/fetch|net::|network|ENOTFOUND|ECONN/i.test(zustand.meldung)) zustand.meldung = 'Hugging Face ist nicht erreichbar. Besteht eine Internetverbindung? Der Download setzt beim nächsten Versuch fort.'
+    return { ok: false, meldung: zustand.meldung }
+  } finally {
+    download = null
+    meldeStand()
+  }
+}
+
+async function entferne() {
+  download?.abort()
+  await entladeMotor()
+  fs.rmSync(ordner(), { recursive: true, force: true })
+  zustand.art = 'fehlt'
+  zustand.geladen = 0
+  zustand.meldung = null
+  meldeStand()
+  return { ok: true }
+}
+
+// ── Das Modell ───────────────────────────────────────────────────────────────
+
+let motor = null
+let motorStart = null
+let leerlauf = null
+
+async function holeMotor() {
+  if (motor) return motor
+  if (!motorStart) {
+    motorStart = (async () => {
+      const { getLlama, LlamaLogLevel } = await import('node-llama-cpp')
+      // Nie selbst bauen (auf dem Rechner der Praxis gibt es keinen Compiler) — die mitgelieferten Binärdateien,
+      // mit Grafikkarte (Metal, Vulkan), wo es geht, sonst auf dem Prozessor.
+      const llama = await getLlama({ build: 'never', gpu: 'auto', logLevel: LlamaLogLevel.error })
+      const model = await llama.loadModel({ modelPath: modellpfad() })
+      const context = await model.createContext({ contextSize: { min: 2048, max: 8192 } })
+      return { llama, model, context }
+    })().then(
+      (m) => {
+        motor = m
+        motorStart = null
+        meldeStand()
+        return m
+      },
+      (fehler) => {
+        motorStart = null
+        throw fehler
+      }
+    )
+  }
+  return motorStart
+}
+
+async function entladeMotor() {
+  clearTimeout(leerlauf)
+  const m = motor
+  motor = null
+  if (!m) return
+  try {
+    await m.context.dispose()
+    await m.model.dispose()
+    await m.llama.dispose()
+  } catch {
+    /* Beim Beenden egal. */
+  }
+  meldeStand()
+}
+
+function merkeLeerlauf() {
+  clearTimeout(leerlauf)
+  leerlauf = setTimeout(() => void entladeMotor(), LEERLAUF_MS)
+  leerlauf.unref?.()
+}
+
+/** Nimmt eine Anfrage nur in der bekannten Form an. */
+function pruefeAnfrage(roh) {
+  const { system, nachrichten } = roh ?? {}
+  if (typeof system !== 'string' || system.trim() === '' || system.length > MAX_SYSTEM) return null
+  if (!Array.isArray(nachrichten) || nachrichten.length === 0 || nachrichten.length > MAX_NACHRICHTEN) return null
+  const geprueft = []
+  for (const n of nachrichten) {
+    const { rolle, text } = n ?? {}
+    if ((rolle !== 'nutzer' && rolle !== 'assistent') || typeof text !== 'string' || text.trim() === '') return null
+    if (text.length > (rolle === 'nutzer' ? MAX_FRAGE : MAX_ANTWORT)) return null
+    geprueft.push({ rolle, text })
+  }
+  if (geprueft.at(-1).rolle !== 'nutzer') return null
+  return { system, nachrichten: geprueft }
+}
+
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+/** Nur im Entwicklungslauf: feste Sätze statt eines Modells — die Probe prüft damit Brücke und Oberfläche. */
+async function attrappe(anfrage, sende, signal) {
+  const ziffer = /\*\*(\d{5}[A-Z]?)\*\*/.exec(anfrage.system)?.[1] ?? /\b(\d{5})\b/.exec(anfrage.nachrichten.at(-1).text)?.[1] ?? '—'
+  const teile = ['Die **', ziffer, '** kommt in Frage, weil die Regelprüfung ihre Bedingungen ', 'bei diesem Patienten erfüllt sieht.\n\n', '- Ansetzen nur, wenn die Leistung heute erbracht und dokumentiert ist\n\n', `Quelle: Beispielantwort ohne Sprachmodell (${anfrage.nachrichten.length} Nachrichten)`]
+  for (const t of teile) {
+    if (signal.aborted) return
+    await warte(60)
+    sende({ art: 'text', text: t })
+  }
+}
+
+async function beantworte(anfrage, sende, signal) {
+  if (ATTRAPPE) return attrappe(anfrage, sende, signal)
+  if (!motor) sende({ art: 'status', text: 'Das Sprachmodell startet …' })
+  const m = await holeMotor()
+  const { LlamaChatSession } = await import('node-llama-cpp')
+  const sequenz = m.context.getSequence()
+  const sitzung = new LlamaChatSession({ contextSequence: sequenz, systemPrompt: anfrage.system })
+  try {
+    const frage = anfrage.nachrichten.at(-1).text
+    sitzung.setChatHistory([
+      { type: 'system', text: anfrage.system },
+      ...anfrage.nachrichten.slice(0, -1).map((n) => (n.rolle === 'nutzer' ? { type: 'user', text: n.text } : { type: 'model', response: [n.text] })),
+    ])
+    sende({ art: 'status', text: 'Denkt nach …' })
+    await sitzung.prompt(frage, {
+      signal,
+      stopOnAbortSignal: true,
+      maxTokens: 900,
+      temperature: 0.3,
+      topP: 0.9,
+      // Kein langes Nachdenken vor der Antwort — sie soll in Sekunden dastehen.
+      budgets: { thoughtTokens: 0 },
+      onTextChunk: (text) => {
+        if (text) sende({ art: 'text', text })
+      },
+    })
+  } finally {
+    sitzung.dispose()
+    if (!sequenz.disposed) sequenz.dispose()
+    merkeLeerlauf()
+  }
+}
+
+/** Was das Fenster über die Brücke erreicht: Stand, Laden, Entfernen, Fragen. */
+function richteKiEin({ ipcMain, nur }) {
+  pruefeVorhanden()
+  ipcMain.handle(
+    'ki:stand',
+    nur(() => {
+      pruefeVorhanden()
+      return stand()
+    })
+  )
+  ipcMain.handle('ki:laden', nur(() => lade()))
+  ipcMain.handle(
+    'ki:ladenAbbrechen',
+    nur(() => {
+      download?.abort()
+      return { ok: true }
+    })
+  )
+  ipcMain.handle('ki:entfernen', nur(() => entferne()))
+
+  const laufend = new Map()
+  ipcMain.handle(
+    'ki:abbruch',
+    nur((_e, id) => {
+      laufend.get(id)?.abort()
+      return { ok: true }
+    })
+  )
+  ipcMain.handle(
+    'ki:frage',
+    nur(async (ereignis, id, roh) => {
+      const ziel = ereignis.sender
+      const sende = (ausgabe) => {
+        if (!ziel.isDestroyed()) ziel.send('ki:ausgabe', id, ausgabe)
+      }
+      const scheitere = (meldung) => {
+        sende({ art: 'fehler', meldung })
+        return { ok: false }
+      }
+      if (typeof id !== 'number' || laufend.size > 0) return scheitere('Es läuft schon eine Frage.')
+      const anfrage = pruefeAnfrage(roh)
+      if (!anfrage) return scheitere('Die Frage ist nicht lesbar oder zu lang.')
+      pruefeVorhanden()
+      if (zustand.art !== 'bereit' && !ATTRAPPE) return scheitere('Das Sprachmodell ist noch nicht geladen.')
+
+      const abbruch = new AbortController()
+      laufend.set(id, abbruch)
+      const beginn = Date.now()
+      try {
+        await beantworte(anfrage, sende, abbruch.signal)
+        sende({ art: 'ende', vollstaendig: !abbruch.signal.aborted, sekunden: Math.max(1, Math.round((Date.now() - beginn) / 1000)) })
+        return { ok: true }
+      } catch (fehler) {
+        const text = fehler instanceof Error ? fehler.message : String(fehler)
+        if (/memory|alloc|VRAM|out of/i.test(text)) return scheitere('Für das Sprachmodell reicht der Arbeitsspeicher dieses Rechners nicht (es braucht rund 4 GB frei). Andere Programme schließen und noch einmal versuchen.')
+        return scheitere(`Das Sprachmodell ließ sich nicht starten: ${text.slice(0, 200)}`)
+      } finally {
+        laufend.delete(id)
+      }
+    })
+  )
+  app.on('before-quit', () => {
+    download?.abort()
+    void entladeMotor()
+  })
+}
+
+module.exports = { richteKiEin, MODELL, zielErlaubt, pruefeAnfrage }

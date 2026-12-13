@@ -1,0 +1,208 @@
+'use strict'
+
+/**
+ * Probe des KI-Lotsen im echten Fenster — nur für Entwicklung und Bau.
+ *
+ *   ZL_PROBE_ORDNER=<leerer Ordner> npx electron probe-ki.cjs     (unter Linux mit xvfb-run davor)
+ *
+ * Ohne echtes Sprachmodell: Ein Nachbau liefert eine kleine Datei als „Modell"
+ * (mit Prüfsumme und Fortsetzen per Range), und statt llama.cpp schreibt eine
+ * Attrappe feste Sätze (`ki-lokal.cjs`, nur im Entwicklungslauf). Geprüft wird
+ * der Weg einer Praxis: KI-Lotse öffnen, Sprachmodell laden (ein angefangener
+ * Download setzt fort), einen Vorschlag erklären lassen, die Ziffer in die
+ * Auswahl nehmen, nachfragen, Sprachmodell entfernen — und dass das Fenster
+ * selbst weiter kein Netz hat.
+ *
+ * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
+ * verworfen werden. Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
+ */
+
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const { app, BrowserWindow } = require('electron')
+
+const PROG = __dirname
+const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-ki-'))
+fs.mkdirSync(ordner, { recursive: true })
+app.setPath('userData', ordner)
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+process.env.ZL_PROBE_KI = 'attrappe'
+const falscheSumme = process.env.ZL_PROBE_PHASE === 'pruefsumme'
+
+// Eine erfundene Praxis mit CON-Paket (wie `bilder-website.cjs`).
+const werkzeug = path.join(ordner, '..', `testhilfe-ki-${process.pid}.cjs`)
+const esbuild = require(path.join(PROG, 'node_modules', 'esbuild'))
+esbuild.buildSync({ entryPoints: [path.join(PROG, '..', 'kern', 'kvabrechnung', 'testhilfe.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: werkzeug, logLevel: 'silent' })
+const { baueTestdatei } = require(werkzeug)
+const neuDatei = path.join(ordner, '..', `neu-ki-${process.pid}.cjs`)
+esbuild.buildSync({ entryPoints: [path.join(PROG, '..', 'kern', 'produkt', 'neuerungen.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: neuDatei, logLevel: 'silent' })
+const { NEUERUNGEN } = require(neuDatei)
+const A = '111111101'
+fs.writeFileSync(
+  path.join(ordner, 'einstellungen.json'),
+  JSON.stringify({ eingerichtet: true, praxisname: 'Praxis Erfunden', neuerungGesehen: NEUERUNGEN.at(-1).kennung, aerzte: [{ name: 'Anna Erfunden', lanr: A, umfang: 1 }], praxisangaben: { hausaerzte: 1, bag: true, sprechzeiten: true } })
+)
+const QUARTALE = ['2026-1', '2026-2', '2026-3', '2026-4']
+const tageIm = (q) => {
+  const m0 = (Number(q.slice(5)) - 1) * 3 + 1
+  return [0, 1, 2].flatMap((i) => [3, 10, 17].map((d) => `${q.slice(0, 4)}-${String(m0 + i).padStart(2, '0')}-${String(d).padStart(2, '0')}`))
+}
+const scheine = (q) => [
+  // Chronisch krank, in jedem Quartal da, Chronikerpauschale bisher immer — im jüngsten Quartal fehlt sie.
+  { patientennummer: '5', name: 'Lorem5', vorname: 'Erfunden', quartal: q, geburtsdatum: '1945-06-15', leistungen: [{ datum: tageIm(q)[1], gop: '03000', lanr: A }, ...(q === '2026-4' ? [] : [{ datum: tageIm(q)[1], gop: '03220', lanr: A }, { datum: tageIm(q)[4], gop: '03221', lanr: A }])], diagnosen: [['E11.9', 'G'], ['I10.90', 'G']] },
+  { patientennummer: '6', name: 'Ipsum6', vorname: 'Erfunden', quartal: q, geburtsdatum: '1980-02-01', leistungen: [{ datum: tageIm(q)[2], gop: '03000', lanr: A }], diagnosen: [['J06.9', 'G']] },
+]
+const paket = QUARTALE.map((q) => ({ name: `Z01${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheine(q), [[A, 'Anna', 'Erfunden']]), 'latin1')] }))
+
+// Das „Modell": 3 MB Zufall, ausgeliefert mit Range wie von Hugging Face.
+const MODELL = crypto.randomBytes(3 * 1024 * 1024)
+const SUMME = falscheSumme ? '0'.repeat(64) : crypto.createHash('sha256').update(MODELL).digest('hex')
+const gesehen = { anfragen: [] }
+const nachbau = http.createServer((anfrage, antwort) => {
+  if (anfrage.url === '/api/programm/version') {
+    antwort.setHeader('Content-Type', 'application/json')
+    return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
+  }
+  if (anfrage.url !== '/modell.gguf') {
+    antwort.statusCode = 404
+    return antwort.end()
+  }
+  gesehen.anfragen.push({ range: anfrage.headers.range ?? null, cookie: anfrage.headers.cookie ?? null })
+  const bereich = /^bytes=(\d+)-$/.exec(anfrage.headers.range ?? '')
+  const ab = bereich ? Number(bereich[1]) : 0
+  antwort.statusCode = bereich ? 206 : 200
+  antwort.setHeader('Content-Length', String(MODELL.length - ab))
+  // Langsam genug, dass der Fortschritt zu sehen ist.
+  let stelle = ab
+  const weiter = () => {
+    if (stelle >= MODELL.length) return antwort.end()
+    antwort.write(MODELL.subarray(stelle, stelle + 256 * 1024))
+    stelle += 256 * 1024
+    setTimeout(weiter, 40)
+  }
+  weiter()
+})
+
+const fehler = []
+const pruefe = (bedingung, was) => {
+  console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
+  if (!bedingung) fehler.push(was)
+}
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+nachbau.listen(0, '127.0.0.1', () => {
+  const basis = `http://127.0.0.1:${nachbau.address().port}`
+  process.env.ZL_DIENST_PROBE = basis
+  process.env.ZL_PROBE_KI_MODELL = JSON.stringify({ adresse: `${basis}/modell.gguf`, bytes: MODELL.length, sha256: SUMME, datei: 'probe-modell.gguf' })
+  // Ein angefangener Download liegt schon da: Er muss fortgesetzt werden, nicht von vorn beginnen.
+  const modellordner = path.join(ordner, 'ki-modell')
+  fs.mkdirSync(modellordner, { recursive: true })
+  fs.writeFileSync(path.join(modellordner, 'probe-modell.gguf.teil'), MODELL.subarray(0, 1024 * 1024))
+  require(path.join(PROG, 'main.cjs'))
+
+  app.whenReady().then(async () => {
+    await warte(1500)
+    const fenster = BrowserWindow.getAllWindows()[0]
+    fenster.setSize(1500, 1000)
+    const js = (code) => fenster.webContents.executeJavaScript(code)
+    const bis = async (code, was, hoechstens = 8000) => {
+      for (let t = 0; t < hoechstens; t += 100) {
+        if (await js(code).catch(() => false)) return pruefe(true, was)
+        await warte(100)
+      }
+      pruefe(false, was)
+    }
+    const klick = (auswahl) => js(`document.querySelector(${JSON.stringify(auswahl)}).click()`)
+    const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    const taste = (auswahl, name) => js(`document.querySelector(${JSON.stringify(auswahl)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`)
+    const lotse = () => js(`document.getElementById('lotse')?.innerText ?? ''`)
+    let nr = 0
+    const bild = async (name) => {
+      if (!process.env.ZL_PROBE_BILDER) return
+      await warte(300)
+      fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
+      fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `ki-${String(++nr).padStart(2, '0')}-${name}.png`), (await fenster.webContents.capturePage()).toPNG())
+    }
+    const reiter = (t) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(t)}).click()`)
+
+    try {
+      const hoch = await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(paket)}.map((x) => ({ name: x.name, geaendert: Date.now() - 3600000, daten: new Uint8Array(x.bytes) })), kommentar: 'Probe', aktivieren: true })`)
+      pruefe(hoch.ok === true, 'das CON-Paket ist hochgeladen')
+      await reiter('Dateiupload')
+      await warte(600)
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-schalter')`, 'die Zifferneingabe hat den Knopf „KI-Lotse“')
+      pruefe(!(await js(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('KI fragen'))`)), 'den Knopf „KI fragen“ gibt es nicht mehr')
+      await js(`(() => { const t = document.querySelector('.karte.eintragen input[type=date]'); t.value = '2026-11-10'; t.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await warte(300)
+      await tippe('#patientensuche', 'Lorem5')
+      await bis(`!!document.querySelector('.treffer .trefferknopf')`, 'der Patient ist zu finden')
+      await klick('.treffer .trefferknopf')
+      await bis(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].some((li) => li.innerText.includes('03220'))`, 'die Vorschläge zeigen die Chronikerpauschale mit „Erklären“')
+
+      // ── Öffnen und Sprachmodell laden ──
+      await klick('#lotse-schalter')
+      await bis(`!!document.getElementById('lotse-einrichten')`, 'ohne Modell bietet der Lotse das Laden an')
+      pruefe((await lotse()).includes('Läuft auf diesem Rechner'), 'der Lotse sagt, dass er auf dem Rechner läuft')
+      pruefe((await js(`document.getElementById('lotse-einrichten').innerText`)).includes('fortsetzen'), 'ein angefangener Download wird als „fortsetzen“ angeboten')
+      await bild('einrichten')
+      await klick('#lotse-einrichten')
+      if (falscheSumme) {
+        await bis(`document.getElementById('lotse')?.innerText.includes('Prüfsumme')`, 'eine Datei mit falscher Prüfsumme wird verworfen und das gesagt', 15000)
+        pruefe(!fs.existsSync(path.join(modellordner, 'probe-modell.gguf')) && !fs.existsSync(path.join(modellordner, 'probe-modell.gguf.teil')), 'von der falschen Datei bleibt nichts liegen')
+        await bild('pruefsumme')
+      } else {
+        await bis(`!!document.getElementById('lotse-laden')`, 'der Download zeigt seinen Fortschritt')
+        await bild('laedt')
+        await bis(`!!document.getElementById('lotse-frage')`, 'nach dem Download ist der Lotse bereit', 15000)
+        pruefe(fs.statSync(path.join(modellordner, 'probe-modell.gguf')).size === MODELL.length, 'das Modell liegt vollständig im Datenordner')
+        pruefe(gesehen.anfragen.length === 1 && gesehen.anfragen[0].range === 'bytes=1048576-', 'der Download hat beim angefangenen Teil fortgesetzt')
+        pruefe(gesehen.anfragen.every((a) => a.cookie === null), 'der Download schickt nichts mit')
+
+        // ── Einen Vorschlag erklären ──
+        await js(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].find((li) => li.innerText.includes('03220')).querySelector('.erklaeren').click()`)
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Beispielantwort')`, 'die Erklärung kommt an')
+        const erklaerung = await lotse()
+        pruefe(erklaerung.includes('Die 03220 kommt in Frage'), 'das Modell bekam den Vorschlag der Regelprüfung zu lesen')
+        pruefe(erklaerung.includes('Geprüft von') && erklaerung.includes('der Regelprüfung des Programms'), 'über der Erklärung steht, was die Regelprüfung festgestellt hat')
+        pruefe(erklaerung.includes('erbracht und in der Akte dokumentiert'), 'der Hinweis auf erbracht und dokumentiert steht dabei')
+        pruefe(await js(`!!document.querySelector('.vorschlaege li.erklaert')`), 'der erklärte Vorschlag ist markiert')
+        await bis(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent === '+ 03220 in die Auswahl')`, 'die erklärte Ziffer lässt sich übernehmen')
+        await bild('erklaert')
+        await js(`[...document.querySelectorAll('#lotse button')].find((b) => b.textContent === '+ 03220 in die Auswahl').click()`)
+        await bis(`[...document.querySelectorAll('.auswahl li')].some((li) => li.innerText.includes('03220'))`, 'ein Klick nimmt die 03220 in die Auswahl')
+
+        // ── Nachfragen ──
+        await tippe('#lotse-frage', 'Und was ist mit der 03221?')
+        await taste('#lotse-frage', 'Enter')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('(3 Nachrichten)')`, 'die Nachfrage geht mit dem bisherigen Gespräch an das Modell')
+        pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent === '+ 03221 in die Auswahl')`)), 'eine Ziffer, die die Regelprüfung nicht vorschlägt, bekommt keinen Knopf')
+        pruefe(fs.readdirSync(ordner).filter((n) => n.endsWith('.json')).every((n) => !fs.readFileSync(path.join(ordner, n), 'utf8').includes('Beispielantwort')), 'vom Gespräch wird nichts gespeichert')
+        await bild('nachgefragt')
+
+        // ── Patient wechseln: neues Gespräch ──
+        await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('anderen wählen')).click()`)
+        await bis(`!document.getElementById('lotse-verlauf')?.innerText.includes('Beispielantwort')`, 'ohne Patient beginnt das Gespräch neu')
+
+        // ── Das Fenster selbst hat weiter kein Netz ──
+        const netz = await js(`fetch(${JSON.stringify(`${basis}/modell.gguf`)}).then(() => 'offen', () => 'zu')`)
+        pruefe(netz === 'zu', 'das Fenster selbst erreicht den Download nicht')
+
+        // ── Sprachmodell entfernen ──
+        await klick('#lotse-entfernen')
+        await bis(`!!document.getElementById('lotse-entfernen-ja')`, 'vor dem Löschen fragt der Lotse nach')
+        await klick('#lotse-entfernen-ja')
+        await bis(`!!document.getElementById('lotse-einrichten')`, 'nach dem Entfernen bietet der Lotse das Laden wieder an')
+        pruefe(!fs.existsSync(modellordner), 'das Modell ist vom Rechner gelöscht')
+      }
+    } catch (e) {
+      pruefe(false, `Ablauf ohne Ausnahme (${e instanceof Error ? e.message : e})`)
+    }
+    for (const f of [werkzeug, neuDatei]) fs.rmSync(f, { force: true })
+    console.log(fehler.length === 0 ? 'PROBE KI: in Ordnung' : `PROBE KI: GESCHEITERT — ${fehler.join('; ')}`)
+    app.exit(fehler.length === 0 ? 0 : 1)
+  })
+})

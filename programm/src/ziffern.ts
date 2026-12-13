@@ -1,7 +1,7 @@
 import { pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
 import { findePersonen, geburtstext, personentext } from '../../kern/kvabrechnung/personensuche'
-import { GRUPPENTITEL, vorschlaegeFuerPatient } from '../../kern/kvabrechnung/patientenvorschlag'
-import { quartalAlsText, quartalVonDatum } from '../../kern/kvabrechnung/quartal'
+import { GRUPPENTITEL, vorschlaegeFuerPatient, type Patientenvorschlag } from '../../kern/kvabrechnung/patientenvorschlag'
+import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
@@ -10,7 +10,7 @@ import { ebmPreisCent } from '../../kern/ziffernvorschlag/ebmpreise'
 import { sucheEbm } from '../../kern/ziffernvorschlag/ebmsuche'
 import { STANDARDPROFIL, aktiveRegion, region, type Profil } from '../../kern/produkt/regionen'
 import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
-import { MAX_ZEICHEN, pruefeEingabe } from '../../kern/ziffernvorschlag/eingabe'
+import type { Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
 import {
   anonymePatienten,
   anonymerName,
@@ -43,8 +43,6 @@ import {
   alsEuro,
   ampelVon,
   leseUebernahme,
-  leseVorschlaege,
-  ohneZiffernzeilen,
   quartalsminuten,
   vorschau,
   type Eignung,
@@ -53,9 +51,8 @@ import {
 import { arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
 import { aerzteIm, grenzenFuer } from '../../kern/kvabrechnung/pruefzeiten'
 import { quelle as aerztequelle } from './aerzte'
-import type { Antwortstueck } from './bruecke'
 import { h } from './dom'
-import { kiFrei, l } from './lizenz'
+import { erklaere, erklaerterVorschlag, ladeLotse, lotseOffen, lotsenspalte, schalteLotse } from './lotse'
 
 /**
  * Die Zifferneingabe im Programm „Ziffernlotse".
@@ -66,10 +63,9 @@ import { kiFrei, l } from './lizenz'
  * (`lokal.ts`, `dienste.cjs`). Er bleibt beim Schließen und bei Updates.
  *
  * ── Was den Rechner verlässt ────────────────────────────────────────────────
- * Vom Eintragen, Suchen und Rechnen: nichts. Einzig die KI-Frage geht hinaus —
- * der Text, den jemand in das Fragefeld tippt, auf Knopfdruck, über die
- * Dienst von Ziffernlotse an die Claude-API. Das Gespräch wird nirgends
- * gespeichert, auch hier nicht: Es lebt, bis das Programm schließt.
+ * Nichts — auch nicht vom KI-Lotsen (`lotse.ts`): Sein Sprachmodell rechnet
+ * auf diesem Rechner. Sein Gespräch wird nirgends gespeichert; es lebt, bis
+ * das Programm schließt.
  */
 
 /** Eine Zeile der Auswahl, bevor sie eingetragen ist. */
@@ -83,18 +79,6 @@ interface Auswahlzeile {
   /** Für Ziffern außerhalb des EBM: Prüfzeit und Eignung von Hand. */
   minuten: string
   eignung: Eignung | ''
-}
-
-interface Gespraechsbeitrag {
-  id: number
-  rolle: 'nutzer' | 'assistent'
-  /** Der Text, wie er kam — bei Antworten mit den Maschinenzeilen der Ziffern. */
-  text: string
-  sucht: string | null
-  quellen: string[]
-  zustand: 'laeuft' | 'fertig' | 'fehler'
-  vollstaendig: boolean
-  gruendlich: boolean
 }
 
 const heuteInBerlin = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
@@ -112,11 +96,6 @@ const z = {
   auswahl: [] as Auswahlzeile[],
   naechste: 1,
   meldung: null as { gut: boolean; text: string } | null,
-  kiOffen: false,
-  frage: '',
-  gespraech: [] as Gespraechsbeitrag[],
-  laeuft: null as number | null,
-  kiMeldung: null as string | null,
   zuruecksetzen: false,
   mitAbrechnung: false,
   /**
@@ -271,7 +250,7 @@ export async function ladeZiffern(zeichne: (fokus?: string) => void): Promise<vo
       z.stand = leseLokalenStand(daten)
       if (quelle === 'sicherung') z.lademeldung = 'Die gespeicherte Datei war nicht lesbar. Geladen ist die Sicherung — der Stand vor der letzten Änderung.'
       if (quelle === 'unlesbar') z.lademeldung = 'Die gespeicherte Datei der Zifferneingabe war nicht lesbar, und es gibt keine Sicherung. Die Zifferneingabe beginnt leer.'
-      bruecke.ki.beiAusgabe(nimmAntwort)
+      void ladeLotse(zeichne)
     } else {
       z.stand = leseLokalenStand(JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null'))
     }
@@ -409,66 +388,6 @@ function trageAuswahlEin(): void {
   z.patientensuche = ''
   z.meldung = { gut: true, text: `${gelesen.posten.length === 1 ? '1 Ziffer' : `${gelesen.posten.length} Ziffern`} für ${datum(gelesen.tag, true)} eingetragen${fuer}.` }
   neuZeichnen('ziffernsuche')
-}
-
-// ── KI-Frage ─────────────────────────────────────────────────────────────────
-
-const klartext = (b: Gespraechsbeitrag) => ohneZiffernzeilen(b.text).trim()
-
-function nimmAntwort(id: number, stueck: Antwortstueck): void {
-  const beitrag = z.gespraech.find((b) => b.id === id && b.rolle === 'assistent')
-  if (!beitrag) return
-  if (stueck.art === 'text' && stueck.text) {
-    beitrag.text += stueck.text
-    beitrag.sucht = null
-  } else if (stueck.art === 'suche') {
-    beitrag.sucht = stueck.anfrage ?? ''
-  } else if (stueck.art === 'quellen') {
-    for (const q of stueck.quellen ?? []) if (!beitrag.quellen.includes(q.titel)) beitrag.quellen.push(q.titel)
-  } else if (stueck.art === 'ende') {
-    beitrag.zustand = 'fertig'
-    beitrag.vollstaendig = stueck.vollstaendig !== false
-    beitrag.sucht = null
-  } else if (stueck.art === 'fehler') {
-    beitrag.zustand = 'fehler'
-    beitrag.sucht = null
-    z.kiMeldung = stueck.meldung ?? 'Die Antwort ist ausgeblieben.'
-    // Ein abgewiesener Code gilt nicht mehr — dann wieder das Feld zum Eintragen zeigen.
-  }
-  if (beitrag.zustand !== 'laeuft') {
-    if (z.laeuft === id) z.laeuft = null
-    return neuZeichnen()
-  }
-  // Während die Antwort läuft, nur das Gespräch erneuern — das Fragefeld behält Fokus und Inhalt.
-  const alt = document.getElementById('ki-gespraech')
-  if (alt) {
-    alt.replaceWith(gespraechsliste())
-    rolleAnsEnde()
-  } else neuZeichnen()
-}
-
-function rolleAnsEnde(): void {
-  document.getElementById('ki-gespraech')?.lastElementChild?.scrollIntoView({ block: 'nearest' })
-}
-
-function stelleFrage(text: string, gruendlich: boolean, bisher: Gespraechsbeitrag[]): void {
-  const bruecke = window.ziffernlotse
-  if (!bruecke || z.laeuft !== null) return
-  const pruefung = pruefeEingabe(text)
-  if (!pruefung.ok) {
-    z.kiMeldung = pruefung.meldung
-    return neuZeichnen('ki-frage')
-  }
-  z.kiMeldung = null
-  const id = Date.now()
-  const verlauf = [...bisher.filter((b) => b.zustand === 'fertig' && klartext(b) !== '').map((b) => ({ rolle: b.rolle, text: b.rolle === 'assistent' ? klartext(b) : b.text })), { rolle: 'nutzer' as const, text: text.trim() }]
-  const leer = { sucht: null, quellen: [], vollstaendig: true, gruendlich }
-  z.gespraech = [...bisher, { id, rolle: 'nutzer', text: text.trim(), zustand: 'fertig', ...leer }, { id, rolle: 'assistent', text: '', zustand: 'laeuft', ...leer }]
-  z.laeuft = id
-  z.frage = ''
-  neuZeichnen('ki-frage')
-  rolleAnsEnde()
-  void bruecke.ki.frage(id, verlauf, gruendlich).catch(() => nimmAntwort(id, { art: 'fehler', meldung: 'Die Frage ließ sich nicht stellen.' }))
 }
 
 // ── Zeichnen ─────────────────────────────────────────────────────────────────
@@ -735,6 +654,56 @@ function patientenzeile(): HTMLElement {
   return h('div', {}, ...teile)
 }
 
+/** Die Vorschläge, wie die Eingabe sie zuletzt gezeigt hat — der KI-Lotse erklärt genau diese. */
+let letzteVorschlaege: Patientenvorschlag[] = []
+/** Was der KI-Lotse beim letzten Zeichnen über die Lage wusste — für „Erklären". */
+let aktuellerKontext: Lotsenkontext | null = null
+
+const alterAm = (geburtsdatum: string, tag: string) => {
+  const jahre = Number(tag.slice(0, 4)) - Number(geburtsdatum.slice(0, 4))
+  return tag.slice(5) < geburtsdatum.slice(5) ? jahre - 1 : jahre
+}
+
+/**
+ * Die Lage für den KI-Lotsen: Tag, Patient (Alter, Geschlecht, Diagnosen, was
+ * heute schon bei ihm steht — kein Name, keine Nummer), Auswahl, die
+ * Vorschläge der Regelprüfung und die Prüfzeiten des Arztes.
+ */
+function lotsenkontext(bild: Quartalsbild, grenze: number, heute: string): Lotsenkontext {
+  const person = gewaehltePerson()
+  const q = quartalVonDatum(z.tag)
+  let patient: Lotsenkontext['patient'] = null
+  if (person && q) {
+    const faelle = [0, 1, 2, 3, 4].map((zurueck) => person.fall(zurueck === 0 ? q : verschiebeQuartal(q, -zurueck)))
+    const jetzt = faelle[0]
+    const geburtsdatum = faelle.find((f) => f?.geburtsdatum)?.geburtsdatum ?? null
+    const mitDiagnosen = faelle.find((f) => (f?.diagnosen.length ?? 0) > 0)
+    patient = {
+      alter: geburtsdatum ? alterAm(geburtsdatum, z.tag) : null,
+      geschlecht: faelle.find((f) => f?.geschlecht)?.geschlecht ?? null,
+      diagnosen: (mitDiagnosen?.diagnosen ?? []).map((d) => ({ icd: d.icd, sicherheit: d.sicherheit, dauer: d.dauerdiagnose })),
+      heute: [...new Set((jetzt?.leistungen ?? []).filter((l) => l.datum === z.tag).map((l) => l.gop))],
+    }
+  }
+  const t = tagesbild(bild, z.tag)
+  const laufend = heute >= bild.beginn && heute <= bild.ende
+  return {
+    tag: z.tag,
+    region: quelle.profil.region,
+    patient,
+    auswahl: z.auswahl.map((a) => ({ gop: zielziffer(a), titel: a.bezeichnung })),
+    vorschlaege: z.patient ? letzteVorschlaege.map((v) => ({ gop: v.gop, titel: `${GRUPPENTITEL[v.gruppe]} · ${v.titel}`, text: v.text, fundstelle: v.fundstelle, unsicher: v.unsicher })) : [],
+    pruefzeit: {
+      arzt: z.arzt ? arztname(z.arzt) : null,
+      tag: alsDauer(t.minuten),
+      quartal: alsDauer(bild.stand.quartal),
+      grenze: alsDauer(grenze),
+      hochrechnung: laufend && bild.stand.hochrechnung !== null ? alsDauer(bild.stand.hochrechnung) : null,
+      tageUeber12: bild.stand.tageUeberGrenze.length,
+    },
+  }
+}
+
 /**
  * Vorschläge zum gewählten Patienten: was aus seiner Vorgeschichte im aktiven
  * CON-Paket heute zusätzlich in Frage kommt — Impfungen, Vorsorge,
@@ -746,6 +715,7 @@ function vorschlagsliste(): HTMLElement | null {
   const person = gewaehltePerson()
   if (!nummer || !person) return null
   const ergebnis = vorschlaegeFuerPatient(nummer, person, quelle.bestand, alsPosten(z.auswahl), z.tag, quelle.profil)
+  letzteVorschlaege = ergebnis.vorschlaege
   const kopf = h('h3', { class: 'vorschlagstitel' }, 'Vorschläge aus der Vorgeschichte')
   if (ergebnis.ohneDaten) {
     const warum = istAnonymerPatient(nummer) ? 'Für einen neu angelegten Patienten' : 'Ohne Geburtsdatum in der CON-Datei'
@@ -755,11 +725,12 @@ function vorschlagsliste(): HTMLElement | null {
   const fuss = h('p', { class: 'fuss' }, `${quellen} Was andernorts erbracht wurde (Impfzentrum, Facharzt), steht nicht darin: Vorschläge sind Hinweise, keine Feststellung — die Akte entscheidet.`)
   if (ergebnis.vorschlaege.length === 0) return h('div', { class: 'vorschlaege' }, kopf, h('p', { class: 'fuss' }, 'Nichts Zusätzliches gefunden.'), fuss)
   const liste = h('ul', { class: 'treffer', 'aria-label': 'Vorschläge für den Patienten' })
+  const erklaert = lotseOffen() ? erklaerterVorschlag() : null
   for (const v of ergebnis.vorschlaege) {
     liste.append(
       h(
         'li',
-        {},
+        { class: `mit-erklaeren${erklaert === v.gop ? ' erklaert' : ''}` },
         h(
           'button',
           {
@@ -773,6 +744,18 @@ function vorschlagsliste(): HTMLElement | null {
           h('span', { class: 'ziffer neutral' }, v.gop),
           h('span', { class: 'was vorschlag' }, h('b', {}, `${GRUPPENTITEL[v.gruppe]} · ${v.titel}`), h('span', {}, v.text)),
           h('span', { class: 'plus', 'aria-hidden': 'true' }, '+')
+        ),
+        h(
+          'button',
+          {
+            class: 'erklaeren',
+            title: `Den Vorschlag ${v.gop} vom KI-Lotsen erklären lassen`,
+            click: () => {
+              const k = aktuellerKontext
+              if (k) erklaere(v.gop, k)
+            },
+          },
+          erklaert === v.gop ? '✦ Erklärt' : '✦ Erklären'
         )
       )
     )
@@ -924,161 +907,14 @@ function eintragskarte(heute: string): HTMLElement {
       h(
         'button',
         {
-          class: 'knopf',
-          'aria-expanded': String(z.kiOffen),
-          click: () => {
-            z.kiOffen = !z.kiOffen
-            neuZeichnen(z.kiOffen && kiFrei() ? 'ki-frage' : undefined)
-          },
+          id: 'lotse-schalter',
+          class: lotseOffen() ? 'knopf lotse-an' : 'knopf',
+          'aria-pressed': String(lotseOffen()),
+          click: () => schalteLotse(),
         },
-        z.kiOffen ? 'KI-Frage schließen' : '✨ KI fragen'
+        lotseOffen() ? '✦ KI-Lotse schließen' : '✦ KI-Lotse'
       ),
-      h('span', { class: 'fuss' }, 'Unklar, welche Ziffer passt? Die KI schlägt aus dem EBM vor.')
-    )
-  )
-  return karte
-}
-
-/** Fett gesetzte Stellen (`**…**`) — mehr Auszeichnung schreibt die KI nicht. */
-function absatz(text: string): HTMLElement {
-  const p = h('p', {})
-  for (const stueck of text.split(/(\*\*[^*]+\*\*)/g)) {
-    if (stueck.startsWith('**') && stueck.endsWith('**') && stueck.length > 4) p.append(h('strong', {}, stueck.slice(2, -2)))
-    else if (stueck) p.append(stueck)
-  }
-  return p
-}
-
-function gespraechsliste(): HTMLElement {
-  const liste = h('div', { id: 'ki-gespraech', class: 'gespraech', 'aria-live': 'polite' })
-  for (const b of z.gespraech) {
-    if (b.rolle === 'nutzer') {
-      liste.append(h('div', { class: 'beitrag frage' }, h('p', {}, b.text)))
-      continue
-    }
-    const kasten = h('div', { class: 'beitrag antwort' })
-    const text = klartext(b)
-    for (const block of text.split(/\n{2,}/)) {
-      const zeilen = block.split('\n').filter((x) => x.trim() !== '')
-      if (zeilen.length === 0) continue
-      if (zeilen.every((x) => /^\s*[-•*]\s+/.test(x))) kasten.append(h('ul', {}, ...zeilen.map((x) => h('li', {}, ...absatz(x.replace(/^\s*[-•*]\s+/, '')).childNodes))))
-      else for (const x of zeilen) kasten.append(absatz(x.replace(/^#+\s*/, '')))
-    }
-    if (b.zustand === 'laeuft') kasten.append(h('p', { class: 'fuss' }, b.sucht !== null ? `Schlägt im EBM nach${b.sucht ? `: ${b.sucht}` : ''} …` : text === '' ? 'Denkt nach …' : 'Schreibt …'))
-    if (b.zustand === 'fehler' && text === '') kasten.append(h('p', { class: 'fuss' }, 'Keine Antwort.'))
-    if (b.zustand === 'fertig') {
-      if (!b.vollstaendig) kasten.append(h('p', { class: 'fuss' }, 'Die Antwort wurde vorzeitig beendet.'))
-      const vorschlaege = leseVorschlaege(b.text)
-      if (vorschlaege.length > 0) {
-        kasten.append(
-          h(
-            'div',
-            { class: 'vorschlaege' },
-            h('span', { class: 'beschriftung' }, 'In die Auswahl:'),
-            ...vorschlaege.map((v) =>
-              h(
-                'button',
-                {
-                  class: 'knopf klein',
-                  title: v.bezeichnung,
-                  click: () => {
-                    fuegeHinzu(v.gop, v.bezeichnung)
-                    neuZeichnen()
-                  },
-                },
-                `+ ${v.gop}`
-              )
-            )
-          )
-        )
-      }
-      if (b.quellen.length > 0) kasten.append(h('p', { class: 'fuss' }, `Nachgeschlagen: ${b.quellen.slice(0, 6).join(' · ')}`))
-      if (b.gruendlich) kasten.append(h('p', { class: 'fuss' }, 'Gründlich geprüft.'))
-    }
-    liste.append(kasten)
-  }
-  return liste
-}
-
-function kikarte(): HTMLElement | null {
-  if (!z.kiOffen) return null
-  const karte = h('section', { class: 'karte ki' }, h('h2', {}, 'KI fragen'))
-  if (!window.ziffernlotse) {
-    karte.append(h('p', { class: 'hinweis ohne' }, 'Die KI-Frage steht in dieser Umgebung nicht zur Verfügung.'))
-    return karte
-  }
-
-  if (!kiFrei()) {
-    const stand = l.stand
-    karte.append(
-      h(
-        'p',
-        { class: 'hinweis ohne' },
-        stand?.ki && !stand.dienst
-          ? 'Ihre Lizenz enthält die KI-Frage, in dieser Fassung des Programms ist aber kein Dienst dafür eingerichtet.'
-          : 'Die KI-Frage gehört zum Tarif Pro: Sie beschreiben einen Fall in eigenen Worten und bekommen Ziffernvorschläge mit Fundstelle im EBM. Die Zifferneingabe arbeitet auch ohne sie. Eine Lizenz im Tarif Pro tragen Sie unter Einstellungen → Lizenz ein.'
-      )
-    )
-    return karte
-  }
-
-  karte.append(
-    h(
-      'div',
-      { class: 'sicher eng' },
-      h('span', { 'aria-hidden': 'true' }, '↗'),
-      h('div', {}, h('strong', {}, 'Diese Frage verlässt den Rechner'), 'Ihr Text geht über den Dienst von Ziffernlotse an die Claude-API von Anthropic — nur er, nichts aus einer Probeabrechnung. Bitte ohne Namen, Geburtsdatum und Nummern beschreiben, zum Beispiel: „Patientin, 54 Jahre, Erstgespräch 20 Minuten wegen Rückenschmerzen“. Gespeichert wird das Gespräch nirgends.')
-    )
-  )
-  if (z.gespraech.length > 0) karte.append(gespraechsliste())
-
-  const laeuft = z.laeuft !== null
-  const feld = h('textarea', {
-    id: 'ki-frage',
-    rows: 3,
-    maxlength: MAX_ZEICHEN,
-    placeholder: z.gespraech.length > 0 ? 'Nachfrage …' : 'Was wurde gemacht? Leistung, Alter, Anlass, Dauer …',
-    'aria-label': 'Frage an die KI',
-    input: (e) => (z.frage = (e.target as HTMLTextAreaElement).value),
-    keydown: (e) => {
-      const t = e as KeyboardEvent
-      // Eingabetaste schickt ab; mit Umschalt gibt es eine neue Zeile.
-      if (t.key === 'Enter' && !t.shiftKey) {
-        e.preventDefault()
-        stelleFrage(z.frage, false, z.gespraech)
-      }
-    },
-  })
-  feld.value = z.frage
-  karte.append(feld)
-  if (z.kiMeldung) karte.append(h('p', { class: 'fehler', role: 'alert' }, z.kiMeldung))
-
-  const letzte = z.gespraech.at(-1)
-  const letzteFrage = z.gespraech.at(-2)
-  karte.append(
-    h(
-      'div',
-      { class: 'leiste unten' },
-      laeuft
-        ? h('button', { class: 'knopf', click: () => void window.ziffernlotse?.ki.abbrich(z.laeuft!) }, 'Abbrechen')
-        : h('button', { class: 'knopf haupt', click: () => stelleFrage(z.frage, false, z.gespraech) }, 'Fragen'),
-      !laeuft && letzte?.rolle === 'assistent' && letzte.zustand === 'fertig' && !letzte.gruendlich && letzteFrage
-        ? h('button', { class: 'knopf', title: 'Dieselbe Frage noch einmal mit dem größeren Modell', click: () => stelleFrage(letzteFrage.text, true, z.gespraech.slice(0, -2)) }, 'Gründlicher prüfen')
-        : null,
-      !laeuft && z.gespraech.length > 0
-        ? h(
-            'button',
-            {
-              class: 'knopf',
-              click: () => {
-                z.gespraech = []
-                z.kiMeldung = null
-                neuZeichnen('ki-frage')
-              },
-            },
-            'Neues Gespräch'
-          )
-        : null,
+      h('span', { class: 'fuss' }, 'Erklärt die Vorschläge und beantwortet Rückfragen — läuft auf diesem Rechner.')
     )
   )
   return karte
@@ -1349,16 +1185,23 @@ export function ziffernansicht(
     h('div', {}, h('h2', {}, 'Zifferneingabe'), h('p', { class: 'fuss' }, `Ziffern eintragen · Prüfzeiten je Arzt laut EBM ${EBM_STAND} · auf diesem Rechner gespeichert`))
   )
 
+  const grenze = bezug.quartalsgrenze ?? QUARTALSGRENZE
+  letzteVorschlaege = []
+  const eintrag = eintragskarte(heute)
+  const weitere = [tagesprofilkarte(bild, grenze, heute, zuPruefzeiten), grundlagenkarte(bild), ruecksetzkarte()]
+  aktuellerKontext = lotsenkontext(bild, grenze, heute)
+  const bezugstext = `${z.patient ? personenname(z.patient) : 'kein Patient gewählt'} · ${datum(z.tag, true)}`
+  const spalte = lotsenspalte(aktuellerKontext, `${z.patient ?? ''}|${z.tag}`, bezugstext, {
+    inAuswahl: (gop) => {
+      fuegeHinzu(gop)
+      neuZeichnen()
+    },
+  })
+  const lademeldung = z.lademeldung ? h('p', { class: 'warnung', role: 'alert' }, z.lademeldung) : null
+
   return {
-    abschnitte: [
-      kopfzeile,
-      z.lademeldung ? h('p', { class: 'warnung', role: 'alert' }, z.lademeldung) : null,
-      eintragskarte(heute),
-      tagesprofilkarte(bild, bezug.quartalsgrenze ?? QUARTALSGRENZE, heute, zuPruefzeiten),
-      kikarte(),
-      grundlagenkarte(bild),
-      ruecksetzkarte(),
-    ],
+    // Mit offenem KI-Lotsen: zwei Spalten — links Eingabe und Prüfzeiten, rechts der Lotse (schmal: unter der Eingabe).
+    abschnitte: spalte ? [kopfzeile, lademeldung, h('div', { class: 'lotse-raster' }, h('div', { class: 'lotse-links' }, eintrag, ...weitere), spalte)] : [kopfzeile, lademeldung, eintrag, ...weitere],
     fenster: ruecksetzfenster(),
   }
 }

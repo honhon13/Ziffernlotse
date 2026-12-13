@@ -331,6 +331,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-13-ki-lotse',
+    datum: '2026-12-13',
+    art: 'funktion',
+    kurz: 'Neu in der Zifferneingabe: der KI-Lotse. Er erklärt die Vorschläge zum Patienten in einfachen Worten und beantwortet Rückfragen zum EBM, komplett auf Ihrem Rechner und ohne Internet.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#lotse-schalter',
+        titel: 'Der KI-Lotse',
+        text: 'Hier öffnen Sie den KI-Lotsen; beim ersten Mal lädt er einmalig sein Sprachmodell (rund 3 GB). Danach steht bei jedem Vorschlag „Erklären“, und welche Ziffern in Frage kommen, berechnet weiter die Regelprüfung.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

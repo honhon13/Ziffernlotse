@@ -8,8 +8,8 @@
  * Startet einen Nachbau des Produktdienstes (Versionsauskunft und KI-Route),
  * lädt das Programm dagegen und geht den Weg einer Benutzerin: Anmeldung und
  * Einrichtung beim ersten Start, Ziffer suchen, eintragen, Entsperren nach dem
- * Neustart, Lizenz vom Dienst (Umstellungen im Admin per „Jetzt abgleichen“), KI fragen,
- * Vorschlag übernehmen, Werte zurücksetzen. Geprüft wird auch, was auf der Platte landet — und im
+ * Neustart, Lizenz vom Dienst (Umstellungen im Admin per „Jetzt abgleichen“),
+ * Werte zurücksetzen. (Den KI-Lotsen prüft `probe-ki.cjs`.) Geprüft wird auch, was auf der Platte landet — und im
  * zweiten Durchgang (ZL_PROBE_ZWEITER=1, derselbe Datenordner), dass die
  * Einträge einen Neustart überstehen.
  *
@@ -338,11 +338,9 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe((await text()).includes('20 Min.'), 'das Tagesprofil zeigt 20 Minuten')
         await bild('eingetragen')
 
-        // KI im Testzeitraum: gehört zum Tarif Pro — nichts geht hinaus.
-        await knopf('✨ KI fragen')
-        await bis(`document.querySelector('.karte.ki').innerText.includes('Tarif Pro')`, 'ohne Lizenz erklärt die KI-Karte, dass sie zum Tarif Pro gehört')
-        pruefe(!(await js(`!!document.getElementById('ki-frage')`)), 'ohne Lizenz gibt es kein Fragefeld')
-        await bild('ki-ohne-lizenz')
+        // Die Cloud-KI-Frage gibt es nicht mehr — an ihrer Stelle steht der KI-Lotse auf dem Rechner (probe-ki.cjs).
+        pruefe(!(await js(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('KI fragen'))`)), 'den Knopf „KI fragen“ gibt es nicht mehr')
+        pruefe(await js(`!!document.getElementById('lotse-schalter')`), 'an seiner Stelle steht der KI-Lotse')
 
         // ── Lizenz vom Dienst: Umstellungen im Admin kommen per Abgleich ──
         await knopf('Einstellungen')
@@ -354,38 +352,15 @@ dienst.listen(0, '127.0.0.1', () => {
         await stelleUm(`${OHNE_KI.slice(0, -6)}AAAAAA`)
         pruefe(lizenzdatei().schluessel === TEST, 'ein veränderter Schlüssel wird nicht übernommen')
         await stelleUm(OHNE_KI)
-        await bis(`document.getElementById('lizenz').innerText.includes('nicht enthalten (nur im Tarif Pro)')`, 'eine Basis-Lizenz kommt an und nennt die KI als Teil von Pro')
-        pruefe(!(await js(`!!document.getElementById('ki-pruefen')`)), 'ohne den Zusatz gibt es keine KI-Prüfung')
+        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-1') && document.getElementById('lizenz').innerText.includes('KI-Lotse')`, 'die Lizenz kommt an und nennt den KI-Lotsen')
         await stelleUm(MIT_KI)
-        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-2') && !!document.getElementById('ki-pruefen')`, 'der Wechsel auf Pro im Admin ersetzt die Lizenz')
+        await bis(`document.getElementById('lizenz').innerText.includes('ZL-PROBE-2')`, 'eine Umstellung im Admin ersetzt die Lizenz')
         pruefe(lizenzdatei().schluessel === MIT_KI, 'der Schlüssel liegt im Datenordner')
         pruefe(!JSON.stringify(await js(`window.ziffernlotse.lizenz.stand()`)).includes('ZL1-'), 'das Fenster bekommt den Schlüssel nicht zu sehen')
-        pruefe(gesehen.ausweise.length === 0, 'für die Lizenzprüfung ging nichts an die KI')
-        await klick('#ki-pruefen')
-        await bis(`document.getElementById('lizenz').innerText.includes('Der Dienst nimmt die Lizenz an')`, '„KI-Verbindung prüfen" fragt den Dienst')
-        pruefe(gesehen.ausweise.length === 1 && gesehen.ausweise[0] === `Bearer ${MIT_KI}`, 'der Ausweis beim Dienst ist der Lizenzschlüssel')
+        pruefe(gesehen.ausweise.length === 0, 'an die alte KI-Route des Dienstes geht nichts')
         await bild('lizenz')
 
-        // ── KI fragen ──
         await knopf('Zifferneingabe')
-        await bis(`!!document.getElementById('ki-frage')`, 'mit dem Zusatz erscheint das Fragefeld')
-        // Der Riegel gegen Namen greift vor dem Senden.
-        await tippe('#ki-frage', 'Frau Müller, Gespräch 20 Minuten')
-        await knopf('Fragen')
-        await bis(`document.getElementById('wurzel').innerText.includes('offenbar einen Namen')`, 'eine Frage mit Namen geht nicht hinaus')
-        pruefe(gesehen.fragen.length === 0, 'beim Dienst ist nichts angekommen')
-        await tippe('#ki-frage', 'Patientin, 54 Jahre, Gespräch 20 Minuten wegen Rückenschmerzen')
-        await knopf('Fragen')
-        await bis(`document.querySelectorAll('.vorschlaege button').length === 1`, 'die Antwort kommt an und bringt einen Vorschlag mit', 8000)
-        const seite = await text()
-        pruefe(seite.includes('passt die 03230') && !seite.includes('ZIFFER|'), 'der Text steht da, die Maschinenzeile nicht')
-        pruefe(gesehen.fragen.length === 1 && gesehen.fragen[0].verlauf.length === 1 && gesehen.fragen[0].verlauf[0].text.startsWith('Patientin'), 'hinaus ging genau die Frage')
-        pruefe(!JSON.stringify(datei()).includes('Gespräch 20 Minuten'), 'in der Datei steht nichts aus dem KI-Gespräch')
-        await bild('ki-antwort')
-        await klick('.vorschlaege button')
-        await bis(`document.querySelectorAll('.auswahl li').length === 1`, 'der Vorschlag kommt in die Auswahl')
-        await js(`document.querySelector('.auswahl button[aria-label$="aus der Auswahl nehmen"]').click()`)
-
         // Mit einem (erfundenen) CON-Paket: Das Tagesprofil des gewählten Tages kommt aus den CON-Dateien und lässt sich von Hand
         // weiterführen — nur wenn ein Ordner mit den 4 .con-Dateien angegeben ist (probe-dateien.mjs, Ordner paket-tag).
         if (process.env.ZL_PROBE_CON) {

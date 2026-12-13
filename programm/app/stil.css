@@ -247,15 +247,6 @@ details.karte.grundlage { padding: 14px 18px; }
 details.grundlage[open] > summary { margin-bottom: 8px; }
 #tagesprofil .tagesziffern { margin-top: 10px; border: 1px solid var(--linie); border-radius: var(--ecke); max-height: 360px; overflow: auto; }
 .sicher.eng { margin-bottom: 12px; font-size: 13px; }
-.karte.ki textarea { display: block; width: 100%; min-height: 84px; border: 1px solid var(--feldrand); border-radius: var(--ecke); padding: 10px 12px; background: #fff; resize: vertical; }
-.gespraech { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.beitrag { border-radius: var(--ecke-gross); padding: 10px 14px; font-size: 14px; max-width: 92%; overflow-wrap: anywhere; }
-.beitrag p + p, .beitrag ul + p, .beitrag p + ul { margin-top: 8px; }
-.beitrag ul { margin: 0; padding-left: 20px; }
-.beitrag.frage { align-self: flex-end; background: var(--tinte); color: #fff; }
-.beitrag.antwort { align-self: flex-start; background: var(--grund); border: 1px solid var(--linie); }
-.vorschlaege { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--linie); }
-.vorschlaege .beschriftung { font-size: 13px; color: var(--tinte-3); }
 dialog.frage { width: min(520px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--linie); border-radius: var(--ecke-gross); color: var(--tinte); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); }
 dialog.frage::backdrop { background: rgba(15, 23, 42, 0.45); }
 dialog.frage h2 { font-size: 19px; margin-bottom: 8px; }
@@ -264,7 +255,7 @@ dialog.frage label.schalter { display: flex; gap: 10px; align-items: flex-start;
 dialog.frage label.schalter small { display: block; color: var(--tinte-3); }
 dialog.frage footer { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
 @media (max-width: 760px) { .tage .quartalsanteil { display: none; } .kopf { flex-wrap: wrap; } .kopf nav { margin-left: 0; width: 100%; } }
-@media print { .karte.ki, .karte.eintragen, dialog.frage { display: none !important; } }
+@media print { .lotse, .karte.eintragen, dialog.frage { display: none !important; } }
 
 /* ── Rahmen: Seitenleiste und Inhalt ── */
 html[data-schrift="gross"] { zoom: 1.12; }
@@ -822,3 +813,72 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
   .faellig-eintragen, .faellig-aus, .faellig-mehr { display: none !important; }
   .faellig-person { break-inside: avoid; }
 }
+
+/* ── KI-Lotse (Zifferneingabe) ─────────────────────────────────────────────── */
+/* Breit: zwei Spalten, der Lotse rechts und beim Blättern sichtbar. Schmal: unter der Eingabe. */
+.rahmen .seite:has(.lotse-raster) { max-width: 1560px; }
+.lotse-raster { display: flex; gap: 20px; align-items: flex-start; }
+.lotse-links { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.lotse-links > .karte { margin-left: 0; margin-right: 0; }
+.lotse-links .pz-kacheln.zeitkacheln { grid-template-columns: 1fr 1fr; }
+.lotse { flex: none; width: 400px; position: sticky; top: 16px; max-height: calc(100vh - 180px); display: flex; flex-direction: column; background: var(--flaeche); border: 1px solid #cfd6e0; border-radius: var(--ecke-gross); box-shadow: var(--schatten); overflow: hidden; margin-bottom: 16px; }
+@media (max-width: 1320px) {
+  .lotse-raster { flex-direction: column; align-items: stretch; gap: 0; }
+  .lotse-links { display: contents; }
+  .lotse-links > .eintragen { order: 1; }
+  .lotse { order: 2; width: auto; position: static; max-height: none; }
+  .lotse-links > :not(.eintragen) { order: 3; }
+}
+.lotse-kopf { background: linear-gradient(180deg, var(--leiste-oben) 0%, var(--leiste-unten) 100%); color: #fff; padding: 14px 16px 12px; }
+.lotse-kopf .reihe { display: flex; align-items: center; gap: 10px; }
+.lotse-kopf h2 { font-size: 17px; margin: 0; color: #fff; flex: 1; }
+.lotse-zu { border: 0; background: none; color: rgba(255, 255, 255, 0.8); font-size: 17px; cursor: pointer; padding: 2px 6px; border-radius: var(--ecke); }
+.lotse-zu:hover, .lotse-zu:focus-visible { background: rgba(255, 255, 255, 0.14); color: #fff; outline: none; }
+.lotse-lokal { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: var(--ecke); padding: 3px 8px; font-size: 12.5px; font-weight: 600; }
+.lotse-lokal i { width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25); }
+.lotse-kopf .klein { display: block; margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.75); }
+.lotse-innen { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.lotse-innen .leiste { margin: 0; }
+.lotse-text { font-size: 13.5px; color: var(--tinte-2); margin: 0; }
+.lotse-laden .balken { height: 8px; }
+.lotse-laden .fuss { margin: 6px 0 0; }
+.lotse-bezug { padding: 9px 16px; border-bottom: 1px solid var(--linie); background: #f4f6fa; font-size: 12.5px; color: var(--tinte-3); }
+.lotse-bezug b { color: var(--tinte); font-weight: 600; }
+.lotse-verlauf { padding: 12px 16px 4px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.lotse-verlauf:empty { display: none; }
+.lotse-blase { font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lotse-blase p { margin: 0 0 6px; }
+.lotse-blase ul { margin: 0 0 6px; padding-left: 18px; }
+.lotse-blase.frage { align-self: flex-end; max-width: 88%; background: var(--tinte); color: #fff; border-radius: var(--ecke-gross) var(--ecke-gross) var(--ecke-marke) var(--ecke-gross); padding: 8px 12px; }
+.lotse-blase.antwort { background: #fff; border: 1px solid var(--linie); border-left: 4px solid var(--marke); border-radius: var(--ecke); padding: 10px 12px; }
+.lotse-titel { font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.lotse-fakten { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 8px; padding: 8px 10px; background: var(--gruen-hell); border: 1px solid var(--gruen-rand); border-radius: var(--ecke); font-size: 12.5px; }
+.lotse-fakten dt { color: var(--gruen-tinte); font-weight: 600; }
+.lotse-fakten dd { margin: 0; }
+.lotse-quelle { margin-top: 8px !important; padding-top: 8px; border-top: 1px dashed var(--linie); font-size: 12px; color: var(--tinte-3); }
+.lotse-achtung { font-size: 12.5px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: var(--ecke); padding: 6px 9px; margin-top: 8px !important; }
+.lotse-aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.lotse-zeit, .lotse-status { font-size: 12px; color: var(--tinte-3); margin: 6px 0 0 !important; }
+.lotse-status { display: flex; align-items: center; gap: 8px; }
+.lotse-punkte { width: 18px; height: 6px; background: radial-gradient(circle, var(--marke) 2.5px, transparent 3px) 0 0 / 6px 6px repeat-x; animation: lotse-puls 1s infinite steps(3); }
+@keyframes lotse-puls { 0% { opacity: 0.3; } 50% { opacity: 1; } 100% { opacity: 0.3; } }
+.lotse-meldung { margin: 8px 16px 0; }
+.lotse-schnell { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px 10px; }
+.lotse-schnell button { font: inherit; font-size: 12.5px; background: #fff; border: 1px solid var(--marke-rand); color: var(--marke-dunkel); border-radius: var(--ecke); padding: 4px 9px; cursor: pointer; }
+.lotse-schnell button:hover, .lotse-schnell button:focus-visible { background: var(--marke-hell); outline: none; }
+.lotse-eingabe { padding: 10px 16px 12px; border-top: 1px solid var(--linie); background: #f4f6fa; }
+.lotse-eingabe .feld { display: flex; gap: 8px; align-items: stretch; }
+.lotse-eingabe textarea { flex: 1; min-height: 42px; border: 1px solid var(--feldrand); border-radius: var(--ecke); padding: 9px 11px; background: #fff; resize: vertical; font-size: 13.5px; }
+.lotse-fuss { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.lotse-fuss:empty { display: none; }
+.lotse-fuss .textknopf { font-size: 12px; }
+.lotse-eingabe .fuss { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; }
+.knopf.lotse-an { background: var(--marke-hell); border-color: var(--marke-rand); color: var(--marke-dunkel); }
+/* „Erklären" an jedem Vorschlag */
+.vorschlaege li.mit-erklaeren { display: flex; align-items: center; background: #fff; }
+.vorschlaege li.mit-erklaeren .trefferknopf { flex: 1 1 auto; min-width: 0; }
+.vorschlaege .erklaeren { flex: none; margin: 0 10px 0 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--marke); border: 1px solid var(--marke-rand); background: #fff; border-radius: var(--ecke); padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+.vorschlaege .erklaeren:hover, .vorschlaege .erklaeren:focus-visible { background: var(--marke-hell); outline: none; }
+.vorschlaege li.erklaert { box-shadow: inset 0 0 0 2px var(--marke); background: var(--marke-hell); }
+.vorschlaege li.erklaert .trefferknopf { background: transparent; }
+.vorschlaege li.erklaert .erklaeren { background: var(--marke); border-color: var(--marke); color: #fff; }

@@ -27,15 +27,28 @@
       "konto.cjs",
       "lizenz.cjs",
       "pakete.cjs",
+      "ki-lokal.cjs",
       "preload.cjs",
       "erzeugt/**/*",
-      "app/**/*"
+      "app/**/*",
+      "!node_modules/node-llama-cpp/bins/**/*",
+      "node_modules/node-llama-cpp/bins/${os}-${arch}*/**/*",
+      "!node_modules/node-llama-cpp/llama/localBuilds/**/*",
+      "node_modules/node-llama-cpp/llama/localBuilds/${os}-${arch}*/**/*",
+      "!node_modules/@node-llama-cpp/*/bins/**/*",
+      "node_modules/@node-llama-cpp/${os}-${arch}*/bins/**/*",
+      "!node_modules/@node-llama-cpp/*cuda*/**/*"
     ],
     "directories": {
       "output": "ausgabe",
       "buildResources": "build"
     },
     "asar": true,
+    "asarUnpack": [
+      "node_modules/node-llama-cpp/bins",
+      "node_modules/node-llama-cpp/llama/localBuilds",
+      "node_modules/@node-llama-cpp/*"
+    ],
     "win": {
       "icon": "build/icon.png",
       "artifactName": "Ziffernlotse-Setup.exe"
@@ -54,5 +67,8 @@
       "identity": null,
       "target": "dir"
     }
+  },
+  "dependencies": {
+    "node-llama-cpp": "3.22.4"
   }
 }

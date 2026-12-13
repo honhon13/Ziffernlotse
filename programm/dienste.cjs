@@ -2,7 +2,8 @@
 
 /**
  * Was das Fenster über die Brücke (`preload.cjs`) erreichen kann: der Speicher
- * der Zifferneingabe und die KI-Frage.
+ * der Zifferneingabe, die CON-Pakete, Einstellungen, Lizenz, Kundenkonto,
+ * Meldungen und der KI-Lotse.
  *
  * ── Speicher ────────────────────────────────────────────────────────────────
  * Eine Datei `zifferneingabe.json` im Datenordner des Programms. Darin stehen
@@ -16,19 +17,14 @@
  * Die hochgeladenen .con-Dateien, als Versionen (`pakete.cjs`) — die einzigen
  * Patientendaten, die das Programm speichert.
  *
- * ── KI-Frage ────────────────────────────────────────────────────────────────
- * Die zweite Ausnahme vom „kein Netzwerk" (die erste ist die Aktualisierung):
- * Auf Knopfdruck schickt der HAUPTPROZESS den Text der Frage an den
- * Produktdienst, der ihn an die Claude-API weiterreicht. Das Fenster selbst
- * bleibt ohne Verbindung. Die eigene Sitzung kennt genau eine Adresse. Hinaus
- * geht nur ein Gespräch in den Grenzen von `pruefeVerlauf` — höchstens zwölf
- * Beiträge von je 2.000 Zeichen; eine Probeabrechnung passt da nicht hindurch.
+ * ── KI-Lotse ───────────────────────────────────────────────────────────────
+ * Ein Sprachmodell, das auf diesem Rechner läuft (`ki-lokal.cjs`). Seine
+ * Fragen und Antworten verlassen den Rechner nicht; nach außen geht nur,
+ * einmal auf Knopfdruck, der Download des Modells.
  *
  * ── Lizenz ──────────────────────────────────────────────────────────────────
- * Der Ausweis für die KI-Frage ist der Lizenzschlüssel (`lizenz.cjs`). Er
- * kommt nur über das Kundenkonto; das Fenster kann ihn weder eintragen noch
- * lesen — es sieht nur, was gilt. Der Dienst prüft die Unterschrift, das Datum, den Zusatz „KI" und
- * seine Sperrliste.
+ * Der Lizenzschlüssel (`lizenz.cjs`) kommt nur über das Kundenkonto; das
+ * Fenster kann ihn weder eintragen noch lesen — es sieht nur, was gilt.
  *
  * ── Kundenkonto ─────────────────────────────────────────────────────────────
  * Anmeldung mit E-Mail und Passwort, Willkommensmaske bei jedem Öffnen; das
@@ -41,13 +37,12 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const kern = require('./erzeugt/kern.cjs')
-const { entferneLizenz, kiAusweis, lizenzstand, meldeAusweis, uebernimmSchluessel } = require('./lizenz.cjs')
+const { entferneLizenz, lizenzstand, meldeAusweis, uebernimmSchluessel } = require('./lizenz.cjs')
+const { richteKiEin } = require('./ki-lokal.cjs')
 const { richteKontoEin } = require('./konto.cjs')
 const { richtePaketeEin } = require('./pakete.cjs')
 
 const MAX_SPEICHER_BYTES = 8 * 1024 * 1024
-const MAX_BEITRAEGE = 12
-const MAX_ZEICHEN = 2000
 
 // ── Speicher ─────────────────────────────────────────────────────────────────
 
@@ -142,35 +137,6 @@ function speichereAerzte(roh) {
   return { ok: true, aerzte: geprueft.aerzte }
 }
 
-// ── KI-Frage ─────────────────────────────────────────────────────────────────
-
-/** Nimmt nur ein Gespräch in engen Grenzen an — mehr kann das Fenster über diesen Weg nicht hinausgeben. */
-function pruefeVerlauf(roh) {
-  if (!Array.isArray(roh) || roh.length === 0 || roh.length > MAX_BEITRAEGE) return null
-  const verlauf = []
-  for (const eintrag of roh) {
-    const { rolle, text } = eintrag ?? {}
-    if ((rolle !== 'nutzer' && rolle !== 'assistent') || typeof text !== 'string' || text.trim() === '') return null
-    // Die Antworten der KI dürfen länger sein als eine Frage; sie stammen von dort und gehen nur zurück.
-    if (text.length > (rolle === 'nutzer' ? MAX_ZEICHEN : 12_000)) return null
-    verlauf.push({ rolle, text })
-  }
-  return verlauf
-}
-
-/** Lässt von der Antwort nur durch, was die Oberfläche kennt. */
-function pruefeAusgabe(a) {
-  if (!a || typeof a !== 'object') return null
-  if (a.art === 'text' && typeof a.text === 'string') return { art: 'text', text: a.text.slice(0, 20_000) }
-  if (a.art === 'suche' && typeof a.anfrage === 'string') return { art: 'suche', anfrage: a.anfrage.slice(0, 200) }
-  if (a.art === 'quellen' && Array.isArray(a.quellen)) {
-    return { art: 'quellen', quellen: a.quellen.filter((q) => q && typeof q.titel === 'string').slice(0, 30).map((q) => ({ titel: q.titel.slice(0, 200) })) }
-  }
-  if (a.art === 'ende') return { art: 'ende', vollstaendig: a.vollstaendig !== false }
-  if (a.art === 'fehler' && typeof a.meldung === 'string') return { art: 'fehler', meldung: a.meldung.slice(0, 300) }
-  return null
-}
-
 // ── Meldungen ────────────────────────────────────────────────────────────────
 
 const MAX_MELDUNG_TEXT = 4000
@@ -193,18 +159,8 @@ function pruefeMeldung(roh) {
 }
 
 function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
-  // Ohne Dienst (ein Bau ohne `ZIFFERNLOTSE_DIENST`) gibt es keine KI-Frage.
-  const KI_ADRESSE = dienst ? `${dienst}/api/programm/ki` : null
   /** Der eingestellte KV-Bezirk — eine Lizenz gilt je Bezirk. */
   const bezirk = () => kern.leseProfil(leseDatei(einstellungsdatei())?.profil).region
-  let sitzung = null
-  const kiSitzung = () => {
-    if (!sitzung) {
-      sitzung = session.fromPartition('ki', { cache: false })
-      sitzung.webRequest.onBeforeRequest((anfrage, weiter) => weiter({ cancel: KI_ADRESSE === null || anfrage.url !== KI_ADRESSE }))
-    }
-    return sitzung
-  }
   // Nur die eigene Seite des Programms darf die Brücke benutzen.
   const gleich = (adresse) => (process.platform === 'win32' ? adresse.toLowerCase() : adresse)
   const eigeneSeite = gleich(pathToFileURL(seite).href)
@@ -243,7 +199,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   }))
   ipcMain.handle('programm:oeffneDatenordner', nur(async () => ({ ok: (await shell.openPath(app.getPath('userData'))) === '' })))
 
-  ipcMain.handle('lizenz:stand', nur(() => ({ ...lizenzstand(bezirk()), dienst: KI_ADRESSE !== null })))
+  ipcMain.handle('lizenz:stand', nur(() => ({ ...lizenzstand(bezirk()), dienst: dienst !== null })))
   // ── Kundenkonto (konto.cjs) ────────────────────────────────────────────────
   // Die vierte Ausnahme vom „kein Netzwerk": die Anmeldung mit E-Mail und
   // Passwort und danach gelegentlich eine Prüfung im Hintergrund.
@@ -282,23 +238,6 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   }
   powerMonitor.on('lock-screen', sperreAlle)
   powerMonitor.on('suspend', sperreAlle)
-
-  // Fragt den Dienst, ob er die Lizenz für die KI annimmt (Sperrliste, Einrichtung) — nur auf Knopfdruck.
-  ipcMain.handle('lizenz:pruefeKi', nur(async () => {
-    if (!KI_ADRESSE) return { ok: false, meldung: 'In dieser Fassung des Programms ist kein Dienst für die KI-Frage eingerichtet.' }
-    const ausweis = kiAusweis(bezirk())
-    if (!ausweis) return { ok: false, meldung: 'Die KI-Frage gehört zum Tarif Pro. Ihre Lizenz ist eine Basis-Lizenz.' }
-    try {
-      const antwort = await kiSitzung().fetch(KI_ADRESSE, { headers: { Authorization: `Bearer ${ausweis}` }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10_000) })
-      if (antwort.status === 401 || antwort.status === 403) return { ok: false, meldung: 'Der Dienst nimmt diese Lizenz für die KI-Frage nicht an. Bitte wenden Sie sich an den Anbieter.' }
-      if (antwort.status === 429) return { ok: false, meldung: 'Zu viele Anfragen. Bitte ein paar Minuten warten.' }
-      if (!antwort.ok) return { ok: false, meldung: `Der Dienst antwortet nicht wie erwartet (Antwort ${antwort.status}).` }
-      const auskunft = await antwort.json().catch(() => ({}))
-      return { ok: true, eingerichtet: auskunft?.eingerichtet !== false }
-    } catch {
-      return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Besteht eine Internetverbindung?' }
-    }
-  }))
 
   // ── Fehler melden und Wünsche äußern (Käfer unten rechts) ──────────────────
   // Die dritte Ausnahme vom „kein Netzwerk": nur auf Knopfdruck und nur, was die
@@ -360,78 +299,8 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
     }
   }))
 
-  const laufend = new Map()
-  ipcMain.handle('ki:abbruch', nur((_e, id) => {
-    laufend.get(id)?.abort()
-    return { ok: true }
-  }))
-  ipcMain.handle('ki:frage', nur(async (ereignis, id, rohVerlauf, gruendlich) => {
-    const ziel = ereignis.sender
-    const sende = (ausgabe) => {
-      if (!ziel.isDestroyed()) ziel.send('ki:ausgabe', id, ausgabe)
-    }
-    const scheitere = (meldung) => {
-      sende({ art: 'fehler', meldung })
-      return { ok: false }
-    }
-    if (typeof id !== 'number' || laufend.size >= 2) return scheitere('Es läuft schon eine Frage.')
-    const verlauf = pruefeVerlauf(rohVerlauf)
-    if (!verlauf) return scheitere('Die Frage ist nicht lesbar oder zu lang.')
-    if (!KI_ADRESSE) return scheitere('In dieser Fassung des Programms ist kein Dienst für die KI-Frage eingerichtet.')
-    const code = kiAusweis(bezirk())
-    if (!code) return scheitere('Die KI-Frage gehört zum Tarif Pro. Eine gültige Pro-Lizenz fehlt.')
-
-    const abbruch = new AbortController()
-    laufend.set(id, abbruch)
-    try {
-      const antwort = await kiSitzung().fetch(KI_ADRESSE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${code}` },
-        body: JSON.stringify({ verlauf, gruendlich: gruendlich === true }),
-        credentials: 'omit',
-        cache: 'no-store',
-        signal: AbortSignal.any([abbruch.signal, AbortSignal.timeout(300_000)]),
-      })
-      if (!antwort.ok || !antwort.body) {
-        const meldung = await antwort.json().then((j) => (typeof j?.fehler === 'string' ? j.fehler.slice(0, 300) : null)).catch(() => null)
-        return scheitere(meldung ?? `Der Dienst antwortet mit ${antwort.status}.`)
-      }
-      // Eine Zeile JSON je Ereignis (NDJSON), wie in der Webanwendung.
-      const leser = antwort.body.getReader()
-      const dekoder = new TextDecoder()
-      let rest = ''
-      let beendet = false
-      for (;;) {
-        const { done, value } = await leser.read()
-        if (done) break
-        rest += dekoder.decode(value, { stream: true })
-        const zeilen = rest.split('\n')
-        rest = zeilen.pop() ?? ''
-        for (const zeile of zeilen) {
-          if (!zeile.trim()) continue
-          let ausgabe = null
-          try {
-            ausgabe = pruefeAusgabe(JSON.parse(zeile))
-          } catch {
-            /* Eine unlesbare Zeile wird übergangen. */
-          }
-          if (!ausgabe) continue
-          if (ausgabe.art === 'ende' || ausgabe.art === 'fehler') beendet = true
-          sende(ausgabe)
-        }
-      }
-      if (!beendet) sende({ art: 'ende', vollstaendig: false })
-      return { ok: true }
-    } catch {
-      if (abbruch.signal.aborted) {
-        sende({ art: 'ende', vollstaendig: false })
-        return { ok: true }
-      }
-      return scheitere('Die Verbindung zum Dienst ist abgebrochen. Besteht eine Internetverbindung?')
-    } finally {
-      laufend.delete(id)
-    }
-  }))
+  // ── KI-Lotse (ki-lokal.cjs) ────────────────────────────────────────────────
+  richteKiEin({ ipcMain, nur })
 }
 
-module.exports = { richteDiensteEin, leseZiffern, schreibeZiffern, pruefeVerlauf, pruefeAusgabe, pruefeMeldung }
+module.exports = { richteDiensteEin, leseZiffern, schreibeZiffern, pruefeMeldung }
