@@ -11,6 +11,11 @@
 #   · SSH: keine Passwörter mehr (nur, wenn für root schon ein Schlüssel hinterlegt ist)
 #   · Benutzer „deploy" (darf Docker), Ordner /opt/ziffernlotse mit den Dateien aus deploy/
 #   · tägliche Sicherung der Datenbanken um 03:30
+#   · das Sprachmodell des KI-Lotsen nach /opt/ziffernlotse/modelle (modell-holen.sh)
+#
+# Läuft auch auf einem schon eingerichteten Server: Es ersetzt dann die Dateien
+# aus deploy/ (Caddyfile, docker-compose.yml, Skripte), lässt .env, prod.env
+# und staging.env aber stehen.
 #
 # Danach: .env, prod.env, staging.env ausfüllen und starten — docs/betrieb.md, Abschnitt 2.
 set -eu
@@ -79,15 +84,25 @@ chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 
 install -d -m 750 -o deploy -g deploy "$ORDNER" "$ORDNER/postgres"
-for datei in docker-compose.yml Caddyfile ausrollen.sh sichern.sh; do
+for datei in docker-compose.yml Caddyfile ausrollen.sh sichern.sh modell-holen.sh; do
   install -m 640 -o deploy -g deploy "$quelle/$datei" "$ORDNER/$datei"
 done
-chmod 750 "$ORDNER/ausrollen.sh" "$ORDNER/sichern.sh"
+chmod 750 "$ORDNER/ausrollen.sh" "$ORDNER/sichern.sh" "$ORDNER/modell-holen.sh"
 install -m 755 -o deploy -g deploy "$quelle/postgres/init.sh" "$ORDNER/postgres/init.sh"
 for vorlage in env:.env prod.env:prod.env staging.env:staging.env; do
   von=${vorlage%%:*}; nach=${vorlage#*:}
   [ -e "$ORDNER/$nach" ] || install -m 600 -o deploy -g deploy "$quelle/$von.example" "$ORDNER/$nach"
 done
+
+echo "── Sprachmodell des KI-Lotsen (einmal rund 3,1 GB; danach nichts mehr)"
+install -d -m 755 -o deploy -g deploy "$ORDNER/modelle"
+su deploy -s /bin/sh -c "$ORDNER/modell-holen.sh" || echo "   Sprachmodell nicht geladen — später: sudo -iu deploy $ORDNER/modell-holen.sh"
+
+# Läuft Caddy schon (Server war eingerichtet), neu erstellen — damit gelten neues Caddyfile und der Ordner modelle.
+if su deploy -s /bin/sh -c "cd $ORDNER && docker compose ps -q caddy" 2>/dev/null | grep -q .; then
+  echo "── Caddy mit neuer Einrichtung neu starten"
+  su deploy -s /bin/sh -c "cd $ORDNER && docker compose up -d --force-recreate --no-deps caddy"
+fi
 
 echo "── Tägliche Sicherung"
 cat > /etc/cron.d/ziffernlotse <<KONF

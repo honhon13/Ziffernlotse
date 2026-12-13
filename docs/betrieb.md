@@ -35,7 +35,7 @@ Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/d
    scp -r deploy root@<server>:/root/ziffernlotse-deploy
    ssh root@<server> sh /root/ziffernlotse-deploy/einrichten.sh
    ```
-   Updates, Docker, Firewall (nur 22/80/443), SSH nur mit Schlüssel, Benutzer `deploy`, `/opt/ziffernlotse`, tägliche Sicherung.
+   Updates, Docker, Firewall (nur 22/80/443), SSH nur mit Schlüssel, Benutzer `deploy`, `/opt/ziffernlotse`, tägliche Sicherung, Sprachmodell des KI-Lotsen (`modell-holen.sh`, einmal rund 3,1 GB nach `/opt/ziffernlotse/modelle`). Caddy liefert es unter `https://<domain>/modelle/…` aus — die Programme laden es von dort statt von Hugging Face (USA).
 4. **Werte eintragen** (als `deploy`: `sudo -iu deploy`, dann `cd /opt/ziffernlotse`):
    - `.env` — Domains, Staging-Passwort (Hash), drei Datenbankpasswörter (`openssl rand -hex 24`). Vorlage: `deploy/env.example`.
    - `prod.env` — die Variablen der Tabelle unten und aus 2a/2b. `DATABASE_URL` setzt Compose selbst.
@@ -59,7 +59,8 @@ Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/d
 | Kommt eine Fassung nicht hoch | `ausrollen.sh` wartet bis 90 s auf `/api/gesund` (Dienst **und** Datenbank) und stellt sonst selbst die vorige wieder her; der Lauf bei GitHub wird rot. |
 | Variable ändern | `prod.env` bearbeiten, dann `docker compose up -d prod`. Kein neuer Bau nötig — alle Seiten werden beim Aufruf erzeugt. |
 | Protokoll | `docker compose logs -f prod` (je Dienst höchstens 100 MB, dann rotiert). |
-| Konfiguration aus `deploy/` geändert | Datei nach `/opt/ziffernlotse/` kopieren, `docker compose up -d`. |
+| Konfiguration aus `deploy/` geändert | Datei nach `/opt/ziffernlotse/` kopieren, `docker compose up -d`. Oder alles auf einmal: die beiden Befehle aus Schritt 3 noch einmal — `einrichten.sh` ersetzt die Dateien aus `deploy/`, lässt `.env`, `prod.env`, `staging.env` stehen und startet Caddy neu. |
+| Sprachmodell fehlt / neues Modell | `sudo -iu deploy /opt/ziffernlotse/modell-holen.sh` (prüft Größe und Prüfsumme; tut nichts, wenn es schon da ist). Wechselt das Modell, gehören neue Werte in `programm/ki-lokal.cjs` **und** `deploy/modell-holen.sh` (ein Test vergleicht beide), und das Skript muss gelaufen sein, **bevor** ein Programm mit dem neuen Modell gebaut wird. |
 | Sicherung zurückspielen | Siehe Kopf von `deploy/sichern.sh`. |
 
 **Länder bei Downloads:** Auf dem eigenen Server gibt es keine Quelle für das Land — die Zählung führt es leer. Steht später Cloudflare davor, liefert es das Land (`deploy/Caddyfile`, Kopf X-Land); dann aber Caddy die Adressen von Cloudflare als vertrauenswürdig eintragen, sonst zählen die Bremsen alle Besucher als einen.
@@ -180,7 +181,7 @@ Bestehende Kunden, die bisher nur einen Schlüssel hatten: Im Admin beim Kunden 
 |---|---|---|
 | Start, zweimal täglich, „Nach Updates suchen" | `/api/programm/version` | nichts — keine Kennung, keine Lizenz |
 | Update laden | `/api/programm/laden/…`, dann GitHub | nichts |
-| KI-Lotse: Sprachmodell laden (einmal, nur auf Knopfdruck) | Hugging Face (`huggingface.co`, feste Fassung, Prüfsumme) | nichts — keine Kennung, keine Lizenz. Fragen und Antworten des KI-Lotsen bleiben auf dem Rechner |
+| KI-Lotse: Sprachmodell laden (einmal, nur auf Knopfdruck) | `/modelle/…` auf dem eigenen Server (Caddy, feste Datei, Prüfsumme) | nichts — keine Kennung, keine Lizenz. Fragen und Antworten des KI-Lotsen bleiben auf dem Rechner |
 | Anmeldung und jedes Öffnen (Willkommensmaske); alle sechs Stunden Abgleich | `/api/programm/konto` | E-Mail bzw. Ausweis des Rechners, Passwort (Anmeldung, Öffnen), KV-Bezirk, System und Version; beim Abgleich nur Ausweis und KV-Bezirk |
 | Fehler melden / Wunsch äußern (Käfer unten rechts, nur auf Knopfdruck) | `/api/programm/meldung` | Beschreibung, Art, auf Wunsch ein Bild des Programmfensters (Namen und Nummern abgedeckt), E-Mail für Rückfragen, Version und Reiter, ein eingetragener Lizenzschlüssel |
 

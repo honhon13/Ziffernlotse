@@ -28,7 +28,7 @@
  * Ihr KI-Lotse ist ein Sprachmodell, das auf diesem Rechner rechnet
  * (`ki-lokal.cjs`): Fragen und Antworten verlassen den Rechner nicht. Die
  * zweite Verbindung nach außen ist, einmal auf Knopfdruck, der Download des
- * Modells von Hugging Face — ohne Daten. Das Fenster bleibt dabei ohne Netz;
+ * Modells vom eigenen Server — ohne Daten. Das Fenster bleibt dabei ohne Netz;
  * es erreicht den Hauptprozess über eine schmale Brücke (`preload.cjs`,
  * `dienste.cjs`).
  *
