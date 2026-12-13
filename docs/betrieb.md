@@ -205,7 +205,7 @@ Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://s
 |---|---|---|
 | Datenbank | `ziffernlotse_prod` | `ziffernlotse_staging` (eigener Benutzer, kommt an Prod nicht heran) |
 | Paddle | Live | **Sandbox** (`PADDLE_UMGEBUNG=sandbox`, eigene Preise, eigener Webhook auf Staging) |
-| Lizenzschlüssel | `lizenz-privat.pem` | **eigenes Paar** (`--schluessel ~/.ziffernlotse/lizenz-staging.pem`), öffentlicher Teil **nicht** in `lizenzschluessel.ts` — Staging-Lizenzen gelten in keinem Programm |
+| Lizenzschlüssel | `lizenz-privat.pem` | **eigenes Paar** (`npm run lizenz -- schluesselpaar --staging`), öffentlicher Teil **nicht** in `lizenzschluessel.ts`, sondern nur in `LIZENZ_OEFFENTLICH_ZUSATZ` (staging.env) und in der Repository-Variable `LIZENZ_OEFFENTLICH_STAGING` — Staging-Lizenzen gelten nur im Beta-Programm |
 | Claude API | eigener Schlüssel, Monatslimit | eigener Schlüssel, **kleines** Limit |
 | E-Mail (SMTP) | an | aus oder eigenes Testpostfach — sonst gehen Test-Mails an echte Adressen |
 | Programm-Fassungen | `programm-v…` (Latest) | `programm-beta-v…` (Vorabversion) |
@@ -213,7 +213,12 @@ Staging ist eine zweite, vollständige Umgebung auf demselben Server: `https://s
 
 **Ein Programm für Staging:** Actions → „Ziffernlotse bauen" → Kanal `beta`. Es bekommt die Staging-Adresse eingebaut, wird als Vorabversion `programm-beta-v…` veröffentlicht und nur vom Staging-Dienst angeboten (`PROGRAMM_KANAL=beta`); der Prod-Dienst sieht es nie. Ein Staging-Programm aktualisiert sich nur auf Staging-Fassungen, ein Prod-Programm nur auf Prod-Fassungen.
 
-**Achtung:** Staging- und Prod-Programm sind für das Betriebssystem dasselbe Programm (gleicher Name, gleicher Datenordner). Das Staging-Programm deshalb **nicht auf einem Rechner einer Praxis** und nicht neben dem eigenen Prod-Programm installieren, sondern auf einem Testrechner oder in einer virtuellen Maschine. Die Lizenz dort: eine auf Prod ausgestellte Test-Lizenz oder der Testzeitraum.
+**Lizenzschlüssel für Staging (einmal):**
+1. Auf dem eigenen Rechner im Repository: `npm run lizenz -- schluesselpaar --staging`. Legt `~/.ziffernlotse/lizenz-staging.pem` an (sichern wie den Prod-Schlüssel) und gibt den öffentlichen Teil aus. Die Liste in `kern/produkt/lizenzschluessel.ts` bleibt unverändert — so soll es sein.
+2. In `staging.env`: `LIZENZ_PRIVAT` = Ausgabe von `awk '{printf "%s\\n", $0}' ~/.ziffernlotse/lizenz-staging.pem`, `LIZENZ_OEFFENTLICH_ZUSATZ` = der öffentliche Teil. Dann `docker compose up -d staging`. Im Staging-Admin unter Schlüssel steht danach „Bereit".
+3. Auf GitHub (Settings → Secrets and variables → Actions → Variables): `LIZENZ_OEFFENTLICH_STAGING` = der öffentliche Teil. Nur Beta-Bauten bauen ihn ein; Programme für die Praxen (Kanal `stabil`) kennen ihn nie.
+
+**Achtung:** Staging- und Prod-Programm sind für das Betriebssystem dasselbe Programm (gleicher Name, gleicher Datenordner). Das Staging-Programm deshalb **nicht auf einem Rechner einer Praxis** und nicht neben dem eigenen Prod-Programm installieren, sondern auf einem Testrechner oder in einer virtuellen Maschine. Die Lizenz dort: eine auf Staging ausgestellte (Beta-Programm), eine auf Prod ausgestellte Test-Lizenz oder der Testzeitraum.
 
 **Ablauf einer Änderung:**
 1. Push auf `main` → Staging läuft mit der neuen Fassung des Dienstes.

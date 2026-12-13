@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { pruefeSchluessel } from '@kern/produkt/lizenz'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { darfAnfragen } from '@kern/ziffernvorschlag/begrenzung'
 import { datenbankEingerichtet } from '@/lib/admin/db'
 import { erfasseMeldung, loescheAlteBilder } from '@/lib/admin/erfassung'
@@ -43,7 +43,7 @@ export async function POST(anfrage: Request): Promise<Response> {
 
   // Ein echter Schlüssel ordnet die Meldung der Lizenz zu — ob er noch gilt, spielt hier keine Rolle.
   const schluessel = /^Bearer\s+(\S{20,2000})$/.exec(anfrage.headers.get('authorization') ?? '')?.[1]
-  const lizenz = schluessel ? pruefeSchluessel(schluessel, LIZENZ_OEFFENTLICH) : null
+  const lizenz = schluessel ? pruefeSchluessel(schluessel, oeffentlicheSchluessel()) : null
 
   try {
     const nr = await erfasseMeldung(gelesen.meldung, lizenz ? { nr: lizenz.nr, praxis: lizenz.kunde } : null)

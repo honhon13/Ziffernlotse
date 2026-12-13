@@ -49,5 +49,8 @@ if (!ebm.stand || !ebm.erstellt) throw new Error('Die EBM-Fassung ließ sich nic
 
 let dienst = (process.env.ZIFFERNLOTSE_DIENST || '').trim().replace(/\/+$/, '') || null
 if (dienst && !/^https:\/\/[a-z0-9.-]+$/i.test(dienst)) throw new Error(`ZIFFERNLOTSE_DIENST muss eine https-Adresse ohne Pfad sein, nicht „${dienst}".`)
-writeFileSync(join(hier, 'app', 'stand.json'), `${JSON.stringify({ ebm, dienst })}\n`)
-console.log(`Gebaut: Version ${version}, EBM ${ebm.stand}, Dienst ${dienst ?? '— (keine Updates, keine KI)'}.`)
+// Nur für Staging-Bauten (Kanal beta): zusätzliche öffentliche Lizenzschlüssel, siehe kern/produkt/zusatzschluessel.ts.
+const lizenzZusatz = (process.env.ZIFFERNLOTSE_LIZENZ_ZUSATZ || '').split(',').map((s) => s.trim()).filter(Boolean)
+for (const s of lizenzZusatz) if (!/^[A-Za-z0-9+/]{43}=$/.test(s)) throw new Error(`ZIFFERNLOTSE_LIZENZ_ZUSATZ: kein öffentlicher Lizenzschlüssel: „${s.slice(0, 60)}".`)
+writeFileSync(join(hier, 'app', 'stand.json'), `${JSON.stringify(lizenzZusatz.length ? { ebm, dienst, lizenzZusatz } : { ebm, dienst })}\n`)
+console.log(`Gebaut: Version ${version}, EBM ${ebm.stand}, Dienst ${dienst ?? '— (keine Updates, keine KI)'}${lizenzZusatz.length ? `, ${lizenzZusatz.length} zusätzliche(r) Lizenzschlüssel (Staging)` : ''}.`)

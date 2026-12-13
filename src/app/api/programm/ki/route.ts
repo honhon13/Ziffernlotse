@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { beantworteZiffernfrage } from '@kern/ziffernvorschlag/antwort'
 import { darfAnfragen } from '@kern/ziffernvorschlag/begrenzung'
 import { leseVerlauf } from '@kern/ziffernvorschlag/eingabe'
@@ -66,7 +66,7 @@ export async function POST(anfrage: Request): Promise<Response> {
 async function pruefe(anfrage: Request): Promise<{ nr: string; region: string } | Response> {
   // Gesperrt ist, was in LIZENZ_GESPERRT steht oder im Adminbereich gesperrt wurde.
   const gesperrt = [...leseSperrliste(process.env.LIZENZ_GESPERRT), ...(await gesperrteLizenzen())]
-  const ausweis = pruefeKiAusweis(anfrage.headers.get('authorization'), LIZENZ_OEFFENTLICH, gesperrt)
+  const ausweis = pruefeKiAusweis(anfrage.headers.get('authorization'), oeffentlicheSchluessel(), gesperrt)
   if (ausweis.ok) return { nr: ausweis.nr, region: ausweis.region }
   // Fehlversuche je Absender bremsen. Ein gültiger Ausweis geht immer durch und zählt nicht mit.
   const absender = `fehlversuch:${anfrage.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unbekannt'}`

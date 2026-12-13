@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { tarif } from '@kern/produkt/tarife'
 import { zeile, zeilen } from './db'
 import { TESTTAGE } from '@kern/produkt/lizenzstand'
@@ -176,7 +176,7 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
   const merkmale = [...tarif(l.tarif === 'pro' ? 'pro' : 'basis').merkmale].sort()
   const vorhanden = await zeilen<{ schluessel: string }>('SELECT schluessel FROM schluessel WHERE lizenz_nr = $1 AND bis = $2 ORDER BY ausgestellt_am DESC LIMIT 5', [l.nr, l.bis])
   const echt = vorhanden.find((s) => {
-    const inhalt = pruefeSchluessel(s.schluessel, LIZENZ_OEFFENTLICH)
+    const inhalt = pruefeSchluessel(s.schluessel, oeffentlicheSchluessel())
     return (
       inhalt !== null &&
       inhalt.nr === l.nr &&

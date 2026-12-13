@@ -27,7 +27,17 @@ const kern = require('./erzeugt/kern.cjs')
 
 // Nur im Entwicklungslauf (nie im installierten Programm): Die Probe im Bau stellt sich mit einem
 // eigenen Schlüsselpaar Lizenzen aus und nennt hier dessen öffentlichen Teil.
-const OEFFENTLICH = !app.isPackaged && process.env.ZL_PROBE_OEFFENTLICH ? [process.env.ZL_PROBE_OEFFENTLICH] : kern.LIZENZ_OEFFENTLICH
+// Ein Beta-Bau (Staging) kennt zusätzlich den öffentlichen Schlüssel von Staging; `bauen.mjs` schreibt ihn
+// nach `app/stand.json`. Ein Bau für die Praxen (Kanal stabil) hat dort nie einen.
+const ZUSATZ = (() => {
+  try {
+    const liste = require('./app/stand.json').lizenzZusatz
+    return Array.isArray(liste) ? liste.filter((s) => typeof s === 'string') : []
+  } catch {
+    return []
+  }
+})()
+const OEFFENTLICH = !app.isPackaged && process.env.ZL_PROBE_OEFFENTLICH ? [process.env.ZL_PROBE_OEFFENTLICH] : [...kern.LIZENZ_OEFFENTLICH, ...ZUSATZ]
 
 const TAG = /^\d{4}-\d{2}-\d{2}$/
 const datei = () => path.join(app.getPath('userData'), 'lizenz.json')

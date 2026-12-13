@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
 import { TARIFE, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
@@ -327,7 +327,7 @@ export async function schluesselPruefen(_vorher: Pruefung | null, f: FormData): 
   await brauchtAdmin()
   const eingabe = String(f.get('schluessel') ?? '').slice(0, 2000)
   if (!eingabe.trim()) return { ok: false, text: 'Bitte einen Schlüssel einfügen.' }
-  const lizenz = pruefeSchluessel(eingabe, LIZENZ_OEFFENTLICH)
+  const lizenz = pruefeSchluessel(eingabe, oeffentlicheSchluessel())
   if (!lizenz) return { ok: false, text: 'Das Programm nimmt diesen Schlüssel nicht an: unvollständig, verändert oder mit einem unbekannten Schlüssel unterschrieben.' }
   const eintrag = await ladeLizenz(lizenz.nr)
   return {

@@ -2,7 +2,7 @@ import 'server-only'
 import { createPrivateKey, type KeyObject } from 'node:crypto'
 import { createTransport, type Transporter } from 'nodemailer'
 import { pruefeSchluessel, stelleAus, type Lizenz } from '@kern/produkt/lizenz'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { tarif } from '@kern/produkt/tarife'
 import { anbieter } from '@/lib/anbieter'
@@ -90,7 +90,7 @@ export function signiere(lizenz: Lizenz): string | null {
   const schluessel = privaterSchluessel()
   if (!schluessel) return null
   const text = stelleAus(lizenz, schluessel)
-  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  if (!pruefeSchluessel(text, oeffentlicheSchluessel())) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts (oder, auf Staging, in LIZENZ_OEFFENTLICH_ZUSATZ).')
   return text
 }
 
@@ -121,7 +121,7 @@ export async function stelleKaufAus(transaktion: unknown): Promise<Ausstellung |
   const lizenz = lizenzAusKauf(kauf, praxis)
   const text = stelleAus(lizenz, schluessel)
   // Passt der private Schlüssel nicht zu den öffentlichen im Programm, würde keine Praxis den Schlüssel annehmen.
-  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  if (!pruefeSchluessel(text, oeffentlicheSchluessel())) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts (oder, auf Staging, in LIZENZ_OEFFENTLICH_ZUSATZ).')
   return { lizenz, schluessel: text, email, kauf }
 }
 
