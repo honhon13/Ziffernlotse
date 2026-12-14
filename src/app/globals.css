@@ -166,3 +166,7 @@ button.knopf:disabled { opacity: 0.7; cursor: progress; }
 .rechtstext th, .rechtstext td, .text-inhalt th, .text-inhalt td { border: 1px solid var(--linie); padding: 6px 10px; text-align: left; vertical-align: top; }
 .rechtstext th, .text-inhalt th { background: var(--grund); }
 .text .fassung { margin-top: 28px; font-size: 14px; color: var(--tinte-3); }
+
+/* Erklärvideo auf der Startseite (Adminbereich → Erklärvideo) */
+.erklaervideo { margin: 28px 0 0; max-width: 980px; }
+.erklaervideo video { display: block; width: 100%; height: auto; background: #0b1020; border: 1px solid var(--linie); border-radius: var(--ecke-gross); box-shadow: 0 24px 60px rgba(8, 12, 60, 0.18); }

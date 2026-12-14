@@ -217,4 +217,32 @@ CREATE TABLE IF NOT EXISTS konto_geraete (
   zuletzt       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS konto_geraete_konto ON konto_geraete (konto_id);
+
+-- Erklärvideo der Website (2026-12-14). Das Video liegt in der Datenbank — in Stücken zu 1 MiB,
+-- damit der Dienst Range-Anfragen (iPhone, Vorspulen) stückweise beantworten kann, Ausrollen und
+-- Neustarts übersteht und mit sichern.sh gesichert wird. Es gilt das jüngste mit status 'aktiv';
+-- ein neues Video ersetzt das alte (das alte wird gelöscht). status 'hochladen': noch unvollständig.
+CREATE TABLE IF NOT EXISTS medien (
+  id            serial PRIMARY KEY,
+  art           text NOT NULL,
+  status        text NOT NULL DEFAULT 'hochladen',
+  dateiname     text NOT NULL DEFAULT '',
+  typ           text NOT NULL DEFAULT 'video/mp4',
+  groesse       bigint NOT NULL DEFAULT 0,
+  dauer         real,
+  breite        integer,
+  hoehe         integer,
+  bild          bytea,
+  bild_typ      text,
+  von           text NOT NULL DEFAULT '',
+  angelegt      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS medien_teile (
+  medium_id     integer NOT NULL REFERENCES medien(id) ON DELETE CASCADE,
+  nr            integer NOT NULL,
+  daten         bytea NOT NULL,
+  PRIMARY KEY (medium_id, nr)
+);
+-- Videos sind schon gepackt: nicht noch einmal komprimieren, dann liest substring/Teilzugriff direkt.
+ALTER TABLE medien_teile ALTER COLUMN daten SET STORAGE EXTERNAL;
 `

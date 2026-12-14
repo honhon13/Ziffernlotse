@@ -19,7 +19,7 @@ import { SCHEMA } from './schema'
  * Die Tabellen legt der erste Zugriff selbst an (`schema.ts`).
  */
 
-export type Wert = string | number | boolean | null | Date
+export type Wert = string | number | boolean | null | Date | Uint8Array
 export interface Datenbank {
   abfrage<T = Record<string, unknown>>(sql: string, werte?: Wert[]): Promise<T[]>
   ausfuehren(sql: string): Promise<void>

@@ -11,8 +11,12 @@ import { Bezirkswahl, Kaufknopf } from './kaufknopf'
 import { Testfehler } from './testfehler'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { PLATTFORMEN, ladeProgrammstandGemerkt, type Plattform } from '@/lib/programmstand'
+import { aktivesVideo } from '@/lib/admin/medien'
+import { bildAdresse, dauertext, videoAdresse } from '@/lib/video'
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt (`ladeProgrammstandGemerkt`).
+// Das Erklärvideo kommt aus der Datenbank (Adminbereich → Erklärvideo); darum wird die Seite je Aufruf gebaut.
+export const dynamic = 'force-dynamic'
 
 const ARTEN = [
   { farbe: 'var(--rot)', titel: 'Streichen', text: 'Ziffern, die sich ausschließen, zu oft stehen oder deren Voraussetzung fehlt.' },
@@ -76,7 +80,7 @@ const tagesdatum = (iso: string) => iso.split('-').reverse().join('.')
 export default async function Startseite() {
   const a = anbieter()
   const kasse = ladeKasse()
-  const auskunft = await ladeProgrammstandGemerkt()
+  const [auskunft, video] = await Promise.all([ladeProgrammstandGemerkt(), aktivesVideo()])
   const stand = auskunft.ok ? auskunft.stand : null
   const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
   const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
@@ -100,9 +104,15 @@ export default async function Startseite() {
               <a className="knopf haupt" href="#laden">
                 {TESTTAGE} Tage kostenlos testen
               </a>
-              <a className="knopf leise" href="#funktionen">
-                Was es prüft
-              </a>
+              {video ? (
+                <a className="knopf leise" href="#video">
+                  {"▶\uFE0E"} Video ansehen{dauertext(video.dauer) ? ` (${dauertext(video.dauer)})` : ''}
+                </a>
+              ) : (
+                <a className="knopf leise" href="#funktionen">
+                  Was es prüft
+                </a>
+              )}
             </div>
             <p className="klein">
               Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach {preistext(LIZENZ.preisMonat)} im Monat
@@ -136,6 +146,30 @@ export default async function Startseite() {
           </div>
         </div>
       </section>
+
+      {video ? (
+        <section className="block grau" id="video">
+          <div className="breite">
+            <h2>{PRODUKTNAME} in {video.dauer && video.dauer < 90 ? `${Math.round(video.dauer)} Sekunden` : 'einem kurzen Video'}</h2>
+            <p className="einleitung">Ein kurzer Rundgang durch das Programm.</p>
+            <figure className="erklaervideo">
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                poster={video.hatBild ? bildAdresse(video.id) : undefined}
+                width={video.breite ?? 1920}
+                height={video.hoehe ?? 1080}
+                aria-label={`Erklärvideo zu ${PRODUKTNAME}`}
+              >
+                {/* Ohne Vorschaubild zeigt #t=0.1 auf dem iPhone das erste Bild statt einer schwarzen Fläche. */}
+                <source src={video.hatBild ? videoAdresse(video.id) : `${videoAdresse(video.id)}#t=0.1`} type="video/mp4" />
+                Ihr Browser kann das Video nicht abspielen. <a href={videoAdresse(video.id)}>Video herunterladen</a>
+              </video>
+            </figure>
+          </div>
+        </section>
+      ) : null}
 
       <section className="block" id="funktionen">
         <div className="breite">

@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { loescheVideo } from '@/lib/admin/medien'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
 import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
@@ -494,4 +495,15 @@ export async function rechtstextZuruecknehmen(f: FormData): Promise<void> {
   await protokolliere(admin.email, `${RECHTSTEXTE[art].kurz}: Veröffentlichung zurückgenommen`, `rechtstext:${art}`, 'Website zeigt den eingebauten Text')
   websiteNeu(art)
   zurueck(rechtstextPfad(art), 'ok', 'Die Website zeigt wieder den eingebauten Text.')
+}
+
+// ── Erklärvideo der Website ──────────────────────────────────────────────────
+// Hochladen läuft nicht über eine Server Action (Größenlimit), sondern über /api/admin/erklaervideo.
+
+export async function erklaervideoEntfernen(): Promise<void> {
+  const admin = await brauchtAdmin()
+  const weg = await loescheVideo()
+  await protokolliere(admin.email, 'Erklärvideo entfernt', 'erklaervideo', weg ? '' : 'war keins da')
+  revalidatePath('/')
+  zurueck('/admin/erklaervideo', 'ok', 'Das Video ist entfernt. Die Startseite zeigt den Abschnitt nicht mehr.')
 }
