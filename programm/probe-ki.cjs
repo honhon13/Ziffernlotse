@@ -15,6 +15,17 @@
  *
  * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
  * verworfen werden. Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
+ *
+ * Mit dem ECHTEN Modell (Gemma, rund 3,1 GB, vorher von <dienst>/modelle/ holen):
+ *
+ *   ZL_PROBE_KI_DATEI=<Pfad zur .gguf> npx electron probe-ki.cjs
+ *
+ * Dann erklärt Gemma die 03220 und beantwortet eine Nachfrage — geprüft wird,
+ * dass das Programm dabei weiterläuft, eine deutsche Antwort ankommt und kein
+ * Nachdenken des Modells darin steht. Unter Linux stürzt der Motor im
+ * `utilityProcess` ab (Speicherverwaltung von Chromium, siehe `ki-motor.cjs`);
+ * dort mit ZL_KI_NODE=$(which node) rechnen lassen — oder mit
+ * ZL_PROBE_PHASE=absturz prüfen, dass das Programm den Absturz übersteht.
  */
 
 const crypto = require('node:crypto')
@@ -29,7 +40,9 @@ const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir
 fs.mkdirSync(ordner, { recursive: true })
 app.setPath('userData', ordner)
 process.env.ZL_PROBE_OHNE_KONTO = '1'
-process.env.ZL_PROBE_KI = 'attrappe'
+const ECHT = process.env.ZL_PROBE_KI_DATEI || null
+const absturzErwartet = process.env.ZL_PROBE_PHASE === 'absturz'
+if (!ECHT) process.env.ZL_PROBE_KI = 'attrappe'
 const falscheSumme = process.env.ZL_PROBE_PHASE === 'pruefsumme'
 
 // Eine erfundene Praxis mit CON-Paket (wie `bilder-website.cjs`).
@@ -96,11 +109,16 @@ const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 nachbau.listen(0, '127.0.0.1', () => {
   const basis = `http://127.0.0.1:${nachbau.address().port}`
   process.env.ZL_DIENST_PROBE = basis
-  process.env.ZL_PROBE_KI_MODELL = JSON.stringify({ bytes: MODELL.length, sha256: SUMME, datei: 'probe-modell.gguf' })
-  // Ein angefangener Download liegt schon da: Er muss fortgesetzt werden, nicht von vorn beginnen.
   const modellordner = path.join(ordner, 'ki-modell')
   fs.mkdirSync(modellordner, { recursive: true })
-  fs.writeFileSync(path.join(modellordner, 'probe-modell.gguf.teil'), MODELL.subarray(0, 1024 * 1024))
+  if (ECHT) {
+    // Das echte Modell liegt schon da (als Verweis, damit nichts kopiert wird).
+    fs.symlinkSync(path.resolve(ECHT), path.join(modellordner, 'gemma-4-E2B-it-Q4_K_M.gguf'))
+  } else {
+    process.env.ZL_PROBE_KI_MODELL = JSON.stringify({ bytes: MODELL.length, sha256: SUMME, datei: 'probe-modell.gguf' })
+    // Ein angefangener Download liegt schon da: Er muss fortgesetzt werden, nicht von vorn beginnen.
+    fs.writeFileSync(path.join(modellordner, 'probe-modell.gguf.teil'), MODELL.subarray(0, 1024 * 1024))
+  }
   require(path.join(PROG, 'main.cjs'))
 
   app.whenReady().then(async () => {
@@ -132,6 +150,35 @@ nachbau.listen(0, '127.0.0.1', () => {
     pruefe(!zielErlaubt('https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/x/gemma.gguf', 'https://ziffernlotse.de'), 'Hugging Face ist für den Download gesperrt')
     pruefe(!zielErlaubt('https://ziffernlotse.de/api/programm/konto', 'https://ziffernlotse.de'), 'die Download-Sitzung erreicht sonst nichts auf dem Server')
     pruefe(!zielErlaubt('https://ziffernlotse.de/modelle/gemma.gguf', null), 'ohne Server gibt es keinen Download')
+    const verlauf = () => js(`document.getElementById('lotse-verlauf')?.innerText ?? ''`)
+    /** Gemma im echten Programm: erklären, nachfragen — oder den Absturz des Motors überstehen. */
+    async function echteProbe() {
+      await klick('#lotse-schalter')
+      await bis(`!!document.getElementById('lotse-frage')`, 'mit liegendem Modell ist der Lotse gleich bereit')
+      await js(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].find((li) => li.innerText.includes('03220')).querySelector('.erklaeren').click()`)
+      if (absturzErwartet) {
+        await bis(`document.getElementById('lotse')?.innerText.includes('Ziffernlotse selbst läuft weiter')`, 'der Absturz des Motors wird gemeldet', 300_000)
+        pruefe(!fenster.isDestroyed() && (await js('1 + 1')) === 2, 'das Programm läuft nach dem Absturz weiter')
+        await bild('absturz')
+        return
+      }
+      await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Antwort in') || !!document.querySelector('#lotse .fehler')`, 'Gemma ist fertig', 600_000)
+      pruefe(!(await js(`!!document.querySelector('#lotse .fehler')`)), `Gemma antwortet auf „Erklären“ ohne Fehler (${await js(`document.querySelector('#lotse .fehler')?.innerText ?? ''`)})`)
+      const eins = await verlauf()
+      console.log('──── Antwort 1 ────\n' + eins + '\n───────────────────')
+      await bild('echt-erklaert')
+      pruefe(!fenster.isDestroyed(), 'das Programm läuft nach dem Laden des Modells weiter')
+      pruefe(/03220/.test(eins), 'die Antwort spricht von der 03220')
+      pruefe(!/<\|?channel|<\|think|thought\n/i.test(eins), 'keine Steuermarken des Modells in der Antwort')
+      pruefe(!/\b(the user|the patient|let me|draft|analy[sz]e)\b|Der (Benutzer|Nutzer) möchte|Entwurf der Antwort|Antwortstruktur/i.test(eins), 'kein Nachdenken des Modells in der Antwort')
+      await tippe('#lotse-frage', 'Muss ich dafür etwas Besonderes dokumentieren?')
+      await taste('#lotse-frage', 'Enter')
+      await bis(`(document.getElementById('lotse-verlauf')?.innerText.match(/Antwort in/g) ?? []).length >= 2`, 'Gemma beantwortet die Nachfrage', 600_000)
+      const zwei = (await verlauf()).slice(eins.length - 40)
+      console.log('──── Antwort 2 ────\n' + zwei + '\n───────────────────')
+      await bild('echt-nachgefragt')
+      pruefe(!/<\|?channel|<\|think/i.test(zwei) && !/\b(the user|let me|draft)\b|Der (Benutzer|Nutzer) möchte|Entwurf der Antwort/i.test(zwei), 'auch die Nachfrage ohne Nachdenken')
+    }
     const reiter = (t) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(t)}).click()`)
 
     try {
@@ -148,6 +195,11 @@ nachbau.listen(0, '127.0.0.1', () => {
       await bis(`!!document.querySelector('.treffer .trefferknopf')`, 'der Patient ist zu finden')
       await klick('.treffer .trefferknopf')
       await bis(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].some((li) => li.innerText.includes('03220'))`, 'die Vorschläge zeigen die Chronikerpauschale mit „Erklären“')
+
+      if (ECHT) {
+        await echteProbe()
+        throw null
+      }
 
       // ── Öffnen und Sprachmodell laden ──
       await klick('#lotse-schalter')
@@ -205,7 +257,7 @@ nachbau.listen(0, '127.0.0.1', () => {
         pruefe(!fs.existsSync(modellordner), 'das Modell ist vom Rechner gelöscht')
       }
     } catch (e) {
-      pruefe(false, `Ablauf ohne Ausnahme (${e instanceof Error ? e.message : e})`)
+      if (e !== null) pruefe(false, `Ablauf ohne Ausnahme (${e instanceof Error ? e.message : e})`)
     }
     for (const f of [werkzeug, neuDatei]) fs.rmSync(f, { force: true })
     console.log(fehler.length === 0 ? 'PROBE KI: in Ordnung' : `PROBE KI: GESCHEITERT — ${fehler.join('; ')}`)

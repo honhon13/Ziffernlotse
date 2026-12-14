@@ -18,7 +18,7 @@ export interface Lizenzauskunft extends Lizenzstand {
 
 /** Ein Stück der Antwort des KI-Lotsen, wie der Hauptprozess es durchreicht (`ki-lokal.cjs`). */
 export interface Antwortstueck {
-  art: 'status' | 'text' | 'ende' | 'fehler'
+  art: 'status' | 'text' | 'ersetze' | 'ende' | 'fehler'
   text?: string
   vollstaendig?: boolean
   /** Bei `ende`: wie lange die Antwort gedauert hat. */

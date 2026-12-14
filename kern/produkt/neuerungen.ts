@@ -387,6 +387,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-14-ki-lotse-stabil',
+    datum: '2026-12-14',
+    art: 'fehlerbehebung',
+    kurz: 'Der KI-Lotse antwortet jetzt nur noch mit der eigentlichen deutschen Antwort, ohne das „Nachdenken“ des Sprachmodells davor – und schneller. Das Sprachmodell läuft getrennt vom Programm: Reicht der Arbeitsspeicher einmal nicht, meldet der KI-Lotse das, und Ziffernlotse läuft weiter.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
