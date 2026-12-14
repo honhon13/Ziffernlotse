@@ -121,6 +121,9 @@ function nimmAntwort(id: number, stueck: Antwortstueck): void {
   else if (stueck.art === 'text') {
     b.text += stueck.text ?? ''
     b.status = null
+  } else if (stueck.art === 'ersetze') {
+    // Der Motor hat Gezeigtes als Nachdenken des Modells erkannt: Es gilt nur noch dieser Text.
+    b.text = stueck.text ?? ''
   } else if (stueck.art === 'ende') {
     b.zustand = 'fertig'
     b.status = null

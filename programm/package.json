@@ -30,6 +30,7 @@
       "lizenz.cjs",
       "pakete.cjs",
       "ki-lokal.cjs",
+      "ki-motor.cjs",
       "preload.cjs",
       "erzeugt/**/*",
       "app/**/*",
