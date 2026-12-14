@@ -66,7 +66,18 @@ const REITER = [
     text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
     punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Der KI-Lotse erklärt Vorschläge und beantwortet Fragen — direkt auf Ihrem Rechner'],
   },
-] as const
+  {
+    id: 'ki-lotse',
+    bild: 'ki-lotse',
+    // Standbild aus dem Erklärvideo (echtes Programm, erfundene Praxis, echte Antwort des Sprachmodells).
+    breite: 1920,
+    hoehe: 883,
+    titel: 'KI-Lotse: erklärt jeden Vorschlag, offline',
+    alt: 'Der KI-Lotse in der Zifferneingabe erklärt die Chronikerpauschale 03220, mit einer erfundenen Praxis',
+    text: 'Bei jedem Vorschlag in der Zifferneingabe steht „Erklären“. Ein Klick, etwa bei der Chronikerpauschale 03220, und der KI-Lotse erklärt in Klartext, warum die Ziffer bei diesem Patienten in Frage kommt, mit Fundstelle im EBM. Rückfragen zum gewählten Patienten und Tag stellen Sie in eigenen Worten. Die Antwort schreibt ein Sprachmodell, das auf Ihrem Rechner läuft, ohne Cloud.',
+    punkte: ['Welche Ziffern in Frage kommen, rechnet die Regelprüfung — der KI-Lotse erklärt nur', 'Keine Patientendaten verlassen den Rechner; das Sprachmodell laden Sie einmal auf Knopfdruck', 'Eingetragen wird nichts ohne Ihren Klick, und nur, was heute erbracht und in der Akte dokumentiert ist', 'Im Preis enthalten, ohne Zusatzkosten je Frage'],
+  },
+] as const satisfies readonly { id: string; bild: string; titel: string; text: string; punkte: readonly string[]; breite?: number; hoehe?: number; alt?: string }[]
 
 const ALLTAG = [
   { titel: 'Ärzte und LANR an einer Stelle', text: 'Ärztinnen und Ärzte mit LANR und Versorgungsauftrag tragen Sie einmal in den Einstellungen ein. Die Prüfziffer wird geprüft, und alle Reiter übernehmen jede Änderung sofort.' },
@@ -200,7 +211,7 @@ export default async function Startseite() {
                 <figure className="fenster">
                   <a href={`/bilder/${r.bild}.webp`} target="_blank" rel="noopener" aria-label={`Bild „${r.titel}“ groß öffnen`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/bilder/${r.bild}.webp`} width={2560} height={1746} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" alt={`Reiter „${r.titel}“ im Programm, mit einer erfundenen Praxis`} />
+                    <img src={`/bilder/${r.bild}.webp`} width={'breite' in r ? r.breite : 2560} height={'hoehe' in r ? r.hoehe : 1746} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" alt={'alt' in r ? r.alt : `Reiter „${r.titel}“ im Programm, mit einer erfundenen Praxis`} />
                   </a>
                 </figure>
               </article>
