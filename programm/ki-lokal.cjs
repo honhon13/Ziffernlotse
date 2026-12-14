@@ -94,7 +94,7 @@ function stand() {
     modell: m.name,
     herkunft: m.herkunft,
     meldung: zustand.meldung,
-    aktiv: motor !== null,
+    aktiv: motorGeladen,
   }
 }
 
@@ -289,56 +289,94 @@ async function entferne() {
 }
 
 // ── Das Modell ───────────────────────────────────────────────────────────────
+//
+// Das Modell rechnet in einem eigenen Prozess (`ki-motor.cjs`): Im Hauptprozess von Electron stürzte beim
+// Laden das ganze Programm ab (Chromiums Speicherverwaltung gibt llama.cpp den großen Block nicht und bricht hart
+// ab). Stürzt der Motor ab, meldet der KI-Lotse das — das Programm läuft weiter. Entladen heißt: den Prozess
+// beenden; so ist der Arbeitsspeicher sicher wieder frei.
 
+/** Der laufende Motor: `{ prozess, sende, beende }` — oder null. */
 let motor = null
-let motorStart = null
+/** Ob der Motor das Modell schon im Speicher hat (für die Anzeige). */
+let motorGeladen = false
 let leerlauf = null
+/** Laufende Fragen beim Motor: id → { sende, fertig } */
+const beimMotor = new Map()
 
-async function holeMotor() {
-  if (motor) return motor
-  if (!motorStart) {
-    motorStart = (async () => {
-      const { getLlama, LlamaLogLevel } = await import('node-llama-cpp')
-      // Nie selbst bauen (auf dem Rechner der Praxis gibt es keinen Compiler) — die mitgelieferten Binärdateien,
-      // mit Grafikkarte (Metal, Vulkan), wo es geht, sonst auf dem Prozessor.
-      const llama = await getLlama({ build: 'never', gpu: 'auto', logLevel: LlamaLogLevel.error })
-      const model = await llama.loadModel({ modelPath: modellpfad() })
-      const context = await model.createContext({ contextSize: { min: 2048, max: 8192 } })
-      return { llama, model, context }
-    })().then(
-      (m) => {
-        motor = m
-        motorStart = null
-        meldeStand()
-        return m
-      },
-      (fehler) => {
-        motorStart = null
-        throw fehler
-      }
-    )
+/**
+ * Nur im Entwicklungslauf: `ZL_KI_NODE=<Pfad zu node>` rechnet das Modell in reinem Node statt im
+ * `utilityProcess` — unter Linux stürzt auch der (gleiche Speicherverwaltung wie das Programm), die Probe mit
+ * echtem Modell braucht das dort (`probe-ki.cjs`, ZL_PROBE_KI=echt).
+ */
+const NODE_FUER_MOTOR = !app.isPackaged && process.env.ZL_KI_NODE ? process.env.ZL_KI_NODE : null
+
+function starteMotor() {
+  const skript = path.join(__dirname, 'ki-motor.cjs')
+  let prozess
+  let sende
+  if (NODE_FUER_MOTOR) {
+    prozess = require('node:child_process').fork(skript, [], { execPath: NODE_FUER_MOTOR, cwd: __dirname, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+    sende = (n) => prozess.connected && prozess.send(n)
+    prozess.on('message', (n) => vomMotor(n))
+  } else {
+    const { utilityProcess } = require('electron')
+    prozess = utilityProcess.fork(skript, [], { serviceName: 'Ziffernlotse KI-Lotse', stdio: 'inherit' })
+    sende = (n) => prozess.postMessage(n)
+    prozess.on('message', (n) => vomMotor(n))
   }
-  return motorStart
+  const eigen = { prozess, sende, beende: () => prozess.kill() }
+  prozess.on('exit', (code) => {
+    if (motor !== eigen) return
+    motor = null
+    motorGeladen = false
+    const offen = [...beimMotor.values()]
+    beimMotor.clear()
+    for (const f of offen)
+      f.fertig({
+        ok: false,
+        absturz: true,
+        meldung: `Das Sprachmodell ist auf diesem Rechner abgebrochen (Code ${code ?? '–'}). Meist reicht der freie Arbeitsspeicher nicht (es braucht rund 4 GB): andere Programme schließen und noch einmal fragen. Ziffernlotse selbst läuft weiter.`,
+      })
+    meldeStand()
+  })
+  return eigen
+}
+
+function vomMotor(n) {
+  if (!n || typeof n !== 'object') return
+  if (n.art === 'geladen') {
+    if (!motorGeladen) {
+      motorGeladen = true
+      meldeStand()
+    }
+    return
+  }
+  const f = beimMotor.get(n.id)
+  if (!f) return
+  if (n.ausgabe) f.sende(n.ausgabe)
+  else if (n.art === 'fertig') f.fertig({ ok: true, vollstaendig: n.vollstaendig !== false })
+  else if (n.art === 'fehler') f.fertig({ ok: false, meldung: String(n.meldung ?? '') })
 }
 
 async function entladeMotor() {
   clearTimeout(leerlauf)
   const m = motor
   motor = null
+  motorGeladen = false
   if (!m) return
   try {
-    await m.context.dispose()
-    await m.model.dispose()
-    await m.llama.dispose()
+    m.beende()
   } catch {
-    /* Beim Beenden egal. */
+    /* Schon beendet. */
   }
   meldeStand()
 }
 
 function merkeLeerlauf() {
   clearTimeout(leerlauf)
-  leerlauf = setTimeout(() => void entladeMotor(), LEERLAUF_MS)
+  leerlauf = setTimeout(() => {
+    if (beimMotor.size === 0) void entladeMotor()
+  }, LEERLAUF_MS)
   leerlauf.unref?.()
 }
 
@@ -373,33 +411,20 @@ async function attrappe(anfrage, sende, signal) {
 
 async function beantworte(anfrage, sende, signal) {
   if (ATTRAPPE) return attrappe(anfrage, sende, signal)
-  if (!motor) sende({ art: 'status', text: 'Das Sprachmodell startet …' })
-  const m = await holeMotor()
-  const { LlamaChatSession } = await import('node-llama-cpp')
-  const sequenz = m.context.getSequence()
-  const sitzung = new LlamaChatSession({ contextSequence: sequenz, systemPrompt: anfrage.system })
+  if (!motorGeladen) sende({ art: 'status', text: 'Das Sprachmodell startet …' })
+  clearTimeout(leerlauf)
+  if (!motor) motor = starteMotor()
+  const m = motor
+  const id = Math.random().toString(36).slice(2)
   try {
-    const frage = anfrage.nachrichten.at(-1).text
-    sitzung.setChatHistory([
-      { type: 'system', text: anfrage.system },
-      ...anfrage.nachrichten.slice(0, -1).map((n) => (n.rolle === 'nutzer' ? { type: 'user', text: n.text } : { type: 'model', response: [n.text] })),
-    ])
-    sende({ art: 'status', text: 'Denkt nach …' })
-    await sitzung.prompt(frage, {
-      signal,
-      stopOnAbortSignal: true,
-      maxTokens: 900,
-      temperature: 0.3,
-      topP: 0.9,
-      // Kein langes Nachdenken vor der Antwort — sie soll in Sekunden dastehen.
-      budgets: { thoughtTokens: 0 },
-      onTextChunk: (text) => {
-        if (text) sende({ art: 'text', text })
-      },
+    const ergebnis = await new Promise((fertig) => {
+      beimMotor.set(id, { sende, fertig })
+      m.sende({ art: 'frage', id, modellpfad: modellpfad(), anfrage })
+      signal.addEventListener('abort', () => m.sende({ art: 'abbruch', id }), { once: true })
     })
+    if (!ergebnis.ok) throw Object.assign(new Error(ergebnis.meldung), { absturz: ergebnis.absturz === true })
   } finally {
-    sitzung.dispose()
-    if (!sequenz.disposed) sequenz.dispose()
+    beimMotor.delete(id)
     merkeLeerlauf()
   }
 }
@@ -459,6 +484,7 @@ function richteKiEin({ ipcMain, nur, dienst: basis }) {
         return { ok: true }
       } catch (fehler) {
         const text = fehler instanceof Error ? fehler.message : String(fehler)
+        if (fehler?.absturz) return scheitere(text)
         if (/memory|alloc|VRAM|out of/i.test(text)) return scheitere('Für das Sprachmodell reicht der Arbeitsspeicher dieses Rechners nicht (es braucht rund 4 GB frei). Andere Programme schließen und noch einmal versuchen.')
         return scheitere(`Das Sprachmodell ließ sich nicht starten: ${text.slice(0, 200)}`)
       } finally {
