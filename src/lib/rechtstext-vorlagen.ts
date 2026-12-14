@@ -110,7 +110,7 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 </ol>
 <h2>§ 6 Testzeitraum</h2>
 <ol>
-  <li>Mit dem Download über die Website erhält der Interessent ein Testkonto mit einer Testlizenz über ${TESTTAGE} Tage mit allem, was die Lizenz enthält, einschließlich des KI-Lotsen.</li>
+  <li>Mit dem Download über die Website erhält der Interessent ein Testkonto mit einer Testlizenz über ${TESTTAGE} Tage mit allem, was die Lizenz enthält, einschließlich des KI-Lotsen. Im Einzelfall kann der Anbieter den Testzeitraum verlängern.</li>
   <li>Für den Download gibt der Interessent den Namen der Praxis, eine E-Mail-Adresse und den KV-Bezirk an (Einzelheiten in der Datenschutzerklärung).</li>
   <li>Der Test ist kostenlos, endet von selbst und geht nicht in ein kostenpflichtiges Abonnement über. Danach sind Prüfung und Zifferneingabe gesperrt; die auf dem Rechner gespeicherten Daten bleiben erhalten und können vom Kunden gelöscht werden.</li>
   <li>Für den Testzeitraum gelten die Haftungsregeln des § 16 mit der Maßgabe, dass ${offen('PLATZHALTER: z. B. Haftung nur für Vorsatz und grobe Fahrlässigkeit, entsprechend §§ 521, 599 BGB')}.</li>

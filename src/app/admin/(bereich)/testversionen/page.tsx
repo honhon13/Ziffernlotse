@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { alsTag, tageZwischen, TESTTAGE } from '@kern/produkt/lizenzstand'
-import { ladeDownloads, ladeKunden } from '@/lib/admin/daten'
+import { alsTag, tageZwischen, testDauer, testEnde, TESTTAGE } from '@kern/produkt/lizenzstand'
+import { ladeDownloads, ladeKunden, ladeLizenzen } from '@/lib/admin/daten'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { TT_MM_JJJJ, abstand } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
@@ -21,7 +21,9 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
   const zeitraum = ZEITRAEUME.find((z) => z.id === eins(suche.zeit)) ?? ZEITRAEUME[0]
   const tage = Number(zeitraum.id)
   const heute = alsTag(Date.now())
-  const [downloads, kunden] = await Promise.all([ladeDownloads(tage), ladeKunden()])
+  const [downloads, kunden, lizenzen] = await Promise.all([ladeDownloads(tage), ladeKunden(), ladeLizenzen()])
+  // Testlizenz je Praxis: Ihr Datum ist das echte Testende (Standard TESTTAGE, im Admin je Praxis änderbar).
+  const testlizenz = new Map(lizenzen.filter((l) => l.quelle === 'test' && l.kunde_id != null).map((l) => [l.kunde_id!, l]))
   const im = downloads.filter((d) => tageZwischen(d.tag, heute) < tage)
   const neu = im.filter((d) => d.art === 'einrichtung')
   const updates = im.filter((d) => d.art === 'aktualisierung')
@@ -52,7 +54,7 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
 
   return (
     <>
-      <Seitenkopf titel="Testversionen" text={`Wer die Testversion (${TESTTAGE} Tage) geladen hat, und wie viele Downloads es gab.`}>
+      <Seitenkopf titel="Testversionen" text={`Wer die Testversion (Standard ${TESTTAGE} Tage, je Praxis über ihre Testlizenz änderbar) geladen hat, und wie viele Downloads es gab.`}>
         <a className="knopf haupt klein" href="/admin/kunden/neu">
           Tester erfassen
         </a>
@@ -108,14 +110,15 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
                   <th>Kontakt</th>
                   <th>Status</th>
                   <th>Geladen</th>
-                  <th>Test endet etwa</th>
+                  <th>Test endet</th>
                   <th>Kontakt</th>
                 </tr>
               </thead>
               <tbody>
                 {tester.map((k) => {
                   const beginn = new Date(k.test_seit ?? k.angelegt).getTime()
-                  const ende = alsTag(beginn + TESTTAGE * 86_400_000)
+                  const lizenz = testlizenz.get(k.id)
+                  const ende = lizenz?.bis ?? testEnde(alsTag(beginn))
                   return (
                     <tr key={k.id}>
                       <td>
@@ -138,7 +141,18 @@ export default async function Testversionen({ searchParams }: { searchParams: Su
                           </span>
                         ) : null}
                       </td>
-                      <td>{k.status === 'test' ? `${TT_MM_JJJJ(ende)} (${abstand(heute, ende)})` : '—'}</td>
+                      <td>
+                        {k.status !== 'test' ? (
+                          '—'
+                        ) : lizenz ? (
+                          <a href={`/admin/lizenzen/${encodeURIComponent(lizenz.nr)}`} title="Testzeit ändern">
+                            {TT_MM_JJJJ(ende)} ({abstand(heute, ende)})
+                          </a>
+                        ) : (
+                          `${TT_MM_JJJJ(ende)} (${abstand(heute, ende)})`
+                        )}
+                        {lizenz ? <span className="neben">{testDauer(alsTag(new Date(lizenz.angelegt)), lizenz.bis)} Tage</span> : null}
+                      </td>
                       <td>{k.kontakt_erlaubt ? <span className="stand gut">erlaubt</span> : <span className="stand neutral">nein</span>}</td>
                     </tr>
                   )

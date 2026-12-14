@@ -2,9 +2,9 @@ import 'server-only'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
 import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
-import { tarif } from '@kern/produkt/tarife'
+import { merkmaleVon } from '@kern/produkt/tarife'
 import { zeile, zeilen } from './db'
-import { TESTTAGE } from '@kern/produkt/lizenzstand'
+import { testEnde } from '@kern/produkt/lizenzstand'
 import { naechsteNummer } from './daten'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
@@ -117,7 +117,7 @@ export async function sorgeFuerKonto(kundeId: number, emailRoh: string): Promise
 export async function richteTestzugangEin(kundeId: number, email: string, region: string): Promise<{ email: string; passwort: string } | null> {
   if (!(await zeile('SELECT 1 FROM lizenzen WHERE kunde_id = $1 LIMIT 1', [kundeId]))) {
     const heute = alsTag(Date.now())
-    const bis = alsTag(Date.now() + (TESTTAGE - 1) * 86_400_000)
+    const bis = testEnde(heute)
     const nr = await naechsteNummer(new Date().getFullYear())
     await zeilen(
       `INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region, quelle, preis_monat_cent, notiz) VALUES ($1, $2, 'lizenz', $3, $4, $5, 'test', 0, 'Testzeitraum (Website)') ON CONFLICT (nr) DO NOTHING`,
@@ -162,8 +162,8 @@ const KONTO_MIT_KUNDE = 'SELECT ko.id, ko.kunde_id, ko.email, ko.passwort, ko.mu
  * jüngsten Datum ein Schlüssel, wird er hier ausgestellt.
  */
 export async function aktuellerSchluessel(kundeId: number, region: string, signiere: (l: Lizenz) => string | null): Promise<{ schluessel: string } | { status: number; fehler: string }> {
-  const l = await zeile<{ nr: string; tarif: string; bis: string; region: string; praxis: string }>(
-    `SELECT l.nr, l.tarif, l.bis, l.region, k.praxis FROM lizenzen l JOIN kunden k ON k.id = l.kunde_id
+  const l = await zeile<{ nr: string; tarif: string; quelle: string; bis: string; region: string; praxis: string }>(
+    `SELECT l.nr, l.tarif, l.quelle, l.bis, l.region, k.praxis FROM lizenzen l JOIN kunden k ON k.id = l.kunde_id
       WHERE l.kunde_id = $1 AND NOT l.gesperrt ORDER BY (l.region = $2) DESC, l.bis DESC, l.angelegt DESC LIMIT 1`,
     [kundeId, region]
   )
@@ -173,7 +173,7 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
   }
   // Ein gespeicherter Schlüssel taugt nur, wenn er genau das sagt, was im Admin steht — sonst (Tarif,
   // KV-Bezirk, Datum oder Praxis umgestellt) einen neuen ausstellen. So kommt jede Umstellung beim nächsten Abgleich an.
-  const merkmale = [...tarif(l.tarif).merkmale].sort()
+  const merkmale = merkmaleVon(l).sort()
   const vorhanden = await zeilen<{ schluessel: string }>('SELECT schluessel FROM schluessel WHERE lizenz_nr = $1 AND bis = $2 ORDER BY ausgestellt_am DESC LIMIT 5', [l.nr, l.bis])
   const echt = vorhanden.find((s) => {
     const inhalt = pruefeSchluessel(s.schluessel, oeffentlicheSchluessel())
@@ -190,7 +190,7 @@ export async function aktuellerSchluessel(kundeId: number, region: string, signi
   if (echt) return { schluessel: echt.schluessel }
   let neu: string | null = null
   try {
-    neu = signiere({ nr: l.nr, kunde: l.praxis, bis: l.bis, merkmale: [...tarif(l.tarif).merkmale], regionen: [l.region], ausgestellt: alsTag(Date.now()) })
+    neu = signiere({ nr: l.nr, kunde: l.praxis, bis: l.bis, merkmale: merkmaleVon(l), regionen: [l.region], ausgestellt: alsTag(Date.now()) })
   } catch {
     neu = null
   }

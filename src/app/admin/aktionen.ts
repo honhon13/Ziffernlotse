@@ -3,10 +3,10 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { loescheVideo } from '@/lib/admin/medien'
-import { alsTag, pruefeSchluessel, type Lizenz } from '@kern/produkt/lizenz'
+import { alsTag, pruefeSchluessel, testEnde, TESTTAGE_MAX, type Lizenz } from '@kern/produkt/lizenz'
 import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { REGIONEN, region as bezirk } from '@kern/produkt/regionen'
-import { LIZENZ, preistext, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
+import { LIZENZ, merkmaleVon, preistext, tarif, tarifVon, type TarifId } from '@kern/produkt/tarife'
 import { gleicheAb } from '@/lib/admin/abgleich'
 import { KUNDENSTATUS, ladeKunde, ladeLizenz, ladeMeldung, naechsteNummer } from '@/lib/admin/daten'
 import { MELDUNGSSTATUS, type Meldungsstatus } from '@/lib/meldung'
@@ -246,16 +246,10 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
   zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', (schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.') + kontoText)
 }
 
-/** Neuer Schlüssel mit neuem Datum (oder demselben, etwa nach Namensänderung). */
-export async function lizenzVerlaengern(f: FormData): Promise<void> {
-  const admin = await brauchtAdmin()
-  const nr = text(f, 'nr', 40)
-  const pfad = `/admin/lizenzen/${encodeURIComponent(nr)}`
-  const l = await ladeLizenz(nr)
-  if (!l) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
-  const bis = text(f, 'bis', 10)
-  if (!TAG.test(bis)) zurueck(pfad, 'fehler', 'Bitte ein Datum wählen.')
-  const lizenz: Lizenz = { nr, kunde: l.praxis ?? 'Praxis', bis, merkmale: [...tarif(l.tarif).merkmale], regionen: [l.region], ausgestellt: alsTag(Date.now()) }
+/** Stellt einen neuen Schlüssel bis `bis` aus, speichert das Datum und kehrt mit Meldung zur Lizenzseite zurück. */
+async function stelleNeuAus(admin: { email: string }, l: NonNullable<Awaited<ReturnType<typeof ladeLizenz>>>, bis: string, protokoll: string, meldung: string): Promise<never> {
+  const pfad = `/admin/lizenzen/${encodeURIComponent(l.nr)}`
+  const lizenz: Lizenz = { nr: l.nr, kunde: l.praxis ?? 'Praxis', bis, merkmale: merkmaleVon(l), regionen: [l.region], ausgestellt: alsTag(Date.now()) }
   let schluessel: string | null
   try {
     schluessel = signiere(lizenz)
@@ -263,10 +257,38 @@ export async function lizenzVerlaengern(f: FormData): Promise<void> {
     zurueck(pfad, 'fehler', fehlertext(fehler))
   }
   if (!schluessel) zurueck(pfad, 'fehler', 'LIZENZ_PRIVAT ist nicht gesetzt — ohne privaten Schlüssel lässt sich kein Schlüssel ausstellen.')
-  await zeilen('UPDATE lizenzen SET bis = $2, ausgestellt = $3, geaendert = now() WHERE nr = $1', [nr, bis, lizenz.ausgestellt])
-  await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [nr, schluessel, l.tarif, bis])
-  await protokolliere(admin.email, 'Neuer Schlüssel', nr, `gültig bis ${bis}`)
-  zurueck(pfad, 'ok', `Neuer Schlüssel bis ${bis} ausgestellt. Das Programm der Praxis holt ihn beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).`)
+  await zeilen('UPDATE lizenzen SET bis = $2, ausgestellt = $3, geaendert = now() WHERE nr = $1', [l.nr, bis, lizenz.ausgestellt])
+  await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [l.nr, schluessel, l.tarif, bis])
+  await protokolliere(admin.email, protokoll, l.nr, `gültig bis ${bis}`)
+  zurueck(pfad, 'ok', `${meldung} Das Programm der Praxis holt den neuen Schlüssel beim nächsten Abgleich (beim Öffnen, spätestens nach sechs Stunden).`)
+}
+
+/** Neuer Schlüssel mit neuem Datum (oder demselben, etwa nach Namensänderung). */
+export async function lizenzVerlaengern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const nr = text(f, 'nr', 40)
+  const l = await ladeLizenz(nr)
+  if (!l) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
+  const bis = text(f, 'bis', 10)
+  if (!TAG.test(bis)) zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'fehler', 'Bitte ein Datum wählen.')
+  await stelleNeuAus(admin, l, bis, 'Neuer Schlüssel', `Neuer Schlüssel bis ${bis} ausgestellt.`)
+}
+
+/**
+ * Testzeit einer einzelnen Praxis abweichend vom Standard (TESTTAGE) einstellen:
+ * Dauer in Tagen ab Testbeginn (Tag, an dem die Testlizenz angelegt wurde). Kürzen geht auch.
+ */
+export async function lizenzTestzeit(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const nr = text(f, 'nr', 40)
+  const pfad = `/admin/lizenzen/${encodeURIComponent(nr)}`
+  const l = await ladeLizenz(nr)
+  if (!l) zurueck('/admin/lizenzen', 'fehler', 'Diese Lizenz gibt es nicht.')
+  if (l.quelle !== 'test') zurueck(pfad, 'fehler', 'Das ist keine Testlizenz.')
+  const tage = Number(text(f, 'tage', 4))
+  if (!Number.isInteger(tage) || tage < 1 || tage > TESTTAGE_MAX) zurueck(pfad, 'fehler', `Bitte eine Testzeit von 1 bis ${TESTTAGE_MAX} Tagen eintragen.`)
+  const bis = testEnde(alsTag(new Date(l.angelegt)), tage)
+  await stelleNeuAus(admin, l, bis, 'Testzeit geändert', `Testzeit auf ${tage} ${tage === 1 ? 'Tag' : 'Tage'} gesetzt (bis ${bis}).`)
 }
 
 export async function lizenzBearbeiten(f: FormData): Promise<void> {
@@ -289,7 +311,7 @@ export async function lizenzBearbeiten(f: FormData): Promise<void> {
   if (umgestellt) {
     const neu = await ladeLizenz(nr)
     try {
-      const schluessel = signiere({ nr, kunde: neu?.praxis ?? 'Praxis', bis: alt.bis, merkmale: [...tarif(tarifId).merkmale], regionen: [region], ausgestellt: alsTag(Date.now()) })
+      const schluessel = signiere({ nr, kunde: neu?.praxis ?? 'Praxis', bis: alt.bis, merkmale: merkmaleVon(alt), regionen: [region], ausgestellt: alsTag(Date.now()) })
       if (schluessel) await zeilen(`INSERT INTO schluessel (lizenz_nr, schluessel, tarif, bis, quelle) VALUES ($1,$2,$3,$4,'manuell') ON CONFLICT (schluessel) DO NOTHING`, [nr, schluessel, tarifId, alt.bis])
     } catch {
       // Dann stellt der Abgleich des Programms den Schlüssel aus.

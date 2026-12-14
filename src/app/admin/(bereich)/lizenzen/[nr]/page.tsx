@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { alsTag, tageZwischen } from '@kern/produkt/lizenzstand'
+import { alsTag, tageZwischen, testDauer, TESTTAGE, TESTTAGE_MAX } from '@kern/produkt/lizenzstand'
 import { REGIONEN, VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
 import { kundenAuswahl, ladeKunde, ladeLizenz, ladeProtokoll, schluesselVon } from '@/lib/admin/daten'
 import { TT_MM_JJJJ, abstand, euro, lizenzStatus, zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
-import { lizenzBearbeiten, lizenzSperren, lizenzVerlaengern } from '../../../aktionen'
+import { lizenzBearbeiten, lizenzSperren, lizenzTestzeit, lizenzVerlaengern } from '../../../aktionen'
 import { LizenzMarke, Meldung, Seitenkopf, TarifMarke, type Suche } from '../../../teile'
 import { Bestaetigen, Kopieren } from '../../../werkzeuge'
 
@@ -23,6 +23,9 @@ export default async function LizenzSeite({ params, searchParams }: { params: Pr
   const status = lizenzStatus(l, heute)
   const naechstesJahr = alsTag(Date.parse(`${(l.bis > heute ? l.bis : heute)}T00:00:00Z`) + 365 * 86_400_000)
   const hier = `/admin/lizenzen/${encodeURIComponent(nr)}`
+  const test = l.quelle === 'test'
+  const testBeginn = alsTag(new Date(l.angelegt))
+  const testTage = testDauer(testBeginn, l.bis)
 
   return (
     <>
@@ -53,7 +56,7 @@ export default async function LizenzSeite({ params, searchParams }: { params: Pr
             <dt>KV-Bezirk</dt>
             <dd>{REGIONEN.find((r) => r.id === l.region)?.name ?? l.region}</dd>
             <dt>Quelle</dt>
-            <dd>{l.quelle === 'paddle' ? 'Kauf über Paddle' : 'von Hand ausgestellt'}</dd>
+            <dd>{l.quelle === 'paddle' ? 'Kauf über Paddle' : test ? `Testversion (Website), Test seit ${TT_MM_JJJJ(testBeginn)}` : 'von Hand ausgestellt'}</dd>
             <dt>Preis</dt>
             <dd>
               {euro(l.preis_monat_cent)} / Monat · {euro(l.preis_monat_cent * 12)} / Jahr
@@ -88,26 +91,51 @@ export default async function LizenzSeite({ params, searchParams }: { params: Pr
           </dl>
         </div>
 
-        <div className="karte">
-          <h2>Verlängern</h2>
-          <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>
-            {l.quelle === 'paddle'
-              ? 'Läuft über Paddle: Jede Zahlung verlängert von selbst. Von Hand nur in Ausnahmefällen (Kulanz, Ersatz).'
-              : 'Neues Datum. Das Programm der Praxis holt die Verlängerung beim nächsten Abgleich selbst — die Praxis muss nichts tun.'}
-          </p>
-          <form action={lizenzVerlaengern} className="formular">
-            <input type="hidden" name="nr" value={l.nr} />
-            <label className="feld">
-              Neu gültig bis
-              <input type="date" name="bis" defaultValue={naechstesJahr} required />
-            </label>
-            <div className="knoepfe">
-              <button type="submit" className="knopf haupt klein">
-                Verlängern
-              </button>
-            </div>
-          </form>
-        </div>
+        {test ? (
+          <div className="karte">
+            <h2>
+              Testzeit <small>Standard {TESTTAGE} Tage</small>
+            </h2>
+            <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>
+              Diese Praxis testet {testTage === 1 ? '1 Tag' : `${testTage} Tage`} ab dem {TT_MM_JJJJ(testBeginn)}
+              {testTage === TESTTAGE ? ' (Standard)' : ''}. Hier lässt sich ihre Testzeit verlängern oder kürzen; das Programm holt die Änderung beim nächsten Abgleich selbst. Kauft die
+              Praxis, bekommt sie eine eigene Lizenz (über Paddle oder „Lizenz ausstellen“).
+            </p>
+            <form action={lizenzTestzeit} className="formular">
+              <input type="hidden" name="nr" value={l.nr} />
+              <label className="feld">
+                Testzeit in Tagen ab Testbeginn
+                <input type="number" name="tage" min={1} max={TESTTAGE_MAX} step={1} defaultValue={testTage} required />
+              </label>
+              <div className="knoepfe">
+                <button type="submit" className="knopf haupt klein">
+                  Testzeit speichern
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div className="karte">
+            <h2>Verlängern</h2>
+            <p style={{ color: 'var(--tinte-2)', fontSize: 15, marginBottom: 12 }}>
+              {l.quelle === 'paddle'
+                ? 'Läuft über Paddle: Jede Zahlung verlängert von selbst. Von Hand nur in Ausnahmefällen (Kulanz, Ersatz).'
+                : 'Neues Datum. Das Programm der Praxis holt die Verlängerung beim nächsten Abgleich selbst — die Praxis muss nichts tun.'}
+            </p>
+            <form action={lizenzVerlaengern} className="formular">
+              <input type="hidden" name="nr" value={l.nr} />
+              <label className="feld">
+                Neu gültig bis
+                <input type="date" name="bis" defaultValue={naechstesJahr} required />
+              </label>
+              <div className="knoepfe">
+                <button type="submit" className="knopf haupt klein">
+                  Verlängern
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
 
       <div className="karte">

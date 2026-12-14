@@ -58,7 +58,7 @@ export function lizenzleiste(oeffne: () => void): HTMLElement | null {
   if (s.zustand === 'kulanz') {
     titel = `Die Lizenz ist am ${TT_MM_JJJJ(s.bis!)} abgelaufen`
     text = `${PRODUKTNAME} bleibt noch ${tage(s.tage)} nutzbar. Die Verlängerung kommt von selbst, sobald der Anbieter sie eingetragen hat.`
-  } else if (s.zustand === 'test' && s.tage <= 7) {
+  } else if (s.zustand === 'test' && s.tage <= 3) {
     titel = `Der Testzeitraum endet in ${s.tage === 1 ? 'einem Tag' : `${s.tage} Tagen`}`
     text = 'Danach sind Prüfung und Zifferneingabe gesperrt, bis eine Lizenz da ist.'
   } else if (s.zustand === 'aktiv' && s.tage <= 14) {
@@ -73,17 +73,21 @@ export function lizenzleiste(oeffne: () => void): HTMLElement | null {
 export function sperrseite(oeffne: () => void, zeichne: (fokus?: string) => void): HTMLElement {
   const s = l.stand!
   const abgelaufen = s.zustand === 'abgelaufen'
+  // Testlizenz des Kontos ist abgelaufen (ohne Lizenz endet ein Test ohne Datum).
+  const testVorbei = s.zustand === 'testende' && s.bis !== null
   const angemeldet = konto.stand?.angemeldet === true
   return h(
     'section',
     { class: 'karte sperre' },
-    h('h2', {}, abgelaufen ? 'Die Lizenz ist abgelaufen' : 'Keine Lizenz'),
+    h('h2', {}, abgelaufen ? 'Die Lizenz ist abgelaufen' : testVorbei ? 'Der Testzeitraum ist beendet' : 'Keine Lizenz'),
     h(
       'p',
       {},
       abgelaufen
         ? `Die Lizenz für „${s.kunde}“ galt bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis der Anbieter verlängert — die neue Lizenz kommt dann von selbst.`
-        : `Zu diesem Rechner gehört keine gültige Lizenz. Bitte melden Sie sich mit den Zugangsdaten vom Anbieter an.`
+        : testVorbei
+          ? `Der Test für „${s.kunde}“ lief bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis eine Lizenz da ist — nach dem Kauf kommt sie von selbst, Ihre Zugangsdaten bleiben dieselben.`
+          : `Zu diesem Rechner gehört keine gültige Lizenz. Bitte melden Sie sich mit den Zugangsdaten vom Anbieter an.`
     ),
     h('p', { class: 'hinweis' }, 'Ihre Daten sind unverändert auf diesem Rechner: die Einträge der Zifferneingabe, die Erledigt-Haken und gespeicherte Probeabrechnungen. In den Einstellungen lassen sie sich ansehen (Datenordner) und löschen.'),
     h(
