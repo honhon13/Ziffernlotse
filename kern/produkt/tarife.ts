@@ -68,6 +68,12 @@ export const preisJahr = (t: Tarif = LIZENZ): number => t.preisMonat * ABRECHNUN
  */
 export const tarif = (_id?: string | null): Tarif => LIZENZ
 
+/**
+ * Die Merkmale im Schlüssel einer gespeicherten Lizenz: die des Tarifs, bei einer
+ * Testlizenz (Quelle `test`) dazu `test` — dann endet sie ohne Kulanzfrist.
+ */
+export const merkmaleVon = (l: { tarif: string; quelle: string }): Merkmal[] => [...tarif(l.tarif).merkmale, ...(l.quelle === 'test' ? (['test'] as const) : [])]
+
 /** Welcher Tarif zu den Zusätzen einer Lizenz gehört — immer die eine Lizenz. */
 export function tarifVon(_merkmale: readonly string[]): Tarif {
   return LIZENZ

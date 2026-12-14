@@ -4,7 +4,7 @@ import { downloadadresse, istPlattform } from '@/lib/programmstand'
 
 /**
  * Leitet zur Datei des Programms weiter — offen und ohne Ausweis: Das Programm
- * ist ohne Lizenz 30 Tage nutzbar, und es enthält keine Daten.
+ * ist ohne Lizenz TESTTAGE Tage (Standard 7) nutzbar, und es enthält keine Daten.
  *
  *   /api/programm/laden/windows              die Datei, mit der sich das Programm selbst aktualisiert
  *   /api/programm/laden/mac?art=einrichtung  die Datei zum ersten Einrichten (Website)

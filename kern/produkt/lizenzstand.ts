@@ -8,11 +8,22 @@
 
 import { tarifVon, type TarifId } from './tarife'
 
-export const TESTTAGE = 30
+/**
+ * Standarddauer des Tests in Tagen — die eine Quelle für Website, Rechtstexte,
+ * Programm und Admin. Im Adminbereich lässt sich die Testzeit einer einzelnen
+ * Praxis abweichend einstellen (Reiter „Lizenzen“, Testlizenz öffnen).
+ */
+export const TESTTAGE = 7
+/** Längste Testzeit, die sich im Admin für eine Praxis einstellen lässt. */
+export const TESTTAGE_MAX = 365
 export const KULANZTAGE = 14
 export const VORSATZ = 'ZL1-'
-/** Zusätze, die eine Lizenz enthalten kann. */
-export const MERKMALE = ['ki'] as const
+/**
+ * Zusätze, die eine Lizenz enthalten kann. `test`: Testlizenz — sie zeigt sich im
+ * Programm als Testzeitraum und endet ohne Kulanzfrist. (Ältere Programme kennen
+ * `test` nicht und lassen es weg.)
+ */
+export const MERKMALE = ['ki', 'test'] as const
 export type Merkmal = (typeof MERKMALE)[number]
 
 export interface Lizenz {
@@ -53,6 +64,12 @@ export function tageZwischen(von: string, bis: string): number {
 
 export const alsTag = (zeit: Date | number): string => new Date(zeit).toISOString().slice(0, 10)
 
+/** Letzter gültiger Tag eines Tests, der am Tag `beginn` (`JJJJ-MM-TT`) startet und `tage` Tage läuft (der erste Tag zählt mit). */
+export const testEnde = (beginn: string, tage: number = TESTTAGE): string => alsTag(Date.parse(`${beginn}T00:00:00Z`) + (tage - 1) * 86_400_000)
+
+/** Wie viele Tage ein Test von `beginn` bis einschließlich `bis` dauert. */
+export const testDauer = (beginn: string, bis: string): number => tageZwischen(beginn, bis) + 1
+
 /** Prüft die Angaben einer Lizenz auf Form. `null`, wenn etwas nicht stimmt. */
 export function leseAngaben(roh: unknown): Lizenz | null {
   if (!roh || typeof roh !== 'object') return null
@@ -83,6 +100,9 @@ export function bewerte({ lizenz, ersterStart, heute, region }: { lizenz: Lizenz
   if (passt) {
     const rest = tageZwischen(heute, passt.bis)
     const angaben = { nr: passt.nr, kunde: passt.kunde, bis: passt.bis, tarif: tarifVon(passt.merkmale).id }
+    // Testlizenz: noch `rest + 1` Tage (der letzte Tag zählt mit), danach gesperrt — keine Kulanz.
+    if (passt.merkmale.includes('test'))
+      return rest >= 0 ? { zustand: 'test', gesperrt: false, tage: rest + 1, ki: passt.merkmale.includes('ki'), ...angaben } : { zustand: 'testende', gesperrt: true, tage: 0, ki: false, ...angaben }
     if (rest >= 0) return { zustand: 'aktiv', gesperrt: false, tage: rest, ki: passt.merkmale.includes('ki'), ...angaben }
     if (rest >= -KULANZTAGE) return { zustand: 'kulanz', gesperrt: false, tage: KULANZTAGE + rest, ki: false, ...angaben }
     return { zustand: 'abgelaufen', gesperrt: true, tage: 0, ki: false, ...angaben }
@@ -99,9 +119,9 @@ export function standtext(s: Lizenzstand): string {
   const tage = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`)
   switch (s.zustand) {
     case 'test':
-      return `Testzeitraum — noch ${tage(s.tage)}`
+      return s.bis ? `Testzeitraum bis ${TT_MM_JJJJ(s.bis)} — noch ${tage(s.tage)}` : `Testzeitraum — noch ${tage(s.tage)}`
     case 'testende':
-      return 'Testzeitraum beendet'
+      return s.bis ? `Testzeitraum am ${TT_MM_JJJJ(s.bis)} beendet` : 'Testzeitraum beendet'
     case 'aktiv':
       return `Lizenz gültig bis ${TT_MM_JJJJ(s.bis!)}`
     case 'kulanz':

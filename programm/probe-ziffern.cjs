@@ -51,8 +51,8 @@ const MIT_KI = lizenz({ nr: 'ZL-PROBE-2', merkmale: ['ki'] })
 const FREMD = lizenz({ merkmale: ['ki'] }, crypto.generateKeyPairSync('ed25519').privateKey)
 const ABGELAUFEN = lizenz({ bis: tag(-40) })
 const ANDERER_BEZIRK = lizenz({ regionen: ['kvno'] })
-// Die Lizenz des Testkontos (von der Website): 30 Tage, ohne KI.
-const TEST = lizenz({ nr: 'ZL-TEST-1', bis: tag(29) })
+// Die Lizenz des Testkontos (von der Website): 7 Tage, ohne KI.
+const TEST = lizenz({ nr: 'ZL-TEST-1', bis: tag(6), merkmale: ['test'] })
 const EMAIL = 'praxis@probe.de'
 const PASSWORT = 'Probe-Passwort-12'
 // Der Dienst der Probe kennt die Lizenz mit KI über eine Datei — so gilt sie auch im zweiten Durchgang (neues Schlüsselpaar).
@@ -320,7 +320,8 @@ dienst.listen(0, '127.0.0.1', () => {
         const eingerichtet = JSON.parse(fs.readFileSync(path.join(kontoordner(), 'einstellungen.json'), 'utf8'))
         pruefe(eingerichtet.eingerichtet === true && eingerichtet.profil.region === 'kvwl' && eingerichtet.profil.praxissoftware === 'andere' && eingerichtet.praxisname === 'Praxis Probe am Markt', 'die Einrichtung steht in der Datei')
         pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Probe am Markt', 'der Praxisname steht in der Seitenleiste')
-        pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz des Testkontos gilt')
+        pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Testzeitraum bis'), 'die Lizenz des Testkontos gilt als Testzeitraum')
+        pruefe((await js(`document.querySelector('.lizenzzeile').textContent`)) === 'Test: noch 7 Tage', 'die Seitenleiste zählt die 7 Testtage')
         pruefe(/^\d{4}-\d{2}-\d{2}$/.test(lizenzdatei().ersterStart ?? ''), 'der erste Start ist vermerkt')
         await bild('pruefung')
 

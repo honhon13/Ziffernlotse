@@ -387,6 +387,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-14-testzeit',
+    datum: '2026-12-14',
+    art: 'funktion',
+    kurz: 'Der kostenlose Test dauert jetzt 7 Tage, laufende Tests behalten ihr bisheriges Enddatum. Die Seitenleiste zeigt, wie lange er noch läuft; danach sind Prüfung und Zifferneingabe gesperrt, bis eine Lizenz da ist.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#lizenz',
+        titel: 'Testzeitraum im Blick',
+        text: 'Hier steht, bis wann Ihr Test läuft. Nach dem Kauf kommt die Lizenz von selbst – Ihre Zugangsdaten bleiben dieselben.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

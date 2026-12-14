@@ -165,7 +165,7 @@ Lizenz und Schlüssel werden **nur im Adminbereich** verwaltet. Die Praxis bekom
 
 Woher Konten kommen:
 
-- **Testversion** (Formular auf der Website): Kunde mit Status „Test“, Konto mit zufälligem Startpasswort und eine Testlizenz (volle Lizenz, 30 Tage, Preis 0, Quelle `test`, gewählter KV-Bezirk). Die Zugangsdaten stehen auf `/testversion` (nur im Fragment der Adresse) und gehen per E-Mail hinaus.
+- **Testversion** (Formular auf der Website): Kunde mit Status „Test“, Konto mit zufälligem Startpasswort und eine Testlizenz (volle Lizenz, Standard 7 Tage = `TESTTAGE`, Preis 0, Quelle `test`, gewählter KV-Bezirk; die Testzeit einer Praxis lässt sich auf der Seite ihrer Testlizenz unter „Testzeit“ verlängern oder kürzen). Die Zugangsdaten stehen auf `/testversion` (nur im Fragment der Adresse) und gehen per E-Mail hinaus.
 - **Kauf über Paddle**: Hat der Kunde noch kein Konto, legt der Webhook eins an und schickt die Zugangsdaten; sonst eine Kaufbestätigung (ohne Schlüssel).
 - **Von Hand**: Lizenz ausstellen (`/admin/lizenzen/neu`, Abschnitt „Anmeldung im Programm“) oder beim Kunden (`/admin/kunden/<id>`: E-Mail ändern, neues Startpasswort, alle Rechner abmelden, Konto löschen).
 

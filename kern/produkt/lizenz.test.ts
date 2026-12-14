@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { KULANZTAGE, TESTTAGE, bewerte, pruefeSchluessel, standtext, stelleAus, tageZwischen, type Lizenz } from './lizenz'
+import { KULANZTAGE, TESTTAGE, bewerte, testDauer, testEnde, pruefeSchluessel, standtext, stelleAus, tageZwischen, type Lizenz } from './lizenz'
 
 const paar = () => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
@@ -56,13 +56,35 @@ describe('Lizenzstand', () => {
     expect(tageZwischen('2027-03-01', '2027-02-27')).toBe(-2)
   })
 
-  it('ohne Lizenz: 30 Tage Test, danach gesperrt', () => {
-    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-11-29' })).toMatchObject({ zustand: 'test', gesperrt: false, tage: TESTTAGE, ki: false })
-    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-28' })).toMatchObject({ zustand: 'test', tage: 1 })
-    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-29' })).toMatchObject({ zustand: 'testende', gesperrt: true })
+  it('Standard-Testzeit ist 7 Tage', () => {
+    expect(TESTTAGE).toBe(7)
   })
 
-  it('eine zurückgestellte Uhr verlängert den Test nicht über 30 Tage', () => {
+  it('ohne Lizenz: 7 Tage Test, danach gesperrt', () => {
+    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-11-29' })).toMatchObject({ zustand: 'test', gesperrt: false, tage: TESTTAGE, ki: false })
+    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-05' })).toMatchObject({ zustand: 'test', tage: 1 })
+    expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-06' })).toMatchObject({ zustand: 'testende', gesperrt: true })
+  })
+
+  it('Testlizenz: letzter Tag zählt mit, auch über Monatsgrenzen; Dauer lässt sich zurückrechnen', () => {
+    expect(testEnde('2026-12-14')).toBe('2026-12-20')
+    expect(testEnde('2026-12-28', 7)).toBe('2027-01-03')
+    expect(testEnde('2026-12-14', 1)).toBe('2026-12-14')
+    expect(testEnde('2026-12-14', 30)).toBe('2027-01-12')
+    expect(testDauer('2026-12-14', testEnde('2026-12-14', 21))).toBe(21)
+  })
+
+  it('Testlizenz (Merkmal test): zählt als Testzeitraum, endet ohne Kulanz', () => {
+    const TEST: Lizenz = { ...LIZENZ, merkmale: ['ki', 'test'], bis: testEnde('2026-12-14') }
+    const am = (heute: string) => bewerte({ lizenz: TEST, ersterStart: '2026-01-01', heute, region: 'kvwl' })
+    expect(am('2026-12-14')).toMatchObject({ zustand: 'test', gesperrt: false, tage: 7, ki: true, nr: TEST.nr, bis: '2026-12-20' })
+    expect(am('2026-12-20')).toMatchObject({ zustand: 'test', gesperrt: false, tage: 1 })
+    expect(am('2026-12-21')).toMatchObject({ zustand: 'testende', gesperrt: true, tage: 0, ki: false })
+    expect(standtext(am('2026-12-18'))).toBe('Testzeitraum bis 20.12.2026 — noch 3 Tage')
+    expect(standtext(am('2026-12-21'))).toBe('Testzeitraum am 20.12.2026 beendet')
+  })
+
+  it('eine zurückgestellte Uhr verlängert den Test nicht über die Testzeit', () => {
     expect(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-01-01' }).tage).toBe(TESTTAGE)
   })
 
@@ -87,7 +109,7 @@ describe('Lizenzstand', () => {
   })
 
   it('nennt den Stand in einem Satz', () => {
-    expect(standtext(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-28' }))).toBe('Testzeitraum — noch 1 Tag')
+    expect(standtext(bewerte({ lizenz: null, ersterStart: '2026-11-29', heute: '2026-12-05' }))).toBe('Testzeitraum — noch 1 Tag')
     expect(standtext(bewerte({ lizenz: LIZENZ, ersterStart: '2026-01-01', heute: '2027-01-01' }))).toBe('Lizenz gültig bis 31.12.2027')
   })
 })

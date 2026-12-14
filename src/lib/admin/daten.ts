@@ -46,7 +46,8 @@ export interface LizenzZeile {
   bis: string
   ausgestellt: string
   region: string
-  quelle: 'paddle' | 'manuell'
+  /** `test`: Testlizenz von der Website (Formular zur Testversion). */
+  quelle: 'paddle' | 'manuell' | 'test'
   abo: string | null
   abo_status: string | null
   kuendigung_zum: string | null
