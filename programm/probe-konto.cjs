@@ -537,7 +537,9 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(!fs.existsSync(erster), 'der Ordner der ersten Praxis ist weg')
       pruefe(dateiIn(zweiter, 'zifferneingabe.json').startsWith('ZT1') && !allesImOrdner().includes('zweite-praxis'), 'die Daten der zweiten Praxis sind unberührt (und verschlüsselt)')
       pruefe(verzeichnis().konten.length === 1 && verzeichnis().konten[0].email === ZWEITE.email && verzeichnis().aktiv === null, 'der Rechner kennt nur noch die zweite Praxis')
-      pruefe((await js(`document.getElementById('anmeldung-email').value`)) === '', 'die Maske nennt keine Adresse mehr')
+      // Das Fenster lädt danach neu (unter Windows dauert das): erst dann ist der Stand endgültig.
+      await warte(1500)
+      await bis(`document.getElementById('anmeldung-email')?.value === ''`, 'die Maske nennt keine Adresse mehr')
     } catch (f) {
       if (f !== null) pruefe(false, `Ausnahme: ${f instanceof Error ? f.message : f}`)
     }
