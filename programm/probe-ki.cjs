@@ -156,6 +156,16 @@ nachbau.listen(0, '127.0.0.1', () => {
       await klick('#lotse-schalter')
       await bis(`!!document.getElementById('lotse-frage')`, 'mit liegendem Modell ist der Lotse gleich bereit')
       await js(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].find((li) => li.innerText.includes('03220')).querySelector('.erklaeren').click()`)
+      if (process.env.ZL_PROBE_PHASE === 'beenden') {
+        // Beenden, während das Modell lädt bzw. rechnet: Der Hauptprozess darf dabei nicht abstürzen
+        // (Mac, 1.2612.50: abort() beim Abbau, als llama.cpp noch im Hauptprozess lief).
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Das Sprachmodell startet') || document.getElementById('lotse-verlauf')?.innerText.includes('Denkt nach')`, 'das Modell arbeitet', 60_000)
+        await warte(3000)
+        console.log(fehler.length === 0 ? 'PROBE KI: beendet mitten in der Antwort' : `PROBE KI: GESCHEITERT — ${fehler.join('; ')}`)
+        app.quit()
+        await warte(60_000)
+        return
+      }
       if (absturzErwartet) {
         await bis(`document.getElementById('lotse')?.innerText.includes('Ziffernlotse selbst läuft weiter')`, 'der Absturz des Motors wird gemeldet', 300_000)
         pruefe(!fenster.isDestroyed() && (await js('1 + 1')) === 2, 'das Programm läuft nach dem Absturz weiter')

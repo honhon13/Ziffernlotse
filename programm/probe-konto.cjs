@@ -466,7 +466,9 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, 'mit dem richtigen Passwort beginnt die zweite Praxis bei der Einrichtung')
       const zweiter = kontoordner(ZWEITE.email)
       pruefe(verzeichnis().konten.length === 2 && zweiter === kontoordner() && zweiter !== erster, 'sie hat ihren eigenen Datenordner, und der ist jetzt dran')
-      pruefe((await js(`document.getElementById('einrichtung-region').value`)) === 'kvwl', 'ihr KV-Bezirk folgt ihrer Lizenz (Westfalen-Lippe)')
+      // Unter Windows steht die Einrichtung manchmal erst einen Moment später im Fenster (Bau 51 scheiterte hier).
+      await bis(`!!document.getElementById('einrichtung-region')`, 'die zweite Praxis sieht die Einrichtung')
+      pruefe((await js(`document.getElementById('einrichtung-region')?.value`)) === 'kvwl', 'ihr KV-Bezirk folgt ihrer Lizenz (Westfalen-Lippe)')
       pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten)`)) === null, 'ihre Zifferneingabe ist leer')
       pruefe(JSON.parse(dateiIn(zweiter, 'konto.json') || '{}').email === ZWEITE.email && dateiIn(zweiter, 'lizenz.json').includes('ZL1-'), 'Anmeldung und Lizenz liegen in ihrem Ordner')
       pruefe(dateiIn(erster, 'zifferneingabe.json').startsWith('ZT1') && JSON.parse(dateiIn(erster, 'einstellungen.json') || '{}').sperreMinuten === 1, 'die Daten der ersten Praxis liegen unverändert in deren Ordner')

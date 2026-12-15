@@ -11,7 +11,7 @@
  * läuft nur das Modell darüber.
  *
  * ── Kein Text verlässt den Rechner ──────────────────────────────────────────
- * Das Modell rechnet über llama.cpp (`node-llama-cpp`) im Hauptprozess, ohne
+ * Das Modell rechnet über llama.cpp (`node-llama-cpp`) in einem eigenen Prozess (`ki-motor.cjs`), ohne
  * Netz. Die Anfrage geht über die Brücke (`preload.cjs`) vom Fenster hierher
  * und nirgends sonst hin.
  *
