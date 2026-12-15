@@ -430,7 +430,11 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
                 void (window.ziffernlotse?.konto.loescheDaten() ?? Promise.resolve({ ok: false } as { ok: boolean; meldung?: string })).then((a) => {
                   k.loeschenFrage = false
                   k.loeschenFehler = a.ok ? null : (a.meldung ?? 'Die Daten ließen sich nicht löschen.')
-                  if (a.ok) k.schritt = 'anmelden'
+                  if (a.ok) {
+                    // Das Konto ist weg: Die Maske nennt seine Adresse nicht mehr (auch nicht kurz vor dem Neuladen).
+                    k.schritt = 'anmelden'
+                    k.email = ''
+                  }
                   nachAenderung()
                 })
               },
