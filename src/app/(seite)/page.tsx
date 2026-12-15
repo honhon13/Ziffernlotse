@@ -1,11 +1,10 @@
 import { REGELN } from '@kern/kvabrechnung/regeln'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { LIZENZ, TARIFE, preisJahr, preistext } from '@kern/produkt/tarife'
+import { LIZENZ, TARIFE, preistext } from '@kern/produkt/tarife'
 import { REGIONSREGELN, STANDARDPROFIL, VERFUEGBARE_REGIONEN, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { NEUERUNGEN } from '@kern/produkt/neuerungen'
-import { anbieter } from '@/lib/anbieter'
 import { ladeKasse } from '@/lib/paddle'
 import { Bezirkswahl, Kaufknopf } from './kaufknopf'
 import { Testfehler } from './testfehler'
@@ -17,6 +16,9 @@ import { bildAdresse, dauertext, videoAdresse } from '@/lib/video'
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt (`ladeProgrammstandGemerkt`).
 // Das Erklärvideo kommt aus der Datenbank (Adminbereich → Erklärvideo); darum wird die Seite je Aufruf gebaut.
 export const dynamic = 'force-dynamic'
+
+/** Adresse für Lizenzanfragen und Fragen zur Lizenz (Johannes, 2026-12-15). */
+const LIZENZ_EMAIL = 'info@ziffernlotse.de'
 
 const ARTEN = [
   { farbe: 'var(--rot)', titel: 'Streichen', text: 'Ziffern, die sich ausschließen, zu oft stehen oder deren Voraussetzung fehlt.' },
@@ -89,14 +91,13 @@ const ALLTAG = [
 const tagesdatum = (iso: string) => iso.split('-').reverse().join('.')
 
 export default async function Startseite() {
-  const a = anbieter()
   const kasse = ladeKasse()
   const [auskunft, video] = await Promise.all([ladeProgrammstandGemerkt(), aktivesVideo()])
   const stand = auskunft.ok ? auskunft.stand : null
   const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
   const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
   const bezirksnamen = new Intl.ListFormat('de', { type: 'conjunction' }).format(bezirke.map((r) => r.name))
-  const bestellen = () => (a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz anfragen`)}` : '#preise')
+  const bestellen = () => `mailto:${LIZENZ_EMAIL}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz anfragen`)}`
   // Nur, was die herunterladbare Fassung schon kann: Einträge bis zu ihrem Tag.
   const fassungstag = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
   const neu = fassungstag ? NEUERUNGEN.filter((n) => n.art !== 'fehlerbehebung' && n.datum <= fassungstag).slice(-4).reverse() : []
@@ -354,7 +355,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Preis: eine Lizenz mit allem</h2>
           <p className="einleitung">
-            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
+            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk und ist monatlich kündbar. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
             <div className="tarife eine">
@@ -368,7 +369,7 @@ export default async function Startseite() {
                     <b>{preistext(t.preisMonat)}</b> je Monat
                   </p>
                   <p className="netto">
-                    je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
+                    je Praxis zzgl. USt., monatlich kündbar
                   </p>
                   <p className="fuer">{t.fuer}</p>
                   <ul>
@@ -400,7 +401,7 @@ export default async function Startseite() {
               <h3>Gut zu wissen</h3>
               <ul>
                 <li>{TESTTAGE} Tage kostenlos testen — mit allem, ohne Zahlungsdaten.</li>
-                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; die Verlängerung übernimmt das Programm von selbst.</li>
+                <li>Das Abo kann monatlich gekündigt werden. Ohne Kündigung verlängert es sich jeweils um einen Monat; die Verlängerung übernimmt das Programm von selbst.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
                 <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar.</li>
@@ -408,15 +409,7 @@ export default async function Startseite() {
             </div>
           </div>
           <p className="hinweis">
-            {a.email ? (
-              <>
-                Fragen zur Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>. Es gelten die <a href="/agb">AGB</a>.
-              </>
-            ) : (
-              <>
-                Der Bestellweg folgt in Kürze. Es gelten die <a href="/agb">AGB</a>.
-              </>
-            )}
+            Fragen zur Lizenz: <a href={`mailto:${LIZENZ_EMAIL}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{LIZENZ_EMAIL}</a>. Es gelten die <a href="/agb">AGB</a>.
           </p>
         </div>
       </section>
