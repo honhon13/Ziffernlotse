@@ -68,7 +68,9 @@ if (abgelaufen) {
   fs.writeFileSync(path.join(ordner, 'lizenz.json'), JSON.stringify({ ersterStart: tag(-40), zuletzt: tag(-1), schluessel: OHNE_KI }))
 }
 // Was der Dienst als aktuellen Schlüssel des Kontos ausgibt (im Admin umstellbar).
-let dienstSchluessel = abgelaufen ? ABGELAUFEN : TEST
+// Im zweiten Durchgang gilt, was der erste zuletzt im Admin eingestellt hat: die Lizenz mit KI.
+// (Sonst käme wieder die Testlizenz, und das Programm zeigte zu Recht den Testzeitraum.)
+let dienstSchluessel = abgelaufen ? ABGELAUFEN : zweiter ? MIT_KI : TEST
 // Die Wiederherstellungshilfe des Kontos — der Dienst schickt sie nach geprüftem Passwort mit.
 const HILFE = 'P'.repeat(43)
 
@@ -259,6 +261,7 @@ dienst.listen(0, '127.0.0.1', () => {
       } else if (zweiter) {
         // Nach dem Neustart: Willkommensmaske mit dem Konto, nur das Passwort fehlt.
         await bis(`!!document.querySelector('dialog.willkommen[open]') && document.getElementById('anmeldung-konto')?.textContent === ${JSON.stringify(EMAIL)}`, 'nach dem Neustart fragt die Maske nur nach dem Passwort')
+        pruefe(lizenzdatei().schluessel === MIT_KI, 'der Schlüssel aus dem ersten Durchgang liegt noch im Datenordner')
         pruefe((await js(`document.querySelector('dialog.willkommen').innerText`)).includes('Praxis Probe am Markt'), 'die Maske begrüßt die Praxis mit Namen')
         await bild('willkommen')
         await tippe('#anmeldung-passwort', 'daneben-daneben')
@@ -272,6 +275,7 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe((await js(`[...document.querySelectorAll('.seitenleiste nav .reiter')].map((b) => b.textContent.trim()).join(',')`)) === 'Zifferneingabe,Dateiupload,Prüfung,Fällig-Liste,Vorhaltepauschale,Prüfzeiten GKV,Bilanz', 'Reihenfolge und Ausblenden überstehen den Neustart')
         pruefe(await js(`document.querySelector('.rahmen').classList.contains('schmal')`), 'die schmale Leiste übersteht den Neustart')
         pruefe((await js(`document.querySelector('.lizenzzeile').title`)).startsWith('Lizenz gültig bis'), 'die Lizenz übersteht den Neustart')
+        pruefe(lizenzdatei().schluessel === MIT_KI, 'nach dem Entsperren gilt weiter die Lizenz mit KI')
         await knopf('Einstellungen')
         await klick('#standard')
         await bis(`document.querySelectorAll('.seitenleiste nav .reiter').length === 8 && !document.querySelector('.rahmen').classList.contains('schmal')`, '„Einstellungen zurücksetzen" stellt den Standard wieder her')
