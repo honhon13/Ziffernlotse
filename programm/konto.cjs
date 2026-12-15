@@ -286,8 +286,8 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (!passwort) return { ok: false, meldung: 'Bitte das Passwort eingeben.' }
     const hier = datenort.ordner()
     const a = await frage({ aktion: 'entsperren', passwort, ...(neu ? { neu } : {}) }, m.ausweis)
-    // Inzwischen ist ein anderes Konto dran: Diese Antwort gehört nicht mehr hierher.
-    if (datenort.ordner() !== hier) return { ok: false, meldung: 'Bitte melden Sie sich an.' }
+    // Inzwischen ist ein anderes Konto dran (oder dieses hat sich neu angemeldet): Diese Antwort gehört nicht mehr hierher.
+    if (datenort.ordner() !== hier || lies().ausweis !== m.ausweis) return { ok: false, meldung: 'Bitte melden Sie sich an.' }
     // Nicht erreichbar oder gestört: Der lokale Hash entscheidet — die Lizenz gilt bis zu ihrem Datum.
     if (!a || a.status >= 500) {
       if (!m.kennung) return { ok: false, meldung: 'Der Dienst ist nicht erreichbar. Bitte einmal mit Internetverbindung entsperren.' }
@@ -380,7 +380,10 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
       const hier = datenort.ordner()
       const a = await frage({ aktion: 'pruefen' }, m.ausweis)
       // Inzwischen ist ein anderes Konto dran: Schlüssel und Vermerk dieser Antwort gehören nicht in dessen Ordner.
-      if (datenort.ordner() !== hier) return { erreicht: false, anders: false }
+      // Oder dasselbe Konto hat sich währenddessen neu angemeldet („Passwort vergessen“, Anmeldung):
+      // Dann galt die Frage einem Ausweis, den es nicht mehr gibt — ein 401 darauf darf die
+      // frische Anmeldung (Ausweis, Hash, Schlüssel) nicht wieder beenden.
+      if (datenort.ordner() !== hier || lies().ausweis !== m.ausweis) return { erreicht: false, anders: false }
       // Nicht erreichbar oder vorübergehend gestört: weiterarbeiten wie bisher, später noch einmal.
       if (!a || a.status === 429 || a.status >= 500) return { erreicht: false, anders: false }
       if (a.status === 401 || a.status === 403) {

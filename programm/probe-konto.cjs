@@ -135,6 +135,16 @@ const dienst = http.createServer((anfrage, antwort) => {
       }
       return sende(200, { ok: true, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL, kunde: 1, hilfe: HILFE })
     }
+    if (k.aktion === 'pruefen' && dienstStand.haltePruefen && !dienstStand.gehalten) {
+      // Ein Abgleich, der unterwegs hängt: Er wird erst beantwortet, wenn die Probe ihn loslässt.
+      dienstStand.gehalten = () => {
+        dienstStand.gehalten = null
+        dienstStand.haltePruefen = false
+        if (!dienstStand.ausweise.has(ausweis)) return sende(401, { fehler: 'Diese Anmeldung gilt nicht mehr.' })
+        sende(200, { ok: true, schluessel: lizenz({ bis: dienstStand.bis }), email: EMAIL })
+      }
+      return
+    }
     if (k.aktion === 'pruefen') {
       if (!dienstStand.ausweise.has(ausweis)) return sende(401, { fehler: 'Diese Anmeldung gilt nicht mehr.' })
       if (dienstStand.gesperrt) return sende(403, { fehler: 'Ihr Zugang zu Ziffernlotse ist beendet. Bitte wenden Sie sich an den Anbieter.' })
@@ -260,6 +270,10 @@ dienst.listen(0, '127.0.0.1', () => {
         // ── Passwort vergessen: Die Daten bleiben lesbar (Wiederherstellungshilfe vom Dienst) ──
         await klick('#leiste-abmelden')
         await bis(offen, 'gesperrt')
+        // Dabei ist ein Abgleich im Hintergrund noch mit dem alten Ausweis unterwegs.
+        dienstStand.haltePruefen = true
+        for (let t = 0; t < 8000 && !dienstStand.gehalten; t += 100) await warte(100)
+        pruefe(!!dienstStand.gehalten, 'ein Abgleich im Hintergrund ist noch unterwegs')
         await klick('#anmeldung-vergessen')
         await bis(`!!document.getElementById('anmeldung-email')`, '„Passwort vergessen?“')
         await klick('#anmeldung-los')
@@ -270,6 +284,11 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#anmeldung-los')
         await bis(zu, 'mit Code und neuem Passwort ist die Praxis wieder drin')
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'neu-gespeichert', 'nach „Passwort vergessen“ sind die verschlüsselten Daten weiter lesbar')
+        // Jetzt kommt die Antwort auf den alten Ausweis (den gibt es nicht mehr) — sie darf die neue Anmeldung nicht beenden.
+        dienstStand.gehalten?.()
+        await warte(1000)
+        const nachAbgleich = JSON.parse(datei('konto.json') || '{}')
+        pruefe(!!nachAbgleich.ausweis && !!nachAbgleich.kennung && !(await js(`document.body.classList.contains('verriegelt')`)), 'die verspätete Antwort auf den alten Ausweis meldet die Praxis nicht ab')
         // Eine andere Praxis sieht davon nichts.
         await klick('#leiste-abmelden')
         await bis(offen, 'gesperrt')
