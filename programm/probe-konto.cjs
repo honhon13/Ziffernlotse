@@ -164,6 +164,20 @@ const dienst = http.createServer((anfrage, antwort) => {
   })
 })
 
+// Ohne Internet: Der Nachbau nimmt keine Verbindung mehr an (wie ein Rechner ohne Netz) —
+// offene Verbindungen werden getrennt, neue abgewiesen. Danach wieder auf derselben Adresse.
+let port = 0
+const dienstAus = () => {
+  dienstStand.aus = true
+  dienst.close()
+  dienst.closeAllConnections()
+}
+const dienstAn = () =>
+  new Promise((fertig) => {
+    dienstStand.aus = false
+    dienst.listen(port, '127.0.0.1', fertig)
+  })
+
 const fehler = []
 const pruefe = (bedingung, was) => {
   console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
@@ -172,7 +186,8 @@ const pruefe = (bedingung, was) => {
 const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 
 dienst.listen(0, '127.0.0.1', () => {
-  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${dienst.address().port}`
+  port = dienst.address().port
+  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${port}`
   require('./main.cjs')
 
   app.whenReady().then(async () => {
@@ -185,6 +200,9 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(100)
       }
       pruefe(false, was)
+      // Was stattdessen im Fenster steht — damit ein Fehler im Bau (Windows) sich erklären lässt.
+      const maske = await js(`(document.querySelector('dialog.willkommen')?.innerText ?? '(keine Maske)').replace(/\\s+/g, ' ').slice(0, 300)`).catch((f) => `(Fenster nicht lesbar: ${f?.message ?? f})`)
+      console.log(`FEHLT  ↳ stattdessen im Fenster: ${maske}`)
     }
     const klick = (auswahl) => js(`document.querySelector(${JSON.stringify(auswahl)}).click()`)
     const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
@@ -303,7 +321,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await js(`document.getElementById('einrichtung-verstanden').click()`)
         await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
         await bis(`!document.querySelector('dialog.einrichtung') && !!document.getElementById('leiste-abmelden')`, 'die Einrichtung der anderen Praxis ist erledigt')
-        dienstStand.aus = true
+        dienstAus()
         await klick('#leiste-abmelden')
         await bis(`${offen} && !!document.getElementById('anmeldung-anderes')`, 'gesperrt')
         await klick('#anmeldung-anderes')
@@ -402,12 +420,12 @@ dienst.listen(0, '127.0.0.1', () => {
       await bild('gesperrt-pause')
 
       // ── Ohne Internet ──
-      dienstStand.aus = true
+      dienstAus()
       await entsperre('daneben-daneben-1')
       await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('Passwort stimmt nicht')`, 'ohne Internet prüft der lokale Hash — ein falsches Passwort öffnet nicht', 25000)
       await entsperre(EIGENES)
       await bis(zu, 'ohne Internet öffnet das richtige Passwort', 25000)
-      dienstStand.aus = false
+      await dienstAn()
 
       // ── Neues Startpasswort vom Admin ──
       dienstStand.passwort = 'Neues-Start-Passwort-44'
@@ -506,7 +524,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`window.ziffernlotse.ziffern.speichere({ merkmal: 'zweite-praxis' })`)
 
       // ── Zurück zur ersten Praxis — ohne Internet ──
-      dienstStand.aus = true
+      dienstAus()
       await klick('#leiste-abmelden')
       await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${ZWEITE.email}'`, 'gesperrt — die Maske nennt die zweite Praxis')
       await klick('#anmeldung-anderes')
@@ -519,7 +537,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await tippe('#anmeldung-passwort', VERGESSEN)
       await klick('#anmeldung-los')
       await bis(`${zu} && !!document.querySelector('.seitenleiste')`, 'ohne Internet öffnet das richtige Passwort die erste Praxis', 25000)
-      dienstStand.aus = false
+      await dienstAn()
       pruefe(kontoordner() === erster, 'ihr Datenordner ist wieder dran')
       pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'erste-praxis', 'ihre Zifferneingabe ist wieder da')
       await js(`document.querySelector('.lizenzzeile').click()`)
