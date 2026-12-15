@@ -4,8 +4,10 @@
 #   · Push auf `main`, der den Dienst betrifft → Tests, Bild bauen
 #     (ghcr.io/<besitzer>/ziffernlotse-dienst:sha-<commit>) → auf STAGING.
 #   · Prod nur auf Knopfdruck: Actions → „Dienst ausrollen" → Run workflow,
-#     Ziel „prod", Branch/Commit wählen. Es wird NICHT neu gebaut, sondern genau
-#     das Bild ausgerollt, das für diesen Commit gebaut wurde und auf Staging lief.
+#     Ziel „prod", Branch/Commit wählen. Es wird NICHT neu gebaut, sondern das
+#     Bild des jüngsten Commits bis dahin, der den Dienst geändert hat (nur für
+#     solche Commits entsteht ein Bild) — also genau das, was auf Staging lief.
+#     Ein Commit, der nur Programm/Doku ändert, braucht so kein eigenes Bild.
 #   · Ein Zurück auf Prod: dasselbe mit einem älteren Commit.
 #
 # ── Was dafür eingerichtet sein muss (docs/betrieb.md, Abschnitt 2) ─────────
@@ -22,6 +24,7 @@ name: Dienst ausrollen
 on:
   push:
     branches: [main]
+    # Gleiche Liste unten bei „Bild suchen" (DIENST_PFADE) — beide zusammen ändern.
     paths:
       - 'src/**'
       - 'kern/**'
@@ -93,14 +96,50 @@ jobs:
     env:
       ZIEL: ${{ inputs.ziel || 'staging' }}
     steps:
+      # Nur für Prod: ein Bild gibt es nur für Commits, die den Dienst geändert
+      # haben. Also den jüngsten solchen Commit bis zum gewählten suchen.
+      - uses: actions/checkout@v4
+        if: env.ZIEL == 'prod'
+        with:
+          fetch-depth: 0
+      - name: Bild suchen
+        id: bild
+        env:
+          # Gleiche Liste wie oben unter on.push.paths.
+          DIENST_PFADE: >-
+            src kern public package.json package-lock.json next.config.ts
+            tsconfig.json Dockerfile .dockerignore .github/workflows/dienst.yml
+          TOKEN: ${{ github.token }}
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ziffernlotse-dienst"
+          if [ "$ZIEL" = prod ]; then
+            # shellcheck disable=SC2086
+            commit=$(git log -1 --format=%H "$GITHUB_SHA" -- $DIENST_PFADE)
+            test -n "$commit" || { echo "Kein Commit gefunden, der den Dienst ändert."; exit 1; }
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "Gewählt: ${GITHUB_SHA:0:7}. Der Dienst wurde zuletzt geändert in ${commit:0:7}: $(git log -1 --format=%s "$commit")"
+            fi
+          else
+            commit=$GITHUB_SHA
+          fi
+          bild="$name:sha-$commit"
+          # Gibt es das Bild? Sonst gleich hier mit klarer Meldung abbrechen statt auf dem Server.
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          if ! docker manifest inspect "$bild" >/dev/null 2>&1; then
+            echo "Das Bild $bild gibt es nicht."
+            echo "Vermutlich ist der Lauf „Dienst ausrollen\" für ${commit:0:7} fehlgeschlagen. Erst Staging für diesen Commit ausrollen (Run workflow → staging), dann Prod."
+            exit 1
+          fi
+          echo "→ $bild"
+          echo "name=$bild" >> "$GITHUB_OUTPUT"
       - name: Auf den Server
         env:
           HOST: ${{ secrets.HETZNER_HOST }}
           SCHLUESSEL: ${{ secrets.HETZNER_SSH_KEY }}
           BEKANNT: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+          bild: ${{ steps.bild.outputs.name }}
         run: |
           test -n "$HOST" && test -n "$SCHLUESSEL" && test -n "$BEKANNT" || { echo "HETZNER_HOST, HETZNER_SSH_KEY oder HETZNER_KNOWN_HOSTS fehlt."; exit 1; }
-          bild="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ziffernlotse-dienst:sha-$GITHUB_SHA"
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SCHLUESSEL" > ~/.ssh/ausrollen && chmod 600 ~/.ssh/ausrollen
           printf '%s\n' "$BEKANNT" > ~/.ssh/known_hosts

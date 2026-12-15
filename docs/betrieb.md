@@ -54,7 +54,7 @@ Dateien: `Dockerfile`, `deploy/` (Compose, Caddy, Skripte), `.github/workflows/d
 | Was | Wie |
 |---|---|
 | Neue Fassung erproben | Push auf `main` (Dienst betroffen) → Tests, Bild `sha-<commit>`, **automatisch auf Staging**. |
-| Nach Prod bringen | Actions → „Dienst ausrollen" → `prod`, auf demselben Commit. Es wird nicht neu gebaut: genau das Bild, das auf Staging lief. |
+| Nach Prod bringen | Actions → „Dienst ausrollen" → `prod`, auf `main` (oder einem älteren Commit). Es wird nicht neu gebaut: Ausgerollt wird das Bild des jüngsten Commits bis dahin, der den Dienst geändert hat — genau das, was auf Staging lief. Commits, die nur Programm oder Doku ändern, brauchen kein eigenes Bild. |
 | Zurück | Dasselbe mit einem älteren Commit. Bilder bleiben eine Woche nach ihrer letzten Nutzung auf dem Server. |
 | Kommt eine Fassung nicht hoch | `ausrollen.sh` wartet bis 90 s auf `/api/gesund` (Dienst **und** Datenbank) und stellt sonst selbst die vorige wieder her; der Lauf bei GitHub wird rot. |
 | Variable ändern | `prod.env` bearbeiten, dann `docker compose up -d prod`. Kein neuer Bau nötig — alle Seiten werden beim Aufruf erzeugt. |
