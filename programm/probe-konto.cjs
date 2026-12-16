@@ -318,9 +318,21 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, 'die andere Praxis beginnt mit der Einrichtung')
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten)`)) === null, 'und mit leerer Zifferneingabe')
         // Zurück ohne Internet: Jetzt muss das NEUE Passwort den Tresor öffnen — die Hilfe kommt ja nicht.
-        await js(`document.getElementById('einrichtung-verstanden').click()`)
-        await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
-        await bis(`!document.querySelector('dialog.einrichtung') && !!document.getElementById('leiste-abmelden')`, 'die Einrichtung der anderen Praxis ist erledigt')
+        // Beim Kontowechsel lädt das Fenster kurz danach neu (`dienste.cjs`, gewechselt) — die Einrichtung kann also
+        // noch einmal von vorn erscheinen. Darum: so lange durchklicken, bis sie wirklich erledigt ist.
+        await bis(
+          `(() => {
+            if (!document.querySelector('dialog.einrichtung') && document.getElementById('leiste-abmelden')) return true
+            const verstanden = document.getElementById('einrichtung-verstanden')
+            if (verstanden && !verstanden.checked) verstanden.click()
+            const weiter = document.getElementById('einrichtung-weiter')
+            if (weiter && !weiter.disabled) weiter.click()
+            else document.getElementById('einrichtung-fertig')?.click()
+            return false
+          })()`,
+          'die Einrichtung der anderen Praxis ist erledigt',
+          15000
+        )
         dienstAus()
         await klick('#leiste-abmelden')
         await bis(`${offen} && !!document.getElementById('anmeldung-anderes')`, 'gesperrt')
