@@ -425,7 +425,7 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     kennung: '2026-12-16-ein-arzt-je-login',
     datum: '2026-12-16',
     art: 'funktion',
-    kurz: 'Jede Ärztin und jeder Arzt hat jetzt ein eigenes Login mit eigenen, getrennten Daten. Name und LANR kommen aus dem Kundenkonto und stehen rechts oben; Prüfzeiten, Zifferneingabe und Bilanz zählen nur die eigene LANR.',
+    kurz: 'Jede Ärztin und jeder Arzt hat jetzt ein eigenes Login mit eigenen, getrennten Daten. Name und LANR kommen aus dem Kundenkonto und stehen rechts oben; Prüfzeiten, Zifferneingabe mit ihren Höchstzahlen und Bilanz zählen nur die eigene LANR.',
     tour: [
       {
         ziel: '#angemeldeter-arzt',
