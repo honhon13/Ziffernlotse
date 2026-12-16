@@ -154,6 +154,21 @@ dienst.listen(0, '127.0.0.1', () => {
       fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
       fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `${String(++nummer).padStart(2, '0')}-${name}.png`), (await fenster.webContents.capturePage()).toPNG())
     }
+    // Jedes (Neu-)Laden des Fensters wird gezählt: So lässt sich abwarten, bis nach einer Anmeldung keines mehr kommt.
+    let geladen = 0
+    let ladeBeginn = 0
+    fenster.webContents.on('did-start-loading', () => { ladeBeginn++ })
+    fenster.webContents.on('did-finish-load', () => { geladen++ })
+    /** Wartet, bis das Fenster eine Weile nicht (neu) geladen hat und gerade nicht lädt. */
+    const ruhig = async (stille = 1200, hoechstens = 15000) => {
+      let stand = -1
+      let seit = 0
+      for (let t = 0; t < hoechstens; t += 100) {
+        const jetzt = ladeBeginn + geladen
+        if (jetzt !== stand || fenster.webContents.isLoading()) { stand = jetzt; seit = 0 } else if ((seit += 100) >= stille) return
+        await warte(100)
+      }
+    }
     /** Erste Anmeldung eines Kontos: Maske ausfüllen, die Einrichtung durchklicken, Hinweise wegklicken. */
     const melde = async (konto, anderes) => {
       if (anderes) {
@@ -166,13 +181,39 @@ dienst.listen(0, '127.0.0.1', () => {
       await tippe('#anmeldung-passwort', konto.passwort)
       await klick('#anmeldung-los')
       await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, `${konto.email}: angemeldet, die Einrichtung beginnt`)
-      await js(`document.getElementById('einrichtung-verstanden').click()`)
-      await js(`document.getElementById('einrichtung-weiter').click()`)
-      await warte(300)
+      // Nach einem Kontowechsel (und nach dem ersten Öffnen des Tresors) lädt das Fenster kurz darauf neu
+      // (`dienste.cjs`, gewechselt) — die Einrichtung beginnt dann noch einmal von vorn, und ein Klick mitten
+      // im Neuladen geht ins Leere. Darum erst warten, bis das Fenster zur Ruhe gekommen ist, und danach
+      // jeden Schritt so lange wiederholen, bis er wirklich erreicht ist.
+      await ruhig()
+      await bis(
+        `(() => {
+          if (!document.querySelector('dialog.einrichtung[open]')) return false
+          if (document.getElementById('einrichtung-titel')?.textContent === 'Ihr Arzt in diesem Login') return true
+          const verstanden = document.getElementById('einrichtung-verstanden')
+          if (verstanden && !verstanden.checked) verstanden.click()
+          const weiter = document.getElementById('einrichtung-weiter')
+          if (weiter && !weiter.disabled) weiter.click()
+          return false
+        })()`,
+        `${konto.email}: Einrichtung, Schritt 2`,
+        15000
+      )
       return async () => {
-        await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
-        await bis(`!document.querySelector('dialog.einrichtung')`, `${konto.email}: Einrichtung erledigt`)
-        if (await js(`!!document.querySelector('dialog.neuerungen')`)) await js(`document.getElementById(document.getElementById('neuerungen-ueberspringen') ? 'neuerungen-ueberspringen' : 'neuerungen-verstanden').click()`)
+        await bis(
+          `(() => {
+            if (!document.querySelector('dialog.einrichtung') && document.getElementById('leiste-abmelden')) return true
+            const verstanden = document.getElementById('einrichtung-verstanden')
+            if (verstanden && !verstanden.checked) verstanden.click()
+            const weiter = document.getElementById('einrichtung-weiter')
+            if (weiter && !weiter.disabled) weiter.click()
+            else document.getElementById('einrichtung-fertig')?.click()
+            return false
+          })()`,
+          `${konto.email}: Einrichtung erledigt`,
+          15000
+        )
+        if (await js(`!!document.querySelector('dialog.neuerungen')`).catch(() => false)) await js(`document.getElementById(document.getElementById('neuerungen-ueberspringen') ? 'neuerungen-ueberspringen' : 'neuerungen-verstanden').click()`)
       }
     }
 
