@@ -37,7 +37,7 @@
 # `programm-v…` — das bekommen die Praxen. „beta" baut mit
 # `ZIFFERNLOTSE_DIENST_STAGING` und veröffentlicht `programm-beta-v…` als
 # Vorabversion: Nur der Staging-Dienst (PROGRAMM_KANAL=beta) bietet sie an,
-# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 8). Nur „beta"
+# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7). Nur „beta"
 # baut zusätzlich den öffentlichen Lizenzschlüssel von Staging ein
 # (Repository-Variable `LIZENZ_OEFFENTLICH_STAGING`).
 #
