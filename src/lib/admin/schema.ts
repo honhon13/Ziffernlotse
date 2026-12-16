@@ -208,6 +208,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS konten_email ON konten (lower(email));
 -- Schlüssel legt es zweimal verpackt ab — mit dem Passwort und mit diesem Wert. So bleiben die Daten nach
 -- „Passwort vergessen“ lesbar. Der Wert allein öffnet nichts: Die Daten liegen nur auf dem Rechner der Praxis.
 ALTER TABLE konten ADD COLUMN IF NOT EXISTS datenhilfe text;
+-- Ein Arzt je Login (2026-12-16): Jedes Konto gehört genau einer Ärztin oder einem Arzt mit eigener Lizenz
+-- und eigener Gebühr. Name, LANR und Versorgungsauftrag (1, 0.75, 0.5) stehen hier und gehen bei jeder
+-- Anmeldung ins Programm; dort sind sie nur noch zu sehen, nicht zu ändern. Eine LANR gehört höchstens einem Konto.
+ALTER TABLE konten ADD COLUMN IF NOT EXISTS arzt_name text NOT NULL DEFAULT '';
+ALTER TABLE konten ADD COLUMN IF NOT EXISTS arzt_lanr text NOT NULL DEFAULT '';
+ALTER TABLE konten ADD COLUMN IF NOT EXISTS arzt_umfang real NOT NULL DEFAULT 1;
+CREATE UNIQUE INDEX IF NOT EXISTS konten_lanr ON konten (arzt_lanr) WHERE arzt_lanr <> '';
 
 CREATE TABLE IF NOT EXISTS konto_geraete (
   token_hash    text PRIMARY KEY,

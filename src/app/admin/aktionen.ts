@@ -15,7 +15,7 @@ import { gebuehrText, istGebuehr } from '@/lib/admin/kennzahlen'
 import { vergissSperrliste } from '@/lib/admin/erfassung'
 import { aenderePasswort, beendeAndereSitzungen, brauchtAdmin, meldeAb, meldeAn, protokolliere } from '@/lib/admin/zugang'
 import { sendeZugangsdaten, signiere } from '@/lib/lizenzdienst'
-import { kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, setzeKonto } from '@/lib/admin/konten'
+import { arztMangel, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, setzeArzt, setzeKonto } from '@/lib/admin/konten'
 import { nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlicheErneut } from '@/lib/admin/rechtstexte'
 import { RECHTSTEXT_MAX, RECHTSTEXTE, hatInhalt, istRechtstextArt, saeubere, type RechtstextArt } from '@/lib/rechtstext'
 
@@ -169,6 +169,20 @@ export async function kontoSpeichern(f: FormData): Promise<void> {
   zurueck(pfad, 'ok', versandt ? `Startpasswort vergeben und an ${email} geschickt.` : 'Startpasswort vergeben — bitte selbst an die Praxis weitergeben.')
 }
 
+/** Der Arzt des Kontos (ein Login, ein Arzt): Name, LANR, Versorgungsauftrag — kommt beim nächsten Abgleich im Programm an. */
+export async function arztSpeichern(f: FormData): Promise<void> {
+  const admin = await brauchtAdmin()
+  const id = Number(text(f, 'id', 12))
+  const kunde = id ? await ladeKunde(id) : null
+  if (!kunde) zurueck('/admin/kunden', 'fehler', 'Diesen Kunden gibt es nicht.')
+  const pfad = `/admin/kunden/${id}`
+  const arzt = { name: text(f, 'arzt_name', 120), lanr: text(f, 'arzt_lanr', 20), umfang: text(f, 'arzt_umfang', 4) }
+  const fehler = await setzeArzt(id, arzt)
+  if (fehler) zurueck(pfad, 'fehler', fehler)
+  await protokolliere(admin.email, 'Konto: Arzt geändert', `kunde:${id}`, arzt.name || arzt.lanr ? `${arzt.name.trim()}, LANR ${arzt.lanr.replace(/\s+/g, '')}` : 'entfernt')
+  zurueck(pfad, 'ok', 'Arzt gespeichert. Das Programm übernimmt ihn bei der nächsten Anmeldung oder beim nächsten Abgleich.')
+}
+
 export async function kontoGeraeteAbmelden(f: FormData): Promise<void> {
   const admin = await brauchtAdmin()
   const id = Number(text(f, 'id', 12))
@@ -214,6 +228,10 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
     const mangel = await kontoMangel(kunde.id, kontoEmail, kontoPasswort)
     if (mangel) zurueck(zurueckPfad, 'fehler', mangel)
   }
+  // Ein Login, ein Arzt: Name, LANR und Versorgungsauftrag gleich mit (leer lassen = später auf der Kundenseite).
+  const arzt = { name: text(f, 'arzt_name', 120), lanr: text(f, 'arzt_lanr', 20), umfang: text(f, 'arzt_umfang', 4) }
+  const arztFehler = await arztMangel(kunde.id, arzt)
+  if (typeof arztFehler === 'string') zurueck(zurueckPfad, 'fehler', arztFehler)
 
   const lizenz: Lizenz = { nr, kunde: kunde.praxis, bis, merkmale: [...tarif(tarifId).merkmale], regionen: [region], ausgestellt: alsTag(Date.now()) }
   let schluessel: string | null
@@ -242,6 +260,11 @@ export async function lizenzAnlegen(f: FormData): Promise<void> {
       const versandt = f.get('konto_senden') === 'ja' && (await sendeZugangsdaten(kontoEmail.toLowerCase(), kunde.praxis, kontoPasswort))
       kontoText = versandt ? ` Zugangsdaten an ${kontoEmail.toLowerCase()} geschickt.` : ` Anmeldung für ${kontoEmail.toLowerCase()} eingerichtet — Startpasswort bitte selbst weitergeben.`
     }
+  }
+  if (arztFehler !== null && (await kontoVon(kunde.id))) {
+    const fehler = await setzeArzt(kunde.id, arzt)
+    if (fehler) kontoText += ` Der Arzt ließ sich nicht speichern: ${fehler}`
+    else await protokolliere(admin.email, 'Konto: Arzt geändert', `kunde:${kunde.id}`, `${arztFehler.name}, LANR ${arztFehler.lanr}`)
   }
   zurueck(`/admin/lizenzen/${encodeURIComponent(nr)}`, 'ok', (schluessel ? 'Lizenz angelegt und Schlüssel ausgestellt.' : 'Lizenz angelegt. Ein Schlüssel ließ sich nicht ausstellen: LIZENZ_PRIVAT ist nicht gesetzt.') + kontoText)
 }

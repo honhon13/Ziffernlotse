@@ -59,7 +59,7 @@ const REITER = [
     bild: 'pruefzeiten',
     titel: 'Prüfzeiten GKV',
     text: 'Tages- und Quartalsprofil je Arzt, gerechnet wie bei der Plausibilitätsprüfung der KV mit den Prüfzeiten aus Anhang 3 des EBM. So sehen Sie früh, ob Tage über 12 Stunden oder das Quartal über 780 Stunden liegt.',
-    punkte: ['Je LANR, für die ganze Praxis oder einen einzelnen Monat', 'Vergleich mit Vorquartal und Vorjahr', 'Auffällige Tage rot, mit den Leistungen, die die Zeit ausmachen'],
+    punkte: ['Für Ihre LANR, je Quartal oder für einen einzelnen Monat', 'Vergleich mit Vorquartal und Vorjahr', 'Auffällige Tage rot, mit den Leistungen, die die Zeit ausmachen'],
   },
   {
     id: 'reiter-ziffern',
@@ -285,7 +285,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Herunterladen und {TESTTAGE} Tage testen</h2>
           <p className="einleitung">
-            Ohne Zahlungsdaten und ohne Abo — nur Praxis, E-Mail-Adresse und KV-Bezirk. Sie bekommen gleich Ihre Zugangsdaten (auf der nächsten Seite und per E-Mail), melden sich beim ersten Start an und laden dann die Probeabrechnung aus Ihrer Praxissoftware.
+            Ohne Zahlungsdaten und ohne Abo — nur Praxis, Ihr Name mit LANR, E-Mail-Adresse und KV-Bezirk. Jede Ärztin und jeder Arzt bekommt ein eigenes Login. Sie bekommen gleich Ihre Zugangsdaten (auf der nächsten Seite und per E-Mail), melden sich beim ersten Start an und laden dann die Probeabrechnung aus Ihrer Praxissoftware.
             {stand ? ` Aktuell ist die Fassung ${stand.version}${datum ? ` vom ${datum}` : ''}${stand.ebm ? ` mit dem EBM ${stand.ebm.stand}` : ''}.` : ''}
           </p>
           <form className="testformular" method="post" action="/api/programm/test">
@@ -310,8 +310,12 @@ export default async function Startseite() {
               </select>
             </label>
             <label>
-              Ihr Name (freiwillig)
-              <input type="text" name="name" maxLength={120} autoComplete="name" />
+              Ihr Name (Ärztin oder Arzt)
+              <input type="text" name="name" required minLength={2} maxLength={120} autoComplete="name" placeholder="Dr. Anna Muster" />
+            </label>
+            <label>
+              Ihre LANR
+              <input type="text" name="lanr" required inputMode="numeric" pattern="[0-9 ]{9,13}" maxLength={13} autoComplete="off" placeholder="9 Ziffern" />
             </label>
             <label className="falle" aria-hidden="true">
               Webseite
@@ -322,7 +326,7 @@ export default async function Startseite() {
               <span>Ja, Sie dürfen mich während des Tests per E-Mail zu Fragen und kurz vor Testende ansprechen (jederzeit widerrufbar).</span>
             </label>
             <p className="klein">
-              Wir speichern Praxis, E-Mail-Adresse, KV-Bezirk und Zeitpunkt, um Ihr Testkonto einzurichten und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
+              Wir speichern Praxis, Ihren Namen, Ihre LANR, E-Mail-Adresse, KV-Bezirk und Zeitpunkt, um Ihr Testkonto einzurichten und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
               <a href="/datenschutz">Datenschutzerklärung</a>.
             </p>
           </div>
@@ -369,7 +373,7 @@ export default async function Startseite() {
                     <b>{preistext(t.preisMonat)}</b> je Monat
                   </p>
                   <p className="netto">
-                    je Praxis zzgl. USt., monatlich kündbar
+                    je Ärztin oder Arzt (ein Login) zzgl. USt., monatlich kündbar
                   </p>
                   <p className="fuer">{t.fuer}</p>
                   <ul>

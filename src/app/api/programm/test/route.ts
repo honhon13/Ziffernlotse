@@ -7,8 +7,8 @@ import { sendeZugangsdaten } from '@/lib/lizenzdienst'
 import { weiterleiten } from '@/lib/weiterleitung'
 
 /**
- * Das Formular „Testversion laden" auf der Website: Praxis, E-Mail und
- * KV-Bezirk eintragen. Die Praxis bekommt ein Testkonto (Startpasswort, eine
+ * Das Formular „Testversion laden" auf der Website: Praxis, E-Mail,
+ * KV-Bezirk, Name und LANR der Ärztin oder des Arztes eintragen (ein Login, ein Arzt). Die Praxis bekommt ein Testkonto (Startpasswort, eine
  * Testlizenz über TESTTAGE Tage) — ohne Anmeldung startet das Programm nicht.
  * Die Zugangsdaten gehen per E-Mail hinaus und stehen auf der Seite
  * `/testversion`, die den Download startet. Das Startpasswort steht dort nur
@@ -41,7 +41,7 @@ export async function POST(anfrage: Request): Promise<Response> {
     try {
       const kundeId = await meldeTestAn(angaben)
       if (Math.random() < 0.05) await loescheAlteTests()
-      const zugang = await richteTestzugangEin(kundeId, angaben.email, angaben.region)
+      const zugang = await richteTestzugangEin(kundeId, angaben.email, angaben.region, { name: angaben.name, lanr: angaben.lanr })
       ziel = `/testversion?plattform=${angaben.plattform}`
       if (zugang) {
         const versandt = await sendeZugangsdaten(zugang.email, angaben.praxis, zugang.passwort)

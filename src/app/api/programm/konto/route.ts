@@ -22,6 +22,8 @@ import { sendeCode, signiere } from '@/lib/lizenzdienst'
  * 403 (Zugang beendet), 409 (Startpasswort ändern), 422, 429, 503.
  * `hilfe` (bei anmelden, entsperren, zuruecksetzen): die Wiederherstellungshilfe für die Verschlüsselung im
  * Programm — ein Zufallswert je Konto, mit dem die Daten nach „Passwort vergessen“ lesbar bleiben.
+ * `arzt` (bei jeder erfolgreichen Antwort): { name, lanr, umfang } des Arztes, dem das Konto gehört —
+ * oder null, solange der Admin ihn nicht eingetragen hat. Ein Login, ein Arzt.
  * Keine Patientendaten — nur, was oben steht.
  */
 export const runtime = 'nodejs'
@@ -31,7 +33,7 @@ const KEIN_CACHE = { 'Cache-Control': 'no-store' }
 const text = (wert: unknown, max: number) => (typeof wert === 'string' ? wert.slice(0, max) : '')
 
 function antworte(a: Antwort): Response {
-  if (a.ok) return NextResponse.json({ ok: true, ...(a.token ? { token: a.token } : {}), schluessel: a.schluessel, email: a.email, kunde: a.kunde, ...(a.hilfe ? { hilfe: a.hilfe } : {}) }, { headers: KEIN_CACHE })
+  if (a.ok) return NextResponse.json({ ok: true, ...(a.token ? { token: a.token } : {}), schluessel: a.schluessel, email: a.email, kunde: a.kunde, arzt: a.arzt, ...(a.hilfe ? { hilfe: a.hilfe } : {}) }, { headers: KEIN_CACHE })
   return NextResponse.json({ fehler: a.fehler, ...(a.mussAendern ? { mussAendern: true } : {}), ...(a.falsch ? { falsch: true } : {}) }, { status: a.status, headers: KEIN_CACHE })
 }
 

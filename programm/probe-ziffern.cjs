@@ -313,8 +313,9 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe((await js(`document.getElementById('einrichtung-praxis').value`)) === 'Praxis Probe am Markt', 'der getippte Praxisname bleibt beim Wechsel der Auswahl stehen')
         await klick('#einrichtung-verstanden')
         await klick('#einrichtung-weiter')
-        await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-2')`, 'Schritt 2 fragt nach den Ärzten')
-        pruefe(await js(`!!document.querySelector('dialog.einrichtung #arzt-neu-lanr')`), 'die Ärzte lassen sich gleich in der Einrichtung eintragen')
+        await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-2')`, 'Schritt 2 zeigt den Arzt dieses Logins')
+        // Ein Login, ein Arzt: Er kommt aus dem Konto (hier noch keiner eingetragen) — nichts einzutragen, nur der Hinweis.
+        pruefe(await js(`!document.querySelector('dialog.einrichtung #arzt-neu-lanr') && /Anbieter/.test(document.querySelector('dialog.einrichtung #aerzte-leer')?.textContent ?? '') && document.getElementById('einrichtung-weiter').textContent === 'Weiter'`), 'der Arzt kommt aus dem Konto — in der Einrichtung nichts einzutragen')
         await klick('#einrichtung-weiter')
         await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-3')`, 'Schritt 3 bietet den Upload an')
         pruefe(await js(`!!document.querySelector('dialog.einrichtung #con-dateien')`), 'die CON-Dateien lassen sich gleich in der Einrichtung hochladen')

@@ -882,3 +882,19 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 .vorschlaege li.erklaert { box-shadow: inset 0 0 0 2px var(--marke); background: var(--marke-hell); }
 .vorschlaege li.erklaert .trefferknopf { background: transparent; }
 .vorschlaege li.erklaert .erklaeren { background: var(--marke); border-color: var(--marke); color: #fff; }
+
+/* Rechts oben: der angemeldete Arzt — ein Login, ein Arzt (Klick: Einstellungen → Arzt dieses Logins). */
+.kopfleiste { display: flex; justify-content: flex-end; margin: -10px 0 10px; }
+.angemeldet { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px 4px 4px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--ecke-gross); box-shadow: var(--schatten); cursor: pointer; text-align: left; }
+.angemeldet:hover { border-color: var(--marke-rand); }
+.angemeldet:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.angemeldet .kuerzel { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--ecke); background: var(--marke); color: #fff; font-weight: 700; font-size: 13px; letter-spacing: 0.02em; }
+.angemeldet .wer { display: flex; flex-direction: column; line-height: 1.2; }
+.angemeldet .wer b { font-size: 14px; }
+.angemeldet .wer small { color: var(--tinte-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.angemeldet.fehlt { border-color: var(--gelb-rand); background: var(--gelb-hell); }
+.angemeldet.fehlt .kuerzel { background: var(--gelb); }
+.kontoarzt { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 12px; }
+.kontoarzt dt { color: var(--tinte-3); font-size: 13px; }
+.kontoarzt dd { margin: 0; font-weight: 600; }
+.kontoarzt dd small { font-weight: 400; color: var(--tinte-3); }

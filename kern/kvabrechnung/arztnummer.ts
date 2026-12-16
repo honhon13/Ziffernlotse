@@ -12,12 +12,16 @@
  * Modulo 10 berechnet. Die Prüfziffer ergibt sich aus der Differenz dieser
  * Zahl zu 10 (ist die Differenz 10, so ist die Prüfziffer 0).“
  *
- * ── Eine Quelle ─────────────────────────────────────────────────────────────
- * Die Ärzte stehen einzig in den Einstellungen (`einstellungen.json`, Schlüssel
- * `aerzte`). Geschrieben wird diese Liste nur über einen Weg — im Programm
- * `window.ziffernlotse.aerzte.speichere`, den der Hauptprozess mit
- * `pruefeAerzte` prüft. Jeder Reiter liest sie aus der `Aerztequelle` und
- * zeichnet neu, sobald sie sich ändert. Kein Reiter hat ein eigenes Feld dafür.
+ * ── Ein Arzt je Login (seit 2026-12-16) ─────────────────────────────────────
+ * Jedes Kundenkonto gehört genau einer Ärztin oder einem Arzt — mit eigener
+ * Lizenz, eigener Gebühr und eigenem Datenordner im Programm. Name, LANR und
+ * Versorgungsauftrag trägt der Anbieter im Admin am Konto ein; das Programm
+ * bekommt sie bei jeder Anmeldung mit (`arztAusKonto`) und zeigt sie nur an.
+ * Einen zweiten Arzt gibt es in einem Login nicht mehr (`MAX_AERZTE`).
+ * Nur ein Bau ohne Dienst (Entwicklung, Proben) hält den einen Arzt in
+ * `einstellungen.json` (Schlüssel `aerzte`), geprüft mit `pruefeAerzte`.
+ * Jeder Reiter liest ihn aus der `Aerztequelle` und zeichnet neu, sobald er
+ * sich ändert. Kein Reiter hat ein eigenes Feld dafür.
  *
  * Diese Datei rechnet nur — sie kennt weder Datei noch Fenster.
  */
@@ -35,7 +39,8 @@ export interface Arzt {
   umfang: Versorgungsumfang
 }
 
-export const MAX_AERZTE = 30
+/** Ein Login, ein Arzt. */
+export const MAX_AERZTE = 1
 const MAX_NAME = 80
 const GEWICHTE = [4, 9, 4, 9, 4, 9]
 
@@ -67,7 +72,7 @@ export type Aerztepruefung = { ok: true; aerzte: Arzt[] } | { ok: false; meldung
 /** Prüft die ganze Liste, bevor sie gespeichert wird: jeder Name da, jede LANR gültig und nur einmal. */
 export function pruefeAerzte(roh: unknown): Aerztepruefung {
   if (!Array.isArray(roh)) return { ok: false, meldung: 'Die Ärzte kommen als Liste.' }
-  if (roh.length > MAX_AERZTE) return { ok: false, meldung: `Höchstens ${MAX_AERZTE} Ärzte.` }
+  if (roh.length > MAX_AERZTE) return { ok: false, meldung: 'Je Anmeldung gibt es genau einen Arzt. Jede weitere Ärztin und jeder weitere Arzt bekommt ein eigenes Konto.' }
   const aerzte: Arzt[] = []
   for (const [stelle, eintrag] of roh.entries()) {
     const e = (eintrag ?? {}) as Record<string, unknown>
@@ -97,20 +102,30 @@ export function leseAerzte(roh: unknown): Arzt[] {
   return aerzte
 }
 
+/**
+ * Der Arzt, wie ihn der Dienst bei der Anmeldung mitschickt (`{ name, lanr, umfang }`).
+ * `null`, wenn am Konto noch nichts oder nichts Gültiges eingetragen ist. Wirft nie.
+ */
+export function arztAusKonto(roh: unknown): Arzt | null {
+  if (!roh || typeof roh !== 'object' || Array.isArray(roh)) return null
+  const p = pruefeAerzte([roh])
+  return p.ok ? p.aerzte[0] : null
+}
+
 // ── In den Reitern ──────────────────────────────────────────────────────────
 
-/** Die Reiter, die eine LANR zeigen oder brauchen. Jeder zeigt oben die Leiste mit den Ärzten. */
+/** Die Reiter, die eine LANR zeigen oder brauchen. Jeder zeigt oben die Leiste mit dem Arzt. */
 export const LANR_REITER: readonly Reiterkennung[] = ['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz']
 
 /** Wozu der Reiter die LANR braucht — steht in der Leiste. */
 const ZWECK: Record<string, string> = {
-  dateiupload: 'Mit diesen LANR vergleicht der Dateiupload die Arztnummern in den CON-Dateien.',
-  pruefung: 'Geprüft wird die Abrechnung dieser Ärzte. Steht in der aktiven Version eine andere LANR, meldet es diese Leiste.',
-  vorhaltepauschale: 'Zahl der Hausärzte, Zusammenarbeit und Sprechzeiten stehen ebenfalls in den Einstellungen.',
-  pruefzeiten: 'Die Prüfzeiten gelten je LANR; Namen und Versorgungsauftrag kommen aus dieser Liste.',
-  ziffern: 'Die Prüfzeiten der Zifferneingabe gelten je Arzt (LANR).',
-  faellig: 'Die Fällig-Liste gilt für die Patienten dieser Ärzte — praxisweit, nicht je LANR.',
-  bilanz: 'Die Bilanz rechnet praxisweit über die Abrechnung dieser Ärzte.',
+  dateiupload: 'Mit dieser LANR vergleicht der Dateiupload die Arztnummern in den CON-Dateien.',
+  pruefung: 'Die EBM-Regeln gelten je Behandlungsfall der ganzen Praxis — darum prüft dieser Reiter die ganze Datei, auch Leistungen anderer Ärzte.',
+  vorhaltepauschale: 'Zahl der Hausärzte, Zusammenarbeit und Sprechzeiten stehen in den Einstellungen.',
+  pruefzeiten: 'Die Prüfzeiten gelten je LANR: gezählt wird nur die LANR dieses Logins, mit ihrem Versorgungsauftrag.',
+  ziffern: 'Die Prüfzeiten der Zifferneingabe gelten für die LANR dieses Logins.',
+  faellig: 'Die Fällig-Liste gilt für die Patienten der ganzen Praxis, nicht je LANR.',
+  bilanz: 'Die Bilanz zählt die Hinweise zu Patienten, bei denen die LANR dieses Logins Leistungen hat — mit dem Preis seiner Lizenz.'
 }
 
 export interface Lanrleiste {
@@ -120,7 +135,7 @@ export interface Lanrleiste {
   zweck: string
   link: string
   aerzte: Arzt[]
-  /** LANR aus der Abrechnung, die in den Einstellungen nicht stehen. */
+  /** LANR aus der Abrechnung, die nicht die dieses Logins sind (andere Ärzte der Praxis). */
   unbekannt: string[]
 }
 
@@ -131,25 +146,36 @@ export function lanrleiste(aerzte: readonly Arzt[], reiter: Reiterkennung, inDat
   return {
     fehlt,
     text: fehlt
-      ? 'Noch keine LANR hinterlegt. Tragen Sie die Ärztinnen und Ärzte der Praxis in den Einstellungen ein.'
-      : `${aerzte.length === 1 ? 'Arzt' : 'Ärzte'} der Praxis: ${aerzte.map((a) => `${a.name} (LANR ${a.lanr})`).join(' · ')}`,
+      ? 'Für dieses Login ist noch keine LANR hinterlegt.'
+      : `Arzt: ${aerzte.map((a) => `${a.name} (LANR ${a.lanr})`).join(' · ')}`,
     zweck: ZWECK[reiter] ?? '',
-    link: fehlt ? 'Zu den Einstellungen' : 'In den Einstellungen ändern',
+    link: fehlt ? 'Zu den Einstellungen' : 'Ansehen',
     aerzte: [...aerzte],
     unbekannt,
   }
 }
 
-/** Versorgungsauftrag eines Arztes aus den Einstellungen; `null`, wenn die LANR dort fehlt. */
+/** Versorgungsauftrag eines Arztes; `null`, wenn es nicht die LANR dieses Logins ist. */
 export function versorgungsumfang(aerzte: readonly Arzt[], lanr: string): Versorgungsumfang | null {
   return aerzte.find((a) => a.lanr === lanr)?.umfang ?? null
 }
 
-/** Wie ein Arzt in einer Auswahl oder Tabelle heißt — der Name aus den Einstellungen geht vor. */
+/** Wie ein Arzt in einer Auswahl oder Tabelle heißt — der Name dieses Logins geht vor. */
 export function arztbezeichnung(aerzte: readonly Arzt[], lanr: string, ausDatei = ''): string {
   const a = aerzte.find((x) => x.lanr === lanr)
   if (a) return `${a.name} (LANR ${lanr})`
-  return ausDatei ? `${ausDatei} (LANR ${lanr}, nicht in den Einstellungen)` : `LANR ${lanr} (nicht in den Einstellungen)`
+  return ausDatei ? `${ausDatei} (LANR ${lanr}, anderer Arzt)` : `LANR ${lanr} (anderer Arzt)`
+}
+
+/**
+ * Ein Login, ein Arzt: Aus den LANR einer Abrechnung bleiben für Auswertungen je Arzt
+ * (Prüfzeiten, Höchstzahlen der Zifferneingabe) nur die dieses Logins. Ist noch kein Arzt
+ * hinterlegt, bleiben alle — dann sagt die Leiste oben, was fehlt.
+ */
+export function eigeneLanr(aerzte: readonly Arzt[], inDatei: readonly string[]): string[] {
+  if (aerzte.length === 0) return [...inDatei]
+  const eigene = new Set(aerzte.map((a) => a.lanr))
+  return inDatei.filter((lanr) => eigene.has(lanr))
 }
 
 // ── Die Quelle im Fenster ───────────────────────────────────────────────────

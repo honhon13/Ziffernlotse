@@ -86,7 +86,7 @@ export interface Bruecke {
     /** Fällig-Liste: Vorschläge ausblenden (`aus`) oder wieder zeigen — gilt über alle Versionen. */
     setzeFaelligAus(schluessel: string[], aus: boolean): Promise<{ ok: boolean; faelligAus?: string[] }>
     /** Die Euro-Bilanz eines Prüfquartals aus allen seinen Versionen; ohne Quartal das der aktiven. */
-    bilanz(quartal?: string): Promise<{ ok: true; quartale: string[]; bilanz: Bilanz | null; unlesbar: string[] } | { ok: false; meldung: string }>
+    bilanz(quartal?: string): Promise<{ ok: true; quartale: string[]; bilanz: Bilanz | null; unlesbar: string[]; /** Die LANR dieses Logins, auf die die Bilanz beschränkt ist (leer: ganze Praxis). */ lanr?: string[] } | { ok: false; meldung: string }>
     /** Einmal beim Start: bisherige Probeabrechnungen und Haken als Version v01 übernehmen. */
     migriere(erledigt: string[]): Promise<{ ok: boolean; migriert: boolean; gespeichert: boolean; meldung?: string }>
     sichere(): Promise<{ ok: boolean }>
@@ -177,6 +177,8 @@ export interface Kontostand {
   hinweis: string | null
   /** Die Daten dieses Kontos liegen verschlüsselt auf dem Rechner (Schlüssel je Konto). */
   verschluesselt?: boolean
+  /** Der Arzt, dem dieses Konto gehört (ein Login, ein Arzt) — `null`, solange der Anbieter keinen eingetragen hat. */
+  arzt?: Arzt | null
 }
 
 export type Kontoergebnis =

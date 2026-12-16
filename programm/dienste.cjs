@@ -117,16 +117,21 @@ function schreibeZiffern(daten) {
 
 const einstellungsdatei = () => path.join(datenort.ordner(), 'einstellungen.json')
 
+/** Mit Kundenkonto kommt der Arzt aus dem Konto; nur ein Bau ohne Dienst hält ihn in `einstellungen.json`. */
+let arztAusKonto = false
+
 /**
- * Schreibt die Einstellungen. Die Ärzte (`aerzte`) schreibt nur `aerzte:speichere`
- * — was das Fenster sonst schickt, lässt sie stehen, wie sie in der Datei sind.
+ * Schreibt die Einstellungen. Den Arzt (`aerzte`) schreibt nur `aerzte:speichere`
+ * — was das Fenster sonst schickt, lässt ihn stehen, wie er in der Datei ist.
+ * Mit Kundenkonto fällt eine Ärzteliste von früher (bis Dezember 2026, mehrere
+ * Ärzte je Praxis) beim nächsten Schreiben weg: Der Arzt kommt aus dem Login.
  */
 function schreibeEinstellungen(daten, aerzte) {
   if (!daten || typeof daten !== 'object' || Array.isArray(daten)) return { ok: false }
   try {
     const inhalt = { ...daten }
     delete inhalt.aerzte
-    const bisher = aerzte === undefined ? leseDatei(einstellungsdatei())?.aerzte : aerzte
+    const bisher = arztAusKonto ? undefined : aerzte === undefined ? leseDatei(einstellungsdatei())?.aerzte : aerzte
     if (Array.isArray(bisher)) inhalt.aerzte = bisher
     const text = JSON.stringify(inhalt)
     if (Buffer.byteLength(text) > 64 * 1024) return { ok: false }
@@ -140,20 +145,27 @@ function schreibeEinstellungen(daten, aerzte) {
   }
 }
 
-// ── Ärzte und LANR ───────────────────────────────────────────────────────────
-// Die einzige Quelle: `aerzte` in `einstellungen.json`. Geprüft wird hier, mit
-// derselben Regel wie im Fenster (`kern/kvabrechnung/arztnummer.ts`) — auch
-// ein direkter Aufruf an der Oberfläche vorbei kann keine ungültige LANR
-// hinterlegen. Nach jeder Änderung erfahren es alle Fenster sofort.
+// ── Arzt und LANR ────────────────────────────────────────────────────────────
+// Ein Login, ein Arzt. Mit Kundenkonto ist die einzige Quelle das Konto
+// (`konto.cjs`, vom Admin-Bereich): Name, LANR, Versorgungsauftrag — das
+// Fenster kann sie nicht ändern. Ein Bau ohne Dienst (Entwicklung, Proben)
+// hält den einen Arzt in `aerzte` in `einstellungen.json`; geprüft wird hier,
+// mit derselben Regel wie im Fenster (`kern/kvabrechnung/arztnummer.ts`).
+// Nach jeder Änderung erfahren es alle Fenster sofort.
 
-const ladeAerzte = () => kern.leseAerzte(leseDatei(einstellungsdatei())?.aerzte)
+const ladeAerzteOhneKonto = () => kern.leseAerzte(leseDatei(einstellungsdatei())?.aerzte)
+
+const meldeAerzte = (aerzte) => {
+  for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('aerzte:geaendert', aerzte)
+}
 
 function speichereAerzte(roh) {
+  if (arztAusKonto) return { ok: false, meldung: 'Name, LANR und Versorgungsauftrag kommen aus Ihrem Kundenkonto. Ändern kann sie der Anbieter.' }
   const geprueft = kern.pruefeAerzte(roh)
   if (!geprueft.ok) return geprueft
   const geschrieben = schreibeEinstellungen(leseDatei(einstellungsdatei()) ?? {}, geprueft.aerzte)
-  if (!geschrieben.ok) return { ok: false, meldung: 'Die Ärzte ließen sich nicht speichern (Datenordner nicht beschreibbar?).' }
-  for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('aerzte:geaendert', geprueft.aerzte)
+  if (!geschrieben.ok) return { ok: false, meldung: 'Der Arzt ließ sich nicht speichern (Datenordner nicht beschreibbar?).' }
+  meldeAerzte(geprueft.aerzte)
   return { ok: true, aerzte: geprueft.aerzte }
 }
 
@@ -183,6 +195,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   const kontodienst = !app.isPackaged && process.env.ZL_PROBE_OHNE_KONTO === '1' ? null : dienst
   // Mit Kundenkonto hat jedes Konto seinen eigenen Datenordner; ein Bestand von früher zieht jetzt um.
   datenort.richteDatenortEin({ konten: kontodienst !== null })
+  arztAusKonto = kontodienst !== null
   /** Der eingestellte KV-Bezirk — eine Lizenz gilt je Bezirk. */
   const bezirk = () => kern.leseProfil(leseDatei(einstellungsdatei())?.profil).region
   // Nur die eigene Seite des Programms darf die Brücke benutzen.
@@ -203,11 +216,15 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('ziffern:lade', nur(() => leseZiffern()))
   ipcMain.handle('ziffern:speichere', nur((_e, daten) => schreibeZiffern(daten)))
 
-  const pakete = richtePaketeEin({ ipcMain, nur, einstellungen: () => leseDatei(einstellungsdatei()) })
+  // Ein Login, ein Arzt: mit Konto der Arzt des Kontos, sonst der in den Einstellungen (Bau ohne Dienst).
+  // `konto` steht weiter unten — gefragt wird erst, wenn das Fenster etwas will.
+  const aerzteJetzt = () => (kontodienst === null ? ladeAerzteOhneKonto() : konto.arzt() ? [konto.arzt()] : [])
+  const pakete = richtePaketeEin({ ipcMain, nur, einstellungen: () => leseDatei(einstellungsdatei()), eigeneLanr: () => aerzteJetzt().map((a) => a.lanr) })
 
   ipcMain.handle('einstellungen:lade', nur(() => leseDatei(einstellungsdatei())))
   ipcMain.handle('einstellungen:speichere', nur((_e, daten) => schreibeEinstellungen(daten)))
-  ipcMain.handle('aerzte:lade', nur(() => ladeAerzte()))
+  // Mit Konto: der Arzt des Logins (kein Geheimnis — auch die Willkommensmaske nennt ihn).
+  ipcMain.handle('aerzte:lade', nur(() => aerzteJetzt()))
   ipcMain.handle('aerzte:speichere', nur((_e, aerzte) => speichereAerzte(aerzte)))
 
   let suchtGerade = false
@@ -254,6 +271,11 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
       schreibeEinstellungen({ ...e, profil: { ...kern.leseProfil(e.profil), region } })
     },
     geaendert: () => {
+      for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')
+    },
+    // Im Admin umgestellt (Name, LANR, Versorgungsauftrag): Alle Reiter rechnen sofort mit dem neuen Stand.
+    arztGeaendert: (arzt) => {
+      meldeAerzte(arzt ? [arzt] : [])
       for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')
     },
   })

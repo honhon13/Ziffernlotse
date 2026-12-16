@@ -1,4 +1,4 @@
-import { pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
+import { nurVonArzt, pruefeAuswahl, pruefeZiffer, zaehleBeiPerson, type Person } from '../../kern/kvabrechnung/auswahlpruefung'
 import { findePersonen, geburtstext, personentext } from '../../kern/kvabrechnung/personensuche'
 import { GRUPPENTITEL, vorschlaegeFuerPatient, type Patientenvorschlag } from '../../kern/kvabrechnung/patientenvorschlag'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
@@ -161,6 +161,16 @@ function gewaehltePerson(): Person | null {
   return z.patient ? personFuer(z.patient) : null
 }
 
+/**
+ * Die gewählte Person für die Höchstzahlen: Gezählt wird je Arzt — nur, was
+ * der Arzt dieses Logins bei ihr abgerechnet hat, nicht die ganze Praxisdatei.
+ * Ist (noch) kein Arzt hinterlegt, zählt die ganze Datei.
+ */
+function zaehlperson(): Person | null {
+  const person = gewaehltePerson()
+  return person && nurVonArzt(person, aerztequelle.aerzte().map((a) => a.lanr))
+}
+
 /** Der letzte Leistungstag der Zählwerte — je Liste einmal gesucht (die Fällig-Liste fragt für jede Person). */
 const letzteTage = new WeakMap<readonly Tagesziffer[], string | null>()
 function letzterTag(ziffern: readonly Tagesziffer[]): string | null {
@@ -213,14 +223,14 @@ function waehleTag(tag: string): void {
 }
 
 /**
- * Die Ärzte, für die eingetragen werden kann: zuerst die aus den
- * Einstellungen, dann Arztnummern, die nur in der aktiven Version stehen.
+ * Für wen eingetragen wird: ein Login, ein Arzt — der Arzt dieses Logins.
+ * Ist (noch) keiner hinterlegt, die Arztnummern aus der aktiven Version.
  * Setzt `z.arzt` auf einen davon.
  */
 function aerzteliste(): string[] {
   const eingestellt = aerztequelle.aerzte().map((a) => a.lanr)
-  const ausDatei = quelle.bestand ? aerzteIm(quelle.bestand, quelle.bestand.quartale).filter((nr) => !eingestellt.includes(nr)) : []
-  const liste = [...eingestellt, ...ausDatei]
+  const ausDatei = quelle.bestand ? aerzteIm(quelle.bestand, quelle.bestand.quartale) : []
+  const liste = eingestellt.length ? eingestellt : ausDatei
   if (!z.arzt || !liste.includes(z.arzt)) z.arzt = liste[0] ?? null
   return liste
 }
@@ -312,7 +322,7 @@ const alsPosten = (auswahl: readonly Auswahlzeile[]) => auswahl.map((a) => ({ go
  * Meldung sagt, warum.
  */
 function nurZulaessig(neu: Auswahlzeile[], betrifft: string): boolean {
-  const person = gewaehltePerson()
+  const person = zaehlperson()
   const urteil = pruefeAuswahl(alsPosten(neu), z.tag, person)
   // Was schon vorher gesperrt gewesen wäre (etwa nach einem Wechsel des EBM), hindert nicht am Aufräumen.
   const vorher = new Set(pruefeAuswahl(alsPosten(z.auswahl), z.tag, person).sperren.map((s) => s.text))
@@ -368,7 +378,7 @@ function trageAuswahlEin(): void {
     posten.push(p.posten)
   }
   // Letzte Kontrolle: Der Tag kann sich seit der Auswahl geändert haben.
-  const urteil = pruefeAuswahl(alsPosten(z.auswahl), z.tag, gewaehltePerson())
+  const urteil = pruefeAuswahl(alsPosten(z.auswahl), z.tag, zaehlperson())
   if (urteil.sperren.length > 0) {
     z.meldung = { gut: false, text: `Nicht eingetragen — ${urteil.sperren.map((s) => s.text).join(' ')}` }
     return neuZeichnen()
@@ -860,7 +870,7 @@ function eintragskarte(heute: string): HTMLElement {
       'p',
       {
         class: 'hinweis',
-        title: `Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt, wie oft Ziffern mit Höchstzahl beim Patienten im Quartal schon stehen, und schlägt aus seinen letzten Quartalen vor, was zusätzlich in Frage kommt.`,
+        title: `Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt, wie oft Sie Ziffern mit Höchstzahl beim Patienten im Quartal schon abgerechnet haben (nur Ihre LANR), und schlägt aus seinen letzten Quartalen vor, was zusätzlich in Frage kommt.`,
       },
       'Arzt, Tag, Patient und Ziffer wählen — übernommen wird nur, was EBM und KV zusammen zulassen.'
     ),
@@ -888,7 +898,7 @@ function eintragskarte(heute: string): HTMLElement {
   }
   for (const hinweis of pruefeAuswahl(alsPosten(z.auswahl), z.tag).hinweise) karte.append(h('p', { class: 'warnung' }, hinweis.text))
   // Mit Person: wie oft die Ziffern mit Höchstzahl bei ihr schon stehen.
-  const person = gewaehltePerson()
+  const person = zaehlperson()
   if (person && tagesquartal) {
     for (const zaehlung of zaehleBeiPerson(alsPosten(z.auswahl), z.tag, tagesquartal, person)) {
       if (zaehlung.bisher.length === 0) continue

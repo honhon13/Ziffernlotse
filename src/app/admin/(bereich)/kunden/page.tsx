@@ -71,6 +71,7 @@ export default async function Kunden({ searchParams }: { searchParams: Suche }) 
               <thead>
                 <tr>
                   <th>Praxis</th>
+                  <th>Arzt (Login)</th>
                   <th>Kontakt</th>
                   <th>Status</th>
                   <th>Gebühr</th>
@@ -85,6 +86,10 @@ export default async function Kunden({ searchParams }: { searchParams: Suche }) 
                     <td>
                       <a href={`/admin/kunden/${k.id}`}>{k.praxis}</a>
                       {k.ort ? <span className="neben">{k.ort}</span> : null}
+                    </td>
+                    <td>
+                      {k.arzt_name || (k.arzt_name === null ? <span style={{ color: 'var(--tinte-3)' }}>kein Konto</span> : <span className="stand warn">fehlt</span>)}
+                      {k.arzt_lanr ? <span className="neben mono">LANR {k.arzt_lanr}</span> : null}
                     </td>
                     <td>
                       {k.ansprechpartner || '—'}

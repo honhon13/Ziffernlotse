@@ -193,6 +193,25 @@ export interface Person {
   fall(quartal: Quartal): Fall | undefined
 }
 
+/**
+ * Dieselbe Person, aber nur mit den Leistungen dieser Arztnummern — so zählen
+ * die Höchstzahlen je Arzt (ein Login, ein Arzt) statt über die ganze
+ * Praxisdatei. Leistungen ohne Arztnummer (eigene Einträge, Dateien ohne
+ * Feld 5099) bleiben: Sie lassen sich keinem anderen zuordnen.
+ * Ohne Arztnummern bleibt die Person, wie sie ist.
+ */
+export function nurVonArzt(person: Person, lanr: readonly string[]): Person {
+  if (lanr.length === 0) return person
+  const eigene = new Set(lanr)
+  return {
+    bezeichnung: person.bezeichnung,
+    fall: (quartal) => {
+      const fall = person.fall(quartal)
+      return fall && { ...fall, leistungen: fall.leistungen.filter((l) => !l.lanr || eigene.has(l.lanr)) }
+    },
+  }
+}
+
 export interface Zaehlung {
   gop: string
   grenze: Hoechstzahl

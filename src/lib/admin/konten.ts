@@ -6,6 +6,7 @@ import { merkmaleVon } from '@kern/produkt/tarife'
 import { zeile, zeilen } from './db'
 import { testEnde } from '@kern/produkt/lizenzstand'
 import { naechsteNummer } from './daten'
+import { arztAusKonto, pruefeAerzte, type Arzt } from '@kern/kvabrechnung/arztnummer'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
 /**
@@ -31,6 +32,13 @@ import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from '
  * Die Praxis bekommt einen Code per E-Mail (30 Minuten gültig, 5 Versuche)
  * und setzt damit im Programm ein neues Passwort.
  *
+ * ── Ein Arzt je Konto (seit 2026-12-16) ──────────────────────────────────────
+ * Jedes Konto gehört genau einer Ärztin oder einem Arzt mit eigener Lizenz
+ * und eigener Gebühr. Name, LANR und Versorgungsauftrag trägt der Admin am
+ * Konto ein (`setzeArzt`); jede Antwort an das Programm bringt sie mit
+ * (`arzt`), und das Programm zeigt sie nur an. Eine LANR gehört höchstens
+ * einem Konto.
+ *
  * An den Dienst gehen dabei nur E-Mail, Passwort, KV-Bezirk und eine kurze
  * Gerätebezeichnung (System, Version) — keine Patientendaten.
  */
@@ -51,16 +59,21 @@ export interface Konto {
   letzte_anmeldung: Date | null
   angelegt: Date
   geraete: number
+  arzt_name: string
+  arzt_lanr: string
+  arzt_umfang: number
 }
 
-const KONTO_SQL = `SELECT k.id, k.kunde_id, k.email, k.muss_aendern, k.letzte_anmeldung, k.angelegt,
+const KONTO_SQL = `SELECT k.id, k.kunde_id, k.email, k.muss_aendern, k.letzte_anmeldung, k.angelegt, k.arzt_name, k.arzt_lanr, k.arzt_umfang,
   (SELECT count(*)::int FROM konto_geraete g WHERE g.konto_id = k.id) AS geraete FROM konten k`
 
 export const kontoVon = (kundeId: number) => zeile<Konto>(`${KONTO_SQL} WHERE k.kunde_id = $1`, [kundeId])
 
 /** Für die Lizenzvergabe: je Kunde die E-Mail der Kundendaten und, falls vorhanden, die des Kontos. */
 export const kontenAuswahl = () =>
-  zeilen<{ id: number; email: string; konto: string | null }>('SELECT k.id, k.email, ko.email AS konto FROM kunden k LEFT JOIN konten ko ON ko.kunde_id = k.id')
+  zeilen<{ id: number; email: string; konto: string | null; arzt_name: string | null; arzt_lanr: string | null; arzt_umfang: number | null; ansprechpartner: string }>(
+    'SELECT k.id, k.email, k.ansprechpartner, ko.email AS konto, ko.arzt_name, ko.arzt_lanr, ko.arzt_umfang FROM kunden k LEFT JOIN konten ko ON ko.kunde_id = k.id'
+  )
 
 /**
  * Legt das Konto an oder ändert es. `passwort` leer: Passwort bleibt (bei
@@ -97,7 +110,44 @@ export async function setzeKonto(kundeId: number, emailRoh: string, passwort: st
   return null
 }
 
-/** Löscht das Konto; seine Rechner werden bei der nächsten Prüfung abgemeldet. */
+/**
+ * Der Arzt des Kontos: Name, LANR, Versorgungsauftrag — alles leer lassen heißt „noch nicht eingetragen“.
+ * Geprüft wie im Programm (Prüfziffer der LANR). Ergebnis: Fehlertext oder `null`.
+ */
+export async function setzeArzt(kundeId: number, roh: ArztEingabe): Promise<string | null> {
+  if (!(await kontoVon(kundeId))) return 'Bitte zuerst das Konto anlegen.'
+  const p = await arztMangel(kundeId, roh)
+  if (typeof p === 'string') return p
+  if (p === null) await zeilen(`UPDATE konten SET arzt_name = '', arzt_lanr = '', arzt_umfang = 1, geaendert = now() WHERE kunde_id = $1`, [kundeId])
+  else await zeilen('UPDATE konten SET arzt_name = $2, arzt_lanr = $3, arzt_umfang = $4, geaendert = now() WHERE kunde_id = $1', [kundeId, p.name, p.lanr, p.umfang])
+  return null
+}
+
+export interface ArztEingabe {
+  name: string
+  lanr: string
+  umfang: string | number
+}
+
+/**
+ * Prüft den Arzt, ohne zu speichern: Fehlertext, `null` (alles leer = nicht eingetragen) oder der geprüfte Arzt.
+ * Die LANR darf an keinem anderen Konto stehen.
+ */
+export async function arztMangel(kundeId: number, roh: ArztEingabe): Promise<string | null | Arzt> {
+  const name = roh.name.replace(/\s+/g, ' ').trim()
+  const lanr = roh.lanr.replace(/\s+/g, '')
+  if (!name && !lanr) return null
+  const p = pruefeAerzte([{ name, lanr, umfang: Number(roh.umfang) || 1 }])
+  if (!p.ok) return p.meldung
+  const a = p.aerzte[0]
+  const belegt = await zeile<{ kunde_id: number }>('SELECT kunde_id FROM konten WHERE arzt_lanr = $1 AND kunde_id <> $2', [a.lanr, kundeId])
+  if (belegt) return `Die LANR ${a.lanr} gehört schon zu einem anderen Konto (Kunde ${belegt.kunde_id}). Jede Ärztin und jeder Arzt hat genau ein Konto.`
+  return a
+}
+
+/** Der Arzt eines Kontos für das Programm — `null`, solange nichts (Gültiges) eingetragen ist. */
+const arztVon = (k: { arzt_name: string; arzt_lanr: string; arzt_umfang: number }): Arzt | null => arztAusKonto({ name: k.arzt_name, lanr: k.arzt_lanr, umfang: Number(k.arzt_umfang) })
+
 /**
  * Legt ein Konto mit zufälligem Startpasswort an, wenn der Kunde noch keins hat (Kauf, Testversion).
  * Gibt das Startpasswort zurück — `null`, wenn es schon ein Konto gibt oder die Adresse vergeben ist.
@@ -114,7 +164,7 @@ export async function sorgeFuerKonto(kundeId: number, emailRoh: string): Promise
  * Testversion von der Website: Konto mit Startpasswort und eine kostenlose Testlizenz (volle Lizenz,
  * TESTTAGE Tage) — falls der Kunde noch keine Lizenz hat. Ohne Anmeldung startet das Programm nicht.
  */
-export async function richteTestzugangEin(kundeId: number, email: string, region: string): Promise<{ email: string; passwort: string } | null> {
+export async function richteTestzugangEin(kundeId: number, email: string, region: string, arzt?: { name: string; lanr: string }): Promise<{ email: string; passwort: string } | null> {
   if (!(await zeile('SELECT 1 FROM lizenzen WHERE kunde_id = $1 LIMIT 1', [kundeId]))) {
     const heute = alsTag(Date.now())
     const bis = testEnde(heute)
@@ -124,9 +174,14 @@ export async function richteTestzugangEin(kundeId: number, email: string, region
       [nr, kundeId, bis, heute, region]
     )
   }
-  return sorgeFuerKonto(kundeId, email)
+  const zugang = await sorgeFuerKonto(kundeId, email)
+  // Ein Login, ein Arzt: Name und LANR aus dem Formular ans neue Konto — nur, wenn die LANR noch keinem Konto gehört
+  // (sonst trägt der Admin den Arzt ein; die Website verrät nicht, welche LANR schon vergeben sind).
+  if (zugang && arzt) await setzeArzt(kundeId, { ...arzt, umfang: 1 })
+  return zugang
 }
 
+/** Löscht das Konto; seine Rechner werden bei der nächsten Prüfung abgemeldet. */
 export const loescheKonto = async (kundeId: number) => (await zeilen('DELETE FROM konten WHERE kunde_id = $1 RETURNING id', [kundeId])).length > 0
 
 /** Meldet alle Rechner des Kontos ab: Sie müssen sich bei der nächsten Prüfung neu anmelden. */
@@ -137,7 +192,7 @@ export const meldeGeraeteAb = async (kundeId: number) =>
 
 /** Was das Programm zurückbekommt. `status` ist der HTTP-Status der Antwort. */
 export type Antwort =
-  | { ok: true; token?: string; schluessel: string; email: string; /** Kundennummer — daran erkennt das Programm das Konto wieder, auch wenn sich die E-Mail-Adresse ändert (eigener Datenordner je Konto). */ kunde: number; /** Wiederherstellungshilfe für die Verschlüsselung im Programm (nur nach geprüftem Passwort oder Code). */ hilfe?: string }
+  | { ok: true; token?: string; schluessel: string; email: string; /** Kundennummer — daran erkennt das Programm das Konto wieder, auch wenn sich die E-Mail-Adresse ändert (eigener Datenordner je Konto). */ kunde: number; /** Wiederherstellungshilfe für die Verschlüsselung im Programm (nur nach geprüftem Passwort oder Code). */ hilfe?: string; /** Der Arzt dieses Kontos (`null`: im Admin noch nicht eingetragen). */ arzt: Arzt | null }
   | { ok: false; status: number; fehler: string; mussAendern?: boolean; falsch?: boolean }
 
 /** `falsch`: nur das Passwort stimmt nicht — der Rechner bleibt angemeldet. */
@@ -152,9 +207,12 @@ interface KontoZeile {
   muss_aendern: boolean
   aktiv: boolean
   praxis: string
+  arzt_name: string
+  arzt_lanr: string
+  arzt_umfang: number
 }
 
-const KONTO_MIT_KUNDE = 'SELECT ko.id, ko.kunde_id, ko.email, ko.passwort, ko.muss_aendern, ku.aktiv, ku.praxis FROM konten ko JOIN kunden ku ON ku.id = ko.kunde_id'
+const KONTO_MIT_KUNDE = 'SELECT ko.id, ko.kunde_id, ko.email, ko.passwort, ko.muss_aendern, ku.aktiv, ku.praxis, ko.arzt_name, ko.arzt_lanr, ko.arzt_umfang FROM konten ko JOIN kunden ku ON ku.id = ko.kunde_id'
 
 /**
  * Der aktuelle Schlüssel des Kunden: die nicht gesperrte Lizenz, bevorzugt
@@ -226,7 +284,7 @@ async function oeffne(konto: KontoZeile, s: { schluessel: string }, geraet: stri
   const token = randomBytes(32).toString('base64url')
   await zeilen('INSERT INTO konto_geraete (token_hash, konto_id, geraet) VALUES ($1, $2, $3)', [sha(token), konto.id, geraet.slice(0, 120)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, token, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id) }
+  return { ok: true, token, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id), arzt: arztVon(konto) }
 }
 
 export interface Anmeldedaten {
@@ -300,7 +358,7 @@ export async function entsperreGeraet(
   if (!('schluessel' in weiter)) return weiter
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
   await zeilen('UPDATE konten SET letzte_anmeldung = now() WHERE id = $1', [konto.id])
-  return { ok: true, schluessel: weiter.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id) }
+  return { ok: true, schluessel: weiter.schluessel, email: konto.email, kunde: konto.kunde_id, hilfe: await datenhilfe(konto.id), arzt: arztVon(konto) }
 }
 
 /** Die Hintergrundprüfung: Gilt der Ausweis noch, und welcher Schlüssel ist aktuell? */
@@ -311,7 +369,7 @@ export async function pruefeGeraet(token: string, region: string, signiere: (l: 
   const s = await aktuellerSchluessel(konto.kunde_id, region, signiere)
   if (!('schluessel' in s)) return nein(s.status, s.fehler)
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
-  return { ok: true, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id }
+  return { ok: true, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id, arzt: arztVon(konto) }
 }
 
 /** Meldet einen Rechner ab (der Ausweis wird ungültig). */
@@ -338,7 +396,7 @@ export async function setzeMitCode(d: { email: string; code: string; neu: string
   const email = d.email.trim().toLowerCase().slice(0, 200)
   const konto = MAIL.test(email)
     ? await zeile<KontoZeile & { ruecksetz_hash: string | null; abgelaufen: boolean }>(
-        `SELECT ko.id, ko.kunde_id, ko.email, ko.passwort, ko.muss_aendern, ku.aktiv, ku.praxis, ko.ruecksetz_hash, (ko.ruecksetz_ablauf IS NULL OR ko.ruecksetz_ablauf < now()) AS abgelaufen
+        `SELECT ko.id, ko.kunde_id, ko.email, ko.passwort, ko.muss_aendern, ku.aktiv, ku.praxis, ko.arzt_name, ko.arzt_lanr, ko.arzt_umfang, ko.ruecksetz_hash, (ko.ruecksetz_ablauf IS NULL OR ko.ruecksetz_ablauf < now()) AS abgelaufen
            FROM konten ko JOIN kunden ku ON ku.id = ko.kunde_id WHERE lower(ko.email) = $1`,
         [email]
       )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUSWAHLREGELN, pruefeAuswahl, pruefeZiffer, type Person } from './auswahlpruefung'
+import { AUSWAHLREGELN, nurVonArzt, pruefeAuswahl, pruefeZiffer, type Person } from './auswahlpruefung'
 import { REGELN, hoechstzahl } from './regeln'
 import type { Fall, Quartal } from './typen'
 
@@ -113,6 +113,21 @@ describe('Mit gewählter Person: Höchstzahlen im Quartal', () => {
     expect(u.sperren.map((s) => s.text)).toEqual([
       'Höchstzahl erreicht: Bei Muster, Anna steht die 03220 im Quartal 4/2026 schon 1-mal (06.10.2026). Sie ist höchstens einmal im Behandlungsfall berechnungsfähig — mit dieser Auswahl wären es 2.',
     ])
+  })
+
+  it('zählt je Arzt: Leistungen einer anderen LANR aus der Praxisdatei zählen nicht mit', () => {
+    const f = fall('2026-4', [['2026-10-06', '03220'], ['2026-10-07', '33042'], ['2026-10-08', '33042']])
+    f.leistungen[0].lanr = '999999900'
+    f.leistungen[1].lanr = '345678805'
+    const p = person([f])
+    // Über die ganze Praxis wäre die 03220 gesperrt — für den eigenen Arzt nicht.
+    expect(pruefe(p, '03220').sperren).toHaveLength(1)
+    const eigen = nurVonArzt(p, ['345678805'])
+    expect(pruefe(eigen, '03220').sperren).toEqual([])
+    // Eigene Leistung und eine ohne Arztnummer zählen: zweimal 33042 steht schon.
+    expect(pruefe(eigen, '33042').sperren).toHaveLength(1)
+    expect(nurVonArzt(p, [])).toBe(p)
+    expect(eigen.fall('2026-3')).toBeUndefined()
   })
 
   it('zählt die Versichertenpauschale über alle Altersklassen', () => {

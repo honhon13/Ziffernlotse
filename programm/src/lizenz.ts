@@ -231,21 +231,23 @@ const einrichtung = { praxisname: '', profil: null as Profil | null, verstanden:
 
 /** Was die Schritte 2 und 3 zeigen — die Karten der Einstellungen und des Dateiuploads, unverändert. */
 export interface Einrichtungsteile {
-  /** Ärztinnen und Ärzte mit LANR (speichert sofort, wie in den Einstellungen). */
+  /** Der Arzt dieses Logins mit LANR (wie in den Einstellungen; mit Kundenkonto nur zum Ansehen). */
   aerzte: () => HTMLElement
   aerzteZahl: () => number
+  /** Der Arzt kommt aus dem Kundenkonto: hier nichts einzutragen, also auch nichts „später“. */
+  aerzteAusKonto?: () => boolean
   /** Das Hochladen der CON-Dateien (wie im Reiter „Dateiupload“). */
   upload: () => HTMLElement
   /** Ist schon eine Version aktiv? */
   hatVersion: () => boolean
 }
 
-const SCHRITTE = ['Praxis', 'Ärztinnen und Ärzte', 'Probeabrechnung'] as const
+const SCHRITTE = ['Praxis', 'Arzt', 'Probeabrechnung'] as const
 
 /**
  * Das Fenster des ersten Starts; `null`, sobald die Einrichtung abgeschlossen
  * ist. Drei Schritte bis zur ersten Prüfung: Praxis (mit dem Hinweis zur
- * Verantwortung), Ärzte mit LANR, CON-Dateien. Die Schritte 2 und 3 lassen
+ * Verantwortung), der Arzt mit LANR, CON-Dateien. Die Schritte 2 und 3 lassen
  * sich überspringen — dann erinnert der Reiter daran, was fehlt.
  */
 export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (neu: Programmeinstellungen) => void, zeichne: (fokus?: string) => void, teile: Einrichtungsteile | null = null): HTMLDialogElement | null {
@@ -262,7 +264,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
   const zurueck = schritt > 1 ? h('button', { id: 'einrichtung-zurueck', class: 'knopf', click: () => geheZu((schritt - 1) as 1 | 2) }, 'Zurück') : null
   let weiter: HTMLButtonElement
   if (schritt < schritte) {
-    const ohneAerzte = schritt === 2 && teile !== null && teile.aerzteZahl() === 0
+    const ohneAerzte = schritt === 2 && teile !== null && teile.aerzteZahl() === 0 && !teile.aerzteAusKonto?.()
     weiter = h('button', { id: 'einrichtung-weiter', class: ohneAerzte ? 'knopf' : 'knopf haupt', disabled: !einrichtung.verstanden, click: () => geheZu((schritt + 1) as 2 | 3, 'einrichtung-titel') }, ohneAerzte ? 'Später eintragen' : 'Weiter')
   } else {
     const fertig = !teile || teile.hatVersion()
@@ -283,7 +285,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
       h('img', { src: 'icon.png', alt: '', width: 56, height: 56 }),
       h('h2', { id: 'einrichtung-titel', tabindex: -1 }, `Willkommen bei ${PRODUKTNAME}`),
       fortschritt ?? '',
-      h('p', { class: 'hinweis' }, `${teile ? 'In drei Schritten zur ersten Prüfung: Praxis, Ärzte, Probeabrechnung.' : 'Drei Angaben, damit die Prüfung zu Ihrer Praxis passt.'} Alles lässt sich später in den Einstellungen ändern.`),
+      h('p', { class: 'hinweis' }, `${teile ? 'In drei Schritten zur ersten Prüfung: Praxis, Arzt, Probeabrechnung.' : 'Drei Angaben, damit die Prüfung zu Ihrer Praxis passt.'} Alles lässt sich später in den Einstellungen ändern.`),
       h(
         'div',
         { class: 'feldzeile' },
@@ -321,9 +323,9 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
     )
   } else if (schritt === 2 && teile) {
     inhalt.append(
-      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Ärztinnen und Ärzte der Praxis'),
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Ihr Arzt in diesem Login'),
       fortschritt ?? '',
-      h('p', { class: 'hinweis' }, 'Geprüft wird die Abrechnung dieser Ärzte; die Prüfzeiten gelten je LANR. Wer jetzt keine LANR zur Hand hat, trägt sie später in den Einstellungen ein.'),
+      h('p', { class: 'hinweis' }, 'Ein Login gehört genau einer Ärztin oder einem Arzt. Prüfzeiten und Höchstzahlen gelten für diese LANR; weitere Ärztinnen und Ärzte der Praxis bekommen ein eigenes Login.'),
       teile.aerzte()
     )
   } else if (teile) {

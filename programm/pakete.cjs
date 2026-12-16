@@ -92,7 +92,7 @@ function kandidat(name, geaendert, puffer) {
  * Der Speicher. `einstellungen()` liefert die gespeicherten Einstellungen —
  * daraus kommen „Probeabrechnungen speichern" und das Profil für die Prüfung.
  */
-function erzeugeSpeicher({ einstellungen }) {
+function erzeugeSpeicher({ einstellungen, eigeneLanr = () => [] }) {
   const aufPlatte = () => einstellungen()?.abrechnungenSpeichern !== false
   let bestand = null
   /** Inhalte, die (noch) nur im Arbeitsspeicher liegen. */
@@ -273,7 +273,9 @@ function erzeugeSpeicher({ einstellungen }) {
       if (!r) return []
       const name = b.namen.get(h.patientennummer)
       const person = h.patientennummer ? [h.patientennummer, kern.personentext(name)].filter(Boolean).join(' · ') : 'Ganze Praxis'
-      return [{ schluessel: h.schluessel, regel: h.regel, gop: h.gop, patientennummer: h.patientennummer, quartal: h.quartal, kategorie: r.kategorie, punkte: h.punkte, person, text: kern.hinweistext(h.regel, h.gop, h.angaben), tage: h.tage ?? [] }]
+      // Welche Ärzte (LANR) im Fall Leistungen haben — für die Bilanz je Login (ein Login, ein Arzt).
+      const lanr = h.patientennummer ? [...new Set((b.fall(h.patientennummer, h.quartal)?.leistungen ?? []).map((l) => l.lanr).filter(Boolean))] : []
+      return [{ schluessel: h.schluessel, regel: h.regel, gop: h.gop, patientennummer: h.patientennummer, quartal: h.quartal, kategorie: r.kategorie, punkte: h.punkte, person, text: kern.hinweistext(h.regel, h.gop, h.angaben), tage: h.tage ?? [], lanr }]
     })
     befundspeicher.set(merker, liste)
     return liste
@@ -315,8 +317,13 @@ function erzeugeSpeicher({ einstellungen }) {
   /**
    * Die Euro-Bilanz eines Prüfquartals aus ALLEN seinen Versionen (`bilanz.ts`);
    * ohne Quartal das der aktiven Version. `quartale`: wofür es Versionen gibt.
+   * Ein Login, ein Arzt: Es zählen nur Hinweise zu Patienten, bei denen die LANR
+   * dieses Logins im Quartal Leistungen hat (`eigeneLanr`; leer = alle).
+   * Praxisweite Hinweise gehören keinem einzelnen Arzt und zählen dann nicht.
    */
   function bilanz(quartal) {
+    const eigene = eigeneLanr()
+    const nurEigene = (liste) => (eigene.length ? liste.filter((f) => (f.lanr ?? []).some((l) => eigene.includes(l))) : liste)
     const b = lade()
     const quartale = [...new Set(b.pakete.map((p) => p.bis))].sort().reverse()
     const gewaehlt = typeof quartal === 'string' && quartale.includes(quartal) ? quartal : (kern.aktivesPaket(b)?.bis ?? quartale[0] ?? null)
@@ -325,12 +332,12 @@ function erzeugeSpeicher({ einstellungen }) {
     const unlesbar = []
     for (const p of b.pakete.filter((x) => x.bis === gewaehlt)) {
       try {
-        versionen.push({ id: p.id, bezeichnung: p.bezeichnung, hochgeladen: p.hochgeladen, befunde: befunde(p), erledigt: new Set(b.erledigt[p.id] ?? []) })
+        versionen.push({ id: p.id, bezeichnung: p.bezeichnung, hochgeladen: p.hochgeladen, befunde: nurEigene(befunde(p)), erledigt: new Set(b.erledigt[p.id] ?? []) })
       } catch {
         unlesbar.push(p.bezeichnung)
       }
     }
-    return { ok: true, quartale, bilanz: kern.bilanz(gewaehlt, versionen), unlesbar }
+    return { ok: true, quartale, bilanz: kern.bilanz(gewaehlt, versionen), unlesbar, lanr: eigene }
   }
 
   /** „Probeabrechnungen speichern" eingeschaltet: Was nur im Arbeitsspeicher lag, kommt auf die Platte. */
@@ -400,8 +407,8 @@ function erzeugeSpeicher({ einstellungen }) {
 }
 
 /** Meldet die Aufrufe an; `nur` lässt nur die eigene Seite des Programms durch. */
-function richtePaketeEin({ ipcMain, nur, einstellungen }) {
-  const s = erzeugeSpeicher({ einstellungen })
+function richtePaketeEin({ ipcMain, nur, einstellungen, eigeneLanr = () => [] }) {
+  const s = erzeugeSpeicher({ einstellungen, eigeneLanr })
   // Vor dem Entsperren (Tresor verschlossen) geht nichts — auch kein Löschen. Das Fenster lädt nach dem Öffnen neu.
   const sicher = (fn, verschlossen = { ok: false, meldung: 'Bitte zuerst entsperren.' }) => nur((_e, ...a) => {
     try {

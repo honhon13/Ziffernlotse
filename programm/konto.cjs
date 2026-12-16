@@ -19,6 +19,11 @@
  *               Passwort selbst bleibt nirgends liegen.
  *     geprueft  wann der Dienst zuletzt geantwortet hat (ISO-Zeit)
  *     hinweis   warum die Anmeldung endete (vom Dienst), bis zur nächsten
+ *     arzt      { name, lanr, umfang } — der Arzt, dem dieses Konto gehört
+ *               (vom Dienst, bei jeder Anmeldung und jedem Abgleich). Ein
+ *               Login, ein Arzt: Das Programm zeigt ihn rechts oben und
+ *               rechnet in allen Reitern mit seiner LANR; ändern lässt er
+ *               sich nur im Admin-Bereich.
  * Ob die Maske gerade offen ist („entsperrt“), steht nur im Arbeitsspeicher:
  * Jedes Öffnen des Programms beginnt gesperrt.
  *
@@ -44,6 +49,7 @@ const { app, session } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const kern = require('./erzeugt/kern.cjs')
 const datenort = require('./datenort.cjs')
 const tresor = require('./tresor.cjs')
 
@@ -91,11 +97,16 @@ function lies() {
       geprueft: typeof roh.geprueft === 'string' && !Number.isNaN(Date.parse(roh.geprueft)) ? roh.geprueft : null,
       hinweis: typeof roh.hinweis === 'string' ? roh.hinweis.slice(0, 300) : null,
       kennung: typeof roh.kennung === 'string' && KENNUNG.test(roh.kennung) ? roh.kennung : null,
+      arzt: kern.arztAusKonto(roh.arzt),
     }
   } catch {
     return {}
   }
 }
+
+/** Der Arzt aus einer Antwort des Dienstes. Ein Dienst von vor dem Umbau schickt keinen: Dann bleibt der bisherige. */
+const arztVon = (daten, bisher) => ('arzt' in daten ? kern.arztAusKonto(daten.arzt) : (bisher ?? null))
+const gleicherArzt = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 function schreibe(merk) {
   try {
@@ -120,8 +131,9 @@ function schreibe(merk) {
  * @param {(schluessel: string) => {ok: boolean, meldung?: string}} o.pruefeVorab  passt der Schlüssel zu dieser Fassung? (ohne ihn zu verwahren)
  * @param {() => void} o.geoeffnet  der Tresor des Kontos ist offen: Zwischenspeicher leeren, Klartext von früher verschlüsseln
  * @param {() => void} o.gewechselt  ein anderes Konto ist dran: Zwischenspeicher leeren, Fenster neu laden
+ * @param {(arzt: object|null) => void} [o.arztGeaendert]  der Arzt des Kontos hat sich geändert (im Admin umgestellt)
  */
-function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert, pruefeVorab, gewechselt, geoeffnet }) {
+function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geaendert, pruefeVorab, gewechselt, geoeffnet, arztGeaendert = () => {} }) {
   const ADRESSE = dienst ? `${dienst}/api/programm/konto` : null
   let sitzung = null
   const kontoSitzung = () => {
@@ -164,7 +176,20 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   function stand() {
     const m = lies()
     const angemeldet = !!(m.email && m.ausweis)
-    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet() }
+    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet(), arzt: m.arzt ?? null }
+  }
+
+  /** Der Arzt des angemeldeten Kontos — `null` ohne Anmeldung oder solange der Admin keinen eingetragen hat. */
+  function arzt() {
+    return lies().arzt ?? null
+  }
+
+  /** Schreibt `konto.json` und sagt den Fenstern Bescheid, wenn sich der Arzt geändert hat. */
+  function merke(merk) {
+    const vorher = lies().arzt ?? null
+    const ok = schreibe(merk)
+    if (ok && !gleicherArzt(vorher, merk.arzt)) arztGeaendert(merk.arzt ?? null)
+    return ok
   }
 
   /** Den Schlüssel vom Dienst verwahren; der KV-Bezirk folgt der Lizenz. */
@@ -201,7 +226,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   function beende(m, hinweis) {
     entsperrt = false
     entferne()
-    schreibe({ email: m.email ?? null, ausweis: null, geprueft: null, hinweis, kennung: null })
+    schreibe({ email: m.email ?? null, ausweis: null, geprueft: null, hinweis, kennung: null, arzt: m.arzt ?? null })
   }
 
   /** Nach einer erfolgreichen Anmeldung: Schlüssel verwahren, Ausweis und Hash merken. */
@@ -230,8 +255,8 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
       if (anderes) gewechselt()
       return TRESOR_ZU
     }
-    const merk = s.ok ? { email: adresse, ausweis: daten.token, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(passwort) } : null
-    const gespeichert = merk !== null && schreibe(merk)
+    const merk = s.ok ? { email: adresse, ausweis: daten.token, geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(passwort), arzt: arztVon(daten, lies().arzt) } : null
+    const gespeichert = merk !== null && merke(merk)
     entsperrt = gespeichert
     if (anderes) gewechselt()
     if (!s.ok) return s
@@ -309,7 +334,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     const t = oeffneTresor(neu ?? passwort, neu ? [passwort] : [], a.daten.hilfe)
     if (!t) return TRESOR_ZU
     datenort.merkeAktiv(a.daten.email, a.daten.kunde)
-    schreibe({ ...m, email: adresseVon(a.daten, m.email), geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(neu ?? passwort) })
+    merke({ ...m, email: adresseVon(a.daten, m.email), geprueft: new Date().toISOString(), hinweis: null, kennung: kennungVon(neu ?? passwort), arzt: arztVon(a.daten, m.arzt) })
     entsperrt = true
     return { ok: true, bezirkGewechselt: s.bezirkGewechselt, neuLaden: t.neuLaden }
   }
@@ -347,7 +372,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     if (m.ausweis) await frage({ aktion: 'abmelden' }, m.ausweis)
     entsperrt = false
     entferne()
-    schreibe({ email: m.email ?? null, ausweis: null, geprueft: null, hinweis: null, kennung: null })
+    schreibe({ email: m.email ?? null, ausweis: null, geprueft: null, hinweis: null, kennung: null, arzt: m.arzt ?? null })
     return { ok: true }
   }
 
@@ -395,7 +420,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
       const s = nimmSchluessel(a.daten.schluessel)
       datenort.merkeAktiv(a.daten.email, a.daten.kunde)
       const jetzt = lies()
-      schreibe({ ...jetzt, email: adresseVon(a.daten, jetzt.email), geprueft: new Date().toISOString(), hinweis: null })
+      merke({ ...jetzt, email: adresseVon(a.daten, jetzt.email), geprueft: new Date().toISOString(), hinweis: null, arzt: arztVon(a.daten, jetzt.arzt) })
       // Neuer Schlüssel (Verlängerung, anderer Tarif oder Bezirk): alle Fenster zeigen den neuen Stand.
       const anders = s.ok && (s.neu || s.bezirkGewechselt !== null)
       if (anders) geaendert()
@@ -405,7 +430,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     }
   }
 
-  return { stand, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, loescheDaten, pruefe }
+  return { stand, arzt, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, loescheDaten, pruefe }
 }
 
 module.exports = { richteKontoEin }
