@@ -35,6 +35,9 @@ export interface Kunde {
   aktiv: boolean
   /** Monatliche Gebühr in Cent (9900 die Lizenz; 5000/8000 frühere Tarife Basis/Pro); zählt nur bei Status „kunde" und aktiv. */
   gebuehr_monat_cent: number | null
+  /** Ein Login, ein Arzt: Name und LANR am Konto (`null` ohne Konto, leer = noch nicht eingetragen). */
+  arzt_name: string | null
+  arzt_lanr: string | null
 }
 
 export interface LizenzZeile {
@@ -102,7 +105,9 @@ export const lizenzenVon = (kundeId: number) => zeilen<LizenzZeile>(`${LIZENZ_SQ
 
 const KUNDE_SQL = `
   SELECT k.*, (SELECT count(*)::int FROM lizenzen l WHERE l.kunde_id = k.id) AS lizenzen,
-         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis
+         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis,
+         (SELECT ko.arzt_name FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_name,
+         (SELECT ko.arzt_lanr FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_lanr
   FROM kunden k`
 
 export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
@@ -111,7 +116,7 @@ export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
   if (suche) {
     werte.push(`%${suche.replace(/[%_\\]/g, (z) => `\\${z}`)}%`)
     const n = werte.length
-    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n})`)
+    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n} OR EXISTS (SELECT 1 FROM konten ko WHERE ko.kunde_id = k.id AND (ko.arzt_name ILIKE $${n} OR ko.arzt_lanr ILIKE $${n})))`)
   }
   if (status) {
     werte.push(status)

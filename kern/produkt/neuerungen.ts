@@ -421,6 +421,25 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-16-ein-arzt-je-login',
+    datum: '2026-12-16',
+    art: 'funktion',
+    kurz: 'Jede Ärztin und jeder Arzt hat jetzt ein eigenes Login mit eigenen, getrennten Daten. Name und LANR kommen aus dem Kundenkonto und stehen rechts oben; Prüfzeiten, Zifferneingabe und Bilanz zählen nur die eigene LANR.',
+    tour: [
+      {
+        ziel: '#angemeldeter-arzt',
+        titel: 'Wer angemeldet ist',
+        text: 'Rechts oben steht der Arzt dieses Logins mit seiner LANR. Weitere Ärztinnen und Ärzte der Praxis melden sich mit ihrem eigenen Konto an — ihre Dateien und Einträge bleiben getrennt.',
+      },
+      {
+        ansicht: 'einstellungen',
+        ziel: '#aerzte',
+        titel: 'Arzt dieses Logins',
+        text: 'Name, LANR und Versorgungsauftrag kommen aus Ihrem Kundenkonto; eine Liste mehrerer Ärzte gibt es hier nicht mehr. Ändern kann sie der Anbieter.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

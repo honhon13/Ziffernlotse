@@ -4,12 +4,12 @@ import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, 
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
-import { UMFANG_TITEL, arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
+import { UMFANG_TITEL, arztbezeichnung, eigeneLanr, versorgungsumfang } from '../../kern/kvabrechnung/arztnummer'
 import { kalender as baueKalender, type Kalendertag } from '../../kern/kvabrechnung/kalender'
 import { KATEGORIE_TITEL } from '../../kern/kvabrechnung/konfiguration'
 import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
-import { quelle as aerztequelle } from './aerzte'
+import { arztAusKonto, quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 
 /**
@@ -222,9 +222,12 @@ export function pruefzeitansicht({
     filter.tag = ''
   }
   const quartal = filter.quartal
-  const aerzte = aerzteIm(bestand, quartale)
+  // Ein Login, ein Arzt: Gezählt wird nur die LANR dieses Logins — andere Ärzte der Praxis haben ihr eigenes Login.
+  // Ohne hinterlegte LANR bleiben alle aus der Datei wählbar (die Leiste oben sagt, was fehlt).
+  const mitLogin = aerztequelle.aerzte().length > 0
+  const aerzte = eigeneLanr(aerztequelle.aerzte(), aerzteIm(bestand, quartale))
   // Standard: der Arzt mit den meisten Leistungen — die Profile gelten je Arzt.
-  if (filter.arzt === null || (filter.arzt !== '' && !aerzte.includes(filter.arzt))) filter.arzt = aerzte[0] ?? ''
+  if (filter.arzt === null || (filter.arzt !== '' && !aerzte.includes(filter.arzt)) || (mitLogin && filter.arzt === '')) filter.arzt = aerzte[0] ?? ''
   const lanr = filter.arzt || null
   // Name und LANR kommen aus den Einstellungen; der Name aus dem Dateikopf hilft nur bei einer LANR, die dort fehlt.
   const arztname = (nr: string) => arztbezeichnung(aerztequelle.aerzte(), nr, bestand.aerzte.get(nr) ?? '')
@@ -249,7 +252,7 @@ export function pruefzeitansicht({
   const filterleiste = h(
     'div',
     { class: 'pz-filterleiste', role: 'group', 'aria-label': 'Filter' },
-    auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`]], (w) => {
+    auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ...(mitLogin ? [] : [['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`] as [string, string]])], (w) => {
       filter.arzt = w
       zeichne()
     }),
@@ -267,7 +270,7 @@ export function pruefzeitansicht({
       'div',
       { class: 'pz-filter pz-umfang', id: 'pz-umfang' },
       h('span', {}, 'Versorgungsauftrag'),
-      h('span', { class: 'pz-wert' }, umfangtext, h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, 'ändern'))
+      h('span', { class: 'pz-wert' }, umfangtext, h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, arztAusKonto() ? 'ansehen' : 'ändern'))
     )
   )
 

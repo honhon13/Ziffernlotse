@@ -80,7 +80,15 @@ export function Pruefer() {
  * Folgt der Kundenauswahl im selben Formular. Hat der Kunde schon ein Konto,
  * bleibt es — auf Wunsch mit neuem Startpasswort.
  */
-export function KontoFelder({ kunden, startpasswort, versand }: { kunden: { id: number; email: string; konto: string | null }[]; startpasswort: string; versand: boolean }) {
+export function KontoFelder({
+  kunden,
+  startpasswort,
+  versand,
+}: {
+  kunden: { id: number; email: string; konto: string | null; arzt_name: string | null; arzt_lanr: string | null; arzt_umfang: number | null; ansprechpartner: string }[]
+  startpasswort: string
+  versand: boolean
+}) {
   const [kundeId, setKundeId] = useState<number | null>(null)
   const [neuesPasswort, setNeuesPasswort] = useState(false)
   const [email, setEmail] = useState('')
@@ -137,6 +145,39 @@ export function KontoFelder({ kunden, startpasswort, versand }: { kunden: { id: 
           {versand ? 'Zugangsdaten per E-Mail an die Praxis schicken' : 'Zugangsdaten per E-Mail schicken (nicht möglich: SMTP_… / LIZENZ_ABSENDER fehlen — bitte selbst weitergeben)'}
         </label>
       ) : null}
+      {kunde ? <ArztFelder key={kunde.id} name={kunde.arzt_name || kunde.ansprechpartner} lanr={kunde.arzt_lanr ?? ''} umfang={kunde.arzt_umfang ?? 1} /> : null}
+    </div>
+  )
+}
+
+/**
+ * Ein Login, ein Arzt: Name, LANR und Versorgungsauftrag am Konto. Das Programm übernimmt sie bei jeder
+ * Anmeldung und zeigt sie nur an. Leer lassen = noch nicht eingetragen (das Programm zeigt dann einen Hinweis).
+ */
+export function ArztFelder({ name, lanr, umfang }: { name: string; lanr: string; umfang: number }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <strong style={{ display: 'block' }}>Arzt dieses Logins</strong>
+      <small>Jede Ärztin und jeder Arzt hat ein eigenes Konto mit eigener Lizenz und Gebühr. Name, LANR und Versorgungsauftrag erscheinen im Programm rechts oben und gelten in allen Reitern; dort lassen sie sich nicht ändern.</small>
+      <div className="reihe" style={{ marginTop: 8 }}>
+        <label className="feld">
+          Name
+          <input type="text" name="arzt_name" defaultValue={name} maxLength={80} autoComplete="off" placeholder="z. B. Dr. Anna Beispiel" />
+        </label>
+        <label className="feld">
+          LANR
+          <small>9 Ziffern, mit Prüfziffer</small>
+          <input type="text" name="arzt_lanr" defaultValue={lanr} inputMode="numeric" maxLength={13} autoComplete="off" className="mono" />
+        </label>
+        <label className="feld">
+          Versorgungsauftrag
+          <select name="arzt_umfang" defaultValue={String(umfang)}>
+            <option value="1">voll</option>
+            <option value="0.75">drei Viertel</option>
+            <option value="0.5">halb</option>
+          </select>
+        </label>
+      </div>
     </div>
   )
 }

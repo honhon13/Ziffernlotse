@@ -1,4 +1,5 @@
 import 'server-only'
+import { pruefeLanr } from '@kern/kvabrechnung/arztnummer'
 import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
 import { preisMonatVon, tarifName } from '@kern/produkt/tarife'
 import type { Ausstellung } from '@/lib/lizenzdienst'
@@ -184,6 +185,8 @@ export interface Testanmeldung {
   name: string
   plattform: 'windows' | 'mac'
   kontakt: boolean
+  /** Ein Login, ein Arzt: die LANR der Ärztin oder des Arztes, der testet (geprüft, 9 Ziffern). `name` ist dessen Name. */
+  lanr: string
   /** KV-Bezirk der Testlizenz (Formular; sonst Westfalen-Lippe). */
   region: string
 }
@@ -199,7 +202,12 @@ export function leseTestanmeldung(f: FormData): Testanmeldung | string {
   if (praxis.length < 2) return 'Bitte den Namen der Praxis angeben.'
   const region = text('region', 20) || 'kvwl'
   if (!VERFUEGBARE_REGIONEN.some((r) => r.id === region)) return 'Bitte den KV-Bezirk wählen.'
-  return { email, praxis, name: text('name', 120), plattform, kontakt: f.get('kontakt') === 'ja', region }
+  // Ein Login, ein Arzt: Das Testkonto gehört der Ärztin oder dem Arzt mit dieser LANR.
+  const name = text('name', 120).replace(/\s+/g, ' ')
+  if (name.length < 2) return 'Bitte den Namen der Ärztin oder des Arztes angeben.'
+  const lanr = pruefeLanr(text('lanr', 20))
+  if (!lanr.ok) return lanr.meldung
+  return { email, praxis, name, plattform, kontakt: f.get('kontakt') === 'ja', region, lanr: lanr.lanr }
 }
 
 /**

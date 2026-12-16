@@ -230,18 +230,23 @@ describe('Anmeldung zur Testversion', () => {
     expect(leseTestanmeldung(formular({ plattform: 'linux', email: 'a@b.de', praxis: 'Praxis' }))).toMatch(/Windows oder Mac/)
     expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'kein-mail', praxis: 'Praxis' }))).toMatch(/E-Mail/)
     expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'a@b.de', praxis: ' ' }))).toMatch(/Praxis/)
-    expect(leseTestanmeldung(formular({ plattform: 'mac', email: ' Praxis@Beispiel.DE ', praxis: 'Praxis Sonne', kontakt: 'ja' }))).toEqual({
+    // Ein Login, ein Arzt: Name und LANR (mit Prüfziffer) sind Pflicht.
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'a@b.de', praxis: 'Praxis', lanr: '123456601' }))).toMatch(/Namen der Ärztin/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'a@b.de', praxis: 'Praxis', name: 'Dr. Sonne' }))).toMatch(/LANR/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: 'a@b.de', praxis: 'Praxis', name: 'Dr. Sonne', lanr: '123456101' }))).toMatch(/Prüfziffer/)
+    expect(leseTestanmeldung(formular({ plattform: 'mac', email: ' Praxis@Beispiel.DE ', praxis: 'Praxis Sonne', name: ' Dr.  Sonne ', lanr: '123 456 601', kontakt: 'ja' }))).toEqual({
       email: 'praxis@beispiel.de',
       praxis: 'Praxis Sonne',
-      name: '',
+      name: 'Dr. Sonne',
       plattform: 'mac',
       kontakt: true,
       region: 'kvwl',
+      lanr: '123456601',
     })
   })
 
   it('legt Tester an, zählt weitere Downloads und stuft Kunden nicht herab', async () => {
-    const a = { email: 'test@praxis.de', praxis: 'Praxis Sonne', name: 'Dr. Sonne', plattform: 'windows' as const, kontakt: false, region: 'kvwl' }
+    const a = { email: 'test@praxis.de', praxis: 'Praxis Sonne', name: 'Dr. Sonne', plattform: 'windows' as const, kontakt: false, region: 'kvwl', lanr: '123456601' }
     const id = await meldeTestAn(a)
     expect(await meldeTestAn({ ...a, plattform: 'mac', kontakt: true })).toBe(id)
     const [k] = await ladeKunden()
@@ -253,7 +258,7 @@ describe('Anmeldung zur Testversion', () => {
   })
 
   it('löscht alte Tests ohne Lizenz — samt Testlizenz von der Website', async () => {
-    const alt = await meldeTestAn({ email: 'alt@praxis.de', praxis: 'Alte Praxis', name: '', plattform: 'windows', kontakt: false, region: 'kvwl' })
+    const alt = await meldeTestAn({ email: 'alt@praxis.de', praxis: 'Alte Praxis', name: 'Dr. Alt', plattform: 'windows', kontakt: false, region: 'kvwl', lanr: '250000703' })
     await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, quelle) VALUES ('ZL-TEST-ALT', $1, 'basis', '2026-01-30', '2026-01-01', 'test')`, [alt])
     await zeilen(`UPDATE kunden SET test_seit = now() - interval '200 days'`)
     expect(await loescheAlteTests()).toBe(1)

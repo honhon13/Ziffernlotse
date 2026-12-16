@@ -213,14 +213,14 @@ function waehleTag(tag: string): void {
 }
 
 /**
- * Die Ärzte, für die eingetragen werden kann: zuerst die aus den
- * Einstellungen, dann Arztnummern, die nur in der aktiven Version stehen.
+ * Für wen eingetragen wird: ein Login, ein Arzt — der Arzt dieses Logins.
+ * Ist (noch) keiner hinterlegt, die Arztnummern aus der aktiven Version.
  * Setzt `z.arzt` auf einen davon.
  */
 function aerzteliste(): string[] {
   const eingestellt = aerztequelle.aerzte().map((a) => a.lanr)
-  const ausDatei = quelle.bestand ? aerzteIm(quelle.bestand, quelle.bestand.quartale).filter((nr) => !eingestellt.includes(nr)) : []
-  const liste = [...eingestellt, ...ausDatei]
+  const ausDatei = quelle.bestand ? aerzteIm(quelle.bestand, quelle.bestand.quartale) : []
+  const liste = eingestellt.length ? eingestellt : ausDatei
   if (!z.arzt || !liste.includes(z.arzt)) z.arzt = liste[0] ?? null
   return liste
 }

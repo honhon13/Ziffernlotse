@@ -12,7 +12,7 @@
  * `basis` und `pro`; `tarifName` macht daraus einen lesbaren Namen. Neue
  * Lizenzen tragen `lizenz`.
  *
- * Preise sind Nettopreise je Praxis und Monat; das Produkt richtet sich an
+ * Preise sind Nettopreise je Ärztin oder Arzt (ein Login, eine Lizenz) und Monat; das Produkt richtet sich an
  * Praxen, nicht an Verbraucher. Abgerechnet wird JÄHRLICH im Voraus
  * (`preisJahr`): Eine Lizenz gilt ein Jahr, ein Schlüssel je Jahr.
  */
@@ -24,7 +24,7 @@ export type TarifId = 'lizenz'
 export interface Tarif {
   id: TarifId
   name: string
-  /** Euro je Praxis und Monat, netto. */
+  /** Euro je Ärztin oder Arzt (Login) und Monat, netto. */
   preisMonat: number
   /** Zusätze, die die Lizenz enthält. */
   merkmale: readonly Merkmal[]
@@ -38,7 +38,7 @@ export const LIZENZ: Tarif = {
   name: 'Ziffernlotse',
   preisMonat: 99,
   merkmale: ['ki'],
-  fuer: 'Eine Lizenz mit allem — für die ganze Praxis, ohne Zusatzpakete.',
+  fuer: 'Eine Lizenz mit allem je Ärztin oder Arzt — jedes Login mit eigenen, getrennten Daten, ohne Zusatzpakete.',
   leistungen: [
     'Prüfung der Probeabrechnung (.CON) mit allen Regeln',
     'CON-Pakete in Versionen: hochladen, aktivieren und vergleichen',

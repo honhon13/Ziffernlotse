@@ -33,7 +33,7 @@ import { faelligansicht } from './faellig'
 import { bilanzansicht, vergissBilanz } from './bilanz'
 import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
 import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
-import { aerztekarte, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
+import { aerztekarte, angemeldeterArzt, arztAusKonto, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
 import { zeigeNeuerungen } from './neuerungen'
 import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
@@ -1509,7 +1509,8 @@ function zeichneMaske(wurzel: HTMLElement, fokus?: string): void {
   document.body.classList.add('verriegelt')
   const maske = willkommensmaske({
     lizenz: lizenz.stand,
-    praxis: einstellungen.werte.praxisname || lizenz.stand?.kunde || '',
+    // Ein Login, ein Arzt: Die Maske grüßt den Arzt dieses Kontos, sonst die Praxis.
+    praxis: konto.stand?.arzt?.name || einstellungen.werte.praxisname || lizenz.stand?.kunde || '',
     minuten: einstellungen.werte.sperreMinuten,
     geoeffnet,
     zeichne,
@@ -1531,7 +1532,7 @@ function zeichne(fokus?: string): void {
   // Ein ausgeblendeter Reiter kann nicht offen bleiben.
   if (zustand.ansicht !== 'einstellungen' && !sichtbareReiter(einstellungen.werte).includes(zustand.ansicht)) zustand.ansicht = sichtbareReiter(einstellungen.werte)[0]
   const zurLizenz = () => wechsle('einstellungen')
-  const seite = h('main', { class: 'seite' }, umzugsleiste(), aktualisierungsleiste(), zustand.ansicht === 'einstellungen' ? null : lizenzleiste(zurLizenz), ebmhinweis())
+  const seite = h('main', { class: 'seite' }, kopfleiste(), umzugsleiste(), aktualisierungsleiste(), zustand.ansicht === 'einstellungen' ? null : lizenzleiste(zurLizenz), ebmhinweis())
   let ziffernfenster: HTMLDialogElement | null = null
   if (zustand.ansicht === 'einstellungen') {
     seite.append(
@@ -1623,6 +1624,7 @@ function zeichne(fokus?: string): void {
     {
       aerzte: () => aerztekarte(zeichne),
       aerzteZahl: () => aerztequelle.aerzte().length,
+      aerzteAusKonto: arztAusKonto,
       upload: () => uploadkarte({ stand: zustand.stand, zeichne, neuLaden: ladeAktive, zurPruefung: () => wechsle('pruefung') }),
       hatVersion: () => zustand.aktiv !== null,
     }
@@ -1644,6 +1646,35 @@ function zeichne(fokus?: string): void {
   }
 }
 
+/**
+ * Rechts oben: wer angemeldet ist — ein Login, ein Arzt. Ein Klick führt zur Karte mit
+ * Name, LANR und Versorgungsauftrag in den Einstellungen. Ohne Kundenkonto (Entwicklung)
+ * steht hier der eingetragene Arzt, sonst nichts.
+ */
+function kopfleiste(): HTMLElement | null {
+  const a = angemeldeterArzt()
+  const mitKonto = arztAusKonto() && konto.stand?.angemeldet === true
+  if (!a && !mitKonto) return null
+  // Kürzel aus Vor- und Nachname, ohne Titel („Dr. med. Anna Beispiel“ → „AB“).
+  const woerter = (a?.name ?? '').split(/[\s-]+/).filter((w) => w && !/^(dr|prof|med|dent|dipl)\.?$/i.test(w))
+  const kuerzel = [woerter[0], woerter.length > 1 ? woerter[woerter.length - 1] : undefined].map((w) => w?.[0]?.toUpperCase() ?? '').join('')
+  return h(
+    'div',
+    { class: 'kopfleiste' },
+    h(
+      'button',
+      {
+        class: a ? 'angemeldet' : 'angemeldet fehlt',
+        id: 'angemeldeter-arzt',
+        title: a ? `Angemeldet: ${a.name}, LANR ${a.lanr}${konto.stand?.email ? ` (${konto.stand.email})` : ''}` : 'Für dieses Konto ist noch kein Arzt hinterlegt',
+        click: () => zuEinstellungsfeld('aerzte'),
+      },
+      h('span', { class: 'kuerzel', 'aria-hidden': 'true' }, a ? kuerzel || '?' : '!'),
+      h('span', { class: 'wer' }, h('b', { id: 'angemeldeter-name' }, a ? a.name : 'Kein Arzt im Konto'), h('small', {}, a ? `LANR ${a.lanr}` : (konto.stand?.email ?? '')))
+    )
+  )
+}
+
 /** Die LANR in der aktiven Version: aus den Köpfen der Dateien und an den Leistungen. */
 function lanrInDatei(): string[] {
   const b = zustand.bestand
@@ -1659,10 +1690,10 @@ function zuEinstellungsfeld(id: string | (() => string)): void {
   feld?.focus({ preventScroll: true })
 }
 
-/** Aus einem Reiter in die Einstellungen, zur Karte mit den Ärzten. */
+/** Aus einem Reiter in die Einstellungen, zur Karte mit dem Arzt. */
 function zuDenAerzten(): void {
-  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist.
-  zuEinstellungsfeld(() => (document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
+  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist (mit Konto: nur ansehen).
+  zuEinstellungsfeld(() => (arztAusKonto() ? 'aerzte' : document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
 }
 
 /** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */

@@ -4,12 +4,12 @@ import { alsTag } from '@kern/produkt/lizenzstand'
 import { ladeKunde, ladeProtokoll, lizenzenVon, zahlungenVon } from '@/lib/admin/daten'
 import { TT_MM_JJJJ, abstand, euro, gebuehrFehlt, gebuehrText, lizenzStatus, zahlt, zeitpunkt } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
-import { kontoEntfernen, kontoGeraeteAbmelden, kontoSpeichern, kundeAktivSetzen, kundeLoeschen } from '../../../aktionen'
+import { arztSpeichern, kontoEntfernen, kontoGeraeteAbmelden, kontoSpeichern, kundeAktivSetzen, kundeLoeschen } from '../../../aktionen'
 import { kontoVon } from '@/lib/admin/konten'
 import { zufallsPasswort } from '@/lib/admin/passwort'
 import { emailEingerichtet } from '@/lib/lizenzdienst'
 import { KundenMarke, LizenzMarke, Meldung, Seitenkopf, TarifMarke, type Suche } from '../../../teile'
-import { Bestaetigen } from '../../../werkzeuge'
+import { ArztFelder, Bestaetigen } from '../../../werkzeuge'
 import { KundeFormular } from '../formular'
 
 export const metadata: Metadata = { title: 'Kunde' }
@@ -156,6 +156,18 @@ export default async function KundeSeite({ params, searchParams }: { params: Pro
             </button>
           </div>
         </form>
+        {konto ? (
+          <form action={arztSpeichern} className="formular" style={{ marginTop: 16 }} id="arzt">
+            <input type="hidden" name="id" value={kunde.id} />
+            <ArztFelder name={konto.arzt_name || (konto.arzt_lanr ? '' : kunde.ansprechpartner)} lanr={konto.arzt_lanr} umfang={konto.arzt_umfang} />
+            {!konto.arzt_lanr ? <p className="meldung hinweis">Noch kein Arzt eingetragen — das Programm zeigt dann in jedem Reiter den Hinweis, dass die LANR fehlt.</p> : null}
+            <div className="knoepfe">
+              <button type="submit" className="knopf haupt klein">
+                Arzt speichern
+              </button>
+            </div>
+          </form>
+        ) : null}
         {konto ? (
           <div className="knoepfe" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <form action={kontoGeraeteAbmelden}>

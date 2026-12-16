@@ -19,6 +19,8 @@ const b = {
   quartale: [] as Quartal[],
   bilanz: null as Bilanz | null,
   unlesbar: [] as string[],
+  /** Ein Login, ein Arzt: die LANR, auf die die Bilanz beschränkt ist (leer: ganze Praxis). */
+  lanr: [] as string[],
   laedt: false,
   geladen: false,
   fehler: null as string | null,
@@ -36,6 +38,7 @@ export async function ladeBilanz(zeichne: () => void): Promise<void> {
       b.quartale = antwort.quartale
       b.bilanz = antwort.bilanz
       b.unlesbar = antwort.unlesbar
+      b.lanr = antwort.lanr ?? []
       b.fehler = null
     } else b.fehler = antwort.meldung
   } catch {
@@ -173,6 +176,9 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
     h('h2', {}, 'Grundlage'),
     h('p', {}, `${bilanz.versionen.length === 1 ? 'Eine Version' : `${zahl(bilanz.versionen.length)} Versionen`} für ${quartalAlsText(bilanz.quartal)}: ${bilanz.versionen.map((v) => v.bezeichnung).join(', ')}.`),
     eine ? h('p', { class: 'fuss oben' }, 'Mit einer einzigen Version zählen nur Ihre Haken. Laden Sie später im Quartal eine neuere Probeabrechnung hoch, bestätigt die Datei selbst, was umgesetzt ist.') : null,
+    b.lanr.length > 0
+      ? h('p', { class: 'fuss oben', id: 'bilanz-lanr' }, `Gezählt werden nur Hinweise zu Patienten, bei denen LANR ${b.lanr.join(', ')} (dieses Login) im Quartal Leistungen hat. Hinweise zur ganzen Praxis gehören keinem einzelnen Arzt und zählen hier nicht — die Prüfung zeigt sie weiter.`)
+      : null,
     b.unlesbar.length > 0 ? h('p', { class: 'warnung', role: 'status' }, `Nicht eingerechnet, weil die Dateien sich nicht lesen ließen: ${b.unlesbar.join(', ')}.`) : null
   )
 
