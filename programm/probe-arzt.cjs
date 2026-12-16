@@ -1,0 +1,258 @@
+'use strict'
+
+/**
+ * Probe im echten Fenster — nur für Entwicklung und Bau: ein Arzt je Login.
+ *
+ *   npx electron probe-arzt.cjs        (unter Linux mit xvfb-run davor)
+ *
+ * Ein Nachbau des Dienstes kennt zwei Ärzte derselben Praxis, jeder mit eigenem
+ * Konto (E-Mail, Passwort, Lizenz) und eigenem Eintrag „arzt“ (Name, LANR,
+ * Versorgungsauftrag), dazu ein drittes Konto ohne eingetragenen Arzt.
+ * Geprüft wird:
+ *   - nach der Anmeldung steht der Arzt des Kontos rechts oben, die Maske grüßt ihn
+ *   - die Einstellungen zeigen ihn nur an — kein Feld für einen zweiten Arzt,
+ *     die Schnittstelle zum Speichern lehnt ab
+ *   - jeder Reiter mit LANR nennt ihn; eine CON-Datei mit zwei LANR: Die Prüfung
+ *     sieht beide, Prüfzeiten zählen nur die eigene (keine „Ganze Praxis“), die
+ *     Leiste nennt die andere LANR
+ *   - im Admin umgestellt (Name, Versorgungsauftrag): Nach dem Abgleich zeigt das
+ *     Programm den neuen Stand ohne Neustart; die Prüfzeiten-Grenze folgt
+ *   - der zweite Arzt meldet sich am selben Rechner an: sein Name rechts oben,
+ *     nichts von den Dateien des ersten
+ *   - ein Konto ohne Arzt: rechts oben „Kein Arzt im Konto“, überall der Hinweis
+ * Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos. Alle Namen und Nummern sind erfunden.
+ */
+
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const { app, BrowserWindow } = require('electron')
+
+const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-arzt-'))
+app.setPath('userData', ordner)
+const paar = crypto.generateKeyPairSync('ed25519')
+process.env.ZL_PROBE_OEFFENTLICH = paar.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
+const tag = (verschiebung) => new Date(Date.now() + verschiebung * 86_400_000).toISOString().slice(0, 10)
+function lizenz(nr, kunde) {
+  const daten = Buffer.from(JSON.stringify({ nr, kunde, bis: tag(60), merkmale: ['ki'], regionen: ['kvwl'], ausgestellt: tag(0) }), 'utf8')
+  return `ZL1-${daten.toString('base64url')}.${crypto.sign(null, daten, paar.privateKey).toString('base64url')}`
+}
+
+// 123456 → Prüfziffer 6, 250000 → Prüfziffer 7: beide gültig.
+const A = '123456601'
+const B = '250000703'
+const KONTEN = [
+  { kunde: 1, email: 'anna@praxis-beispiel.de', passwort: 'Anna-Passwort-111', arzt: { name: 'Dr. Anna Beispiel', lanr: A, umfang: 1 }, ausweise: new Set() },
+  { kunde: 2, email: 'bert@praxis-beispiel.de', passwort: 'Bert-Passwort-222', arzt: { name: 'Bert Muster', lanr: B, umfang: 0.5 }, ausweise: new Set() },
+  { kunde: 3, email: 'ohne@praxis-beispiel.de', passwort: 'Ohne-Passwort-333', arzt: null, ausweise: new Set() },
+]
+
+const dienst = http.createServer((anfrage, antwort) => {
+  antwort.setHeader('Content-Type', 'application/json')
+  if (anfrage.url === '/api/programm/version') return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
+  if (anfrage.url !== '/api/programm/konto' || anfrage.method !== 'POST') {
+    antwort.statusCode = 404
+    return antwort.end('{}')
+  }
+  let koerper = ''
+  anfrage.on('data', (stueck) => (koerper += stueck))
+  anfrage.on('end', () => {
+    const k = JSON.parse(koerper)
+    const ausweis = /^Bearer (\S+)$/.exec(anfrage.headers.authorization ?? '')?.[1] ?? null
+    const sende = (status, daten) => {
+      antwort.statusCode = status
+      antwort.end(JSON.stringify(daten))
+    }
+    const antwortFuer = (konto, mehr = {}) => ({ ok: true, schluessel: lizenz(`ZL-ARZT-${konto.kunde}`, 'Praxis Beispiel'), email: konto.email, kunde: konto.kunde, arzt: konto.arzt, ...mehr })
+    if (k.aktion === 'anmelden') {
+      const konto = KONTEN.find((x) => x.email === k.email && x.passwort === k.passwort)
+      if (!konto) return sende(401, { fehler: 'E-Mail-Adresse oder Passwort stimmen nicht.' })
+      const token = crypto.randomBytes(32).toString('base64url')
+      konto.ausweise.add(token)
+      return sende(200, antwortFuer(konto, { token, hilfe: String(konto.kunde).repeat(43) }))
+    }
+    const konto = KONTEN.find((x) => x.ausweise.has(ausweis))
+    if (!konto) return sende(401, { fehler: 'Diese Anmeldung gilt nicht mehr.' })
+    if (k.aktion === 'abmelden') {
+      konto.ausweise.delete(ausweis)
+      return sende(200, { ok: true })
+    }
+    if (k.aktion === 'entsperren') {
+      if (k.passwort !== konto.passwort) return sende(401, { fehler: 'Das Passwort stimmt nicht.', falsch: true })
+      return sende(200, antwortFuer(konto, { hilfe: String(konto.kunde).repeat(43) }))
+    }
+    if (k.aktion === 'pruefen') return sende(200, antwortFuer(konto))
+    sende(400, { fehler: 'Unbekannt' })
+  })
+})
+
+// ── Erfundene CON-Dateien: Leistungen beider Ärzte in derselben Praxisdatei ──
+const werkzeug = path.join(os.tmpdir(), `${path.basename(ordner)}-testhilfe.cjs`)
+require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '..', 'kern', 'kvabrechnung', 'testhilfe.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: werkzeug, logLevel: 'silent' })
+const { baueTestdatei } = require(werkzeug)
+const quartale = ['2026-1', '2026-2', '2026-3', '2026-4']
+const monat = (q, i) => `${q.slice(0, 4)}-${String((Number(q.slice(5)) - 1) * 3 + 1 + i).padStart(2, '0')}`
+const scheineVon = (q) => [
+  {
+    patientennummer: '1',
+    name: 'Erfunden1',
+    vorname: 'Probe',
+    quartal: q,
+    geburtsdatum: '1950-01-01',
+    leistungen: [
+      { datum: `${monat(q, 0)}-05`, gop: '03000', lanr: A },
+      { datum: `${monat(q, 0)}-06`, gop: '01410', lanr: A, anzahl: 5 },
+      { datum: `${monat(q, 0)}-07`, gop: '01410', lanr: B, anzahl: 1 },
+    ],
+    diagnosen: [['J06.9', 'G']],
+  },
+]
+const dateien = quartale.map((q) => ({ name: `Z01${q.replace('-', 'Q')}.CON`, bytes: [...Buffer.from(baueTestdatei(scheineVon(q), [[A, 'Anna', 'Kopfname'], [B, 'Bert', 'Kopfname']]), 'latin1')] }))
+
+const REITER = ['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz']
+
+const fehler = []
+const pruefe = (bedingung, was) => {
+  console.log(`${bedingung ? 'gut ' : 'FEHLT'}: ${was}`)
+  if (!bedingung) fehler.push(was)
+}
+const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
+
+dienst.listen(0, '127.0.0.1', () => {
+  process.env.ZL_DIENST_PROBE = `http://127.0.0.1:${dienst.address().port}`
+  require('./main.cjs')
+
+  app.whenReady().then(async () => {
+    await warte(1500)
+    const fenster = BrowserWindow.getAllWindows()[0]
+    fenster.setSize(1400, 950)
+    const js = (code) => fenster.webContents.executeJavaScript(code)
+    const bis = async (code, was, hoechstens = 8000) => {
+      for (let t = 0; t < hoechstens; t += 100) {
+        if (await js(code).catch(() => false)) return pruefe(true, was)
+        await warte(100)
+      }
+      pruefe(false, was)
+      const text = await js(`document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => '(nicht lesbar)')
+      console.log(`FEHLT  ↳ im Fenster: ${text}`)
+    }
+    const klick = (auswahl) => js(`document.querySelector(${JSON.stringify(auswahl)}).click()`)
+    const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    const reiter = async (id) => {
+      await js(`document.querySelector('.seitenleiste [data-reiter="${id}"]').click()`)
+      await warte(250)
+    }
+    const text = (id) => js(`document.getElementById('${id}')?.innerText ?? ''`)
+    const offen = `!!document.querySelector('dialog.willkommen[open]')`
+    const zu = `!document.querySelector('dialog.willkommen')`
+    let nummer = 0
+    const bild = async (name) => {
+      if (!process.env.ZL_PROBE_BILDER) return
+      await warte(400)
+      fs.mkdirSync(process.env.ZL_PROBE_BILDER, { recursive: true })
+      fs.writeFileSync(path.join(process.env.ZL_PROBE_BILDER, `${String(++nummer).padStart(2, '0')}-${name}.png`), (await fenster.webContents.capturePage()).toPNG())
+    }
+    /** Erste Anmeldung eines Kontos: Maske ausfüllen, die Einrichtung durchklicken, Hinweise wegklicken. */
+    const melde = async (konto, anderes) => {
+      if (anderes) {
+        await klick('#leiste-abmelden')
+        await bis(`${offen} && !!document.getElementById('anmeldung-anderes')`, 'gesperrt')
+        await klick('#anmeldung-anderes')
+      }
+      await bis(`!!document.getElementById('anmeldung-email')`, `Anmeldung für ${konto.email}`)
+      await tippe('#anmeldung-email', konto.email)
+      await tippe('#anmeldung-passwort', konto.passwort)
+      await klick('#anmeldung-los')
+      await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, `${konto.email}: angemeldet, die Einrichtung beginnt`)
+      await js(`document.getElementById('einrichtung-verstanden').click()`)
+      await js(`document.getElementById('einrichtung-weiter').click()`)
+      await warte(300)
+      return async () => {
+        await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
+        await bis(`!document.querySelector('dialog.einrichtung')`, `${konto.email}: Einrichtung erledigt`)
+        if (await js(`!!document.querySelector('dialog.neuerungen')`)) await js(`document.getElementById(document.getElementById('neuerungen-ueberspringen') ? 'neuerungen-ueberspringen' : 'neuerungen-verstanden').click()`)
+      }
+    }
+
+    try {
+      // ── 1. Dr. Anna Beispiel meldet sich an ──
+      const fertigAnna = await melde(KONTEN[0], false)
+      await bis(`document.getElementById('einrichtung-titel')?.textContent === 'Ihr Arzt in diesem Login' && (document.getElementById('kontoarzt-name')?.textContent ?? '') === 'Dr. Anna Beispiel'`, '1. Einrichtung, Schritt 2: der Arzt aus dem Konto, nur zum Ansehen')
+      pruefe(await js(`!document.getElementById('arzt-neu-name') && !document.querySelector('dialog.einrichtung input#arzt-lanr-0')`), '1. kein Feld, um einen Arzt einzutragen')
+      await bild('einrichtung-arzt')
+      await fertigAnna()
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel'`, '1. rechts oben steht Dr. Anna Beispiel')
+      pruefe((await text('angemeldeter-arzt')).includes(`LANR ${A}`), '1. mit ihrer LANR')
+      const lage = await js(`(() => { const r = document.getElementById('angemeldeter-arzt').getBoundingClientRect(); return { rechts: window.innerWidth - r.right, oben: r.top } })()`)
+      pruefe(lage.rechts < 80 && lage.oben < 60, `1. und zwar wirklich rechts oben (${JSON.stringify(lage)})`)
+      const gespeichert = await js(`window.ziffernlotse.aerzte.speichere([{ name: 'Zweiter Arzt', lanr: '${B}', umfang: 1 }])`)
+      pruefe(gespeichert.ok === false && /Kundenkonto/.test(gespeichert.meldung), '1. die Schnittstelle nimmt keinen anderen oder zweiten Arzt an')
+      pruefe(JSON.stringify(await js(`window.ziffernlotse.aerzte.lade()`)) === JSON.stringify([KONTEN[0].arzt]), '1. geladen wird genau der Arzt des Kontos')
+
+      // ── 2. Einstellungen: nur Anzeige ──
+      await reiter('einstellungen')
+      await bis(`(document.getElementById('kontoarzt-name')?.textContent ?? '') === 'Dr. Anna Beispiel' && /voll/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '2. Einstellungen: „Arzt dieses Logins“ mit Name und Versorgungsauftrag')
+      pruefe(await js(`!document.querySelector('#aerzte input, #aerzte select') && !document.getElementById('arzt-hinzufuegen')`), '2. kein Eingabefeld, kein „Hinzufügen“')
+      await js(`document.getElementById('aerzte').scrollIntoView({ block: 'center' })`)
+      await bild('einstellungen-arzt')
+
+      // ── 3. Ein Paket mit zwei LANR ──
+      const hoch = await js(`window.ziffernlotse.pakete.hochladen({ dateien: ${JSON.stringify(dateien)}.map((d) => ({ name: d.name, geaendert: Date.now(), daten: new Uint8Array(d.bytes) })), kommentar: '', aktivieren: true })`)
+      pruefe(hoch.ok, `3. Paket mit Leistungen beider Ärzte hochgeladen (${hoch.meldung ?? ''})`)
+      for (const id of REITER) {
+        await reiter(id)
+        await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('Dr. Anna Beispiel (LANR ${A})')`, `3. ${id}: nennt den Arzt dieses Logins`)
+      }
+      await reiter('pruefzeiten')
+      await bis(`!!document.getElementById('pz-arzt')`, '3. Prüfzeiten offen')
+      const optionen = await js(`[...document.getElementById('pz-arzt').options].map((o) => o.value)`)
+      pruefe(JSON.stringify(optionen) === JSON.stringify([A]), `3. Prüfzeiten: nur die eigene LANR, keine „Ganze Praxis“ (${optionen.join(' | ')})`)
+      pruefe(/Grenze 780 h/.test(await text('pz-quartalsprofil')), '3. Grenze 780 h (voller Auftrag)')
+      await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, '3. die Leiste nennt die LANR des anderen Arztes')
+      await bild('pruefzeiten-eigene-lanr')
+      const b = await js(`window.ziffernlotse.pakete.bilanz()`)
+      pruefe(b.ok && JSON.stringify(b.lanr) === JSON.stringify([A]), `3. die Bilanz zählt nur für die LANR dieses Logins (${JSON.stringify(b.lanr)})`)
+
+      // ── 4. Im Admin umgestellt ──
+      KONTEN[0].arzt = { name: 'Dr. Anna Beispiel-Neu', lanr: A, umfang: 0.5 }
+      await reiter('einstellungen')
+      await klick('#arzt-abgleichen')
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel-Neu' && /halb/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '4. nach dem Abgleich: neuer Name rechts oben und halber Versorgungsauftrag — ohne Neustart')
+      await reiter('pruefzeiten')
+      await bis(`/Grenze 390 h/.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '4. Prüfzeiten-Grenze folgt: 390 h')
+
+      // ── 5. Der zweite Arzt am selben Rechner ──
+      const fertigBert = await melde(KONTEN[1], true)
+      await fertigBert()
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Bert Muster'`, '5. rechts oben steht jetzt Bert Muster')
+      const stand = await js(`window.ziffernlotse.pakete.stand()`)
+      pruefe(Array.isArray(stand?.pakete) && stand.pakete.length === 0, `5. von Annas CON-Dateien ist nichts zu sehen (${JSON.stringify(stand?.pakete?.length)})`)
+      await bild('zweiter-arzt')
+      await klick('#leiste-abmelden')
+      await bis(`${offen} && /Bert Muster/.test(document.querySelector('dialog.willkommen')?.innerText ?? '')`, '5. die Maske grüßt Bert Muster')
+      await bild('maske-gruss')
+
+      // ── 6. Ein Konto ohne Arzt ──
+      await klick('#anmeldung-anderes')
+      const fertigOhne = await melde(KONTEN[2], false)
+      await fertigOhne()
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Kein Arzt im Konto'`, '6. ohne Eintrag: rechts oben „Kein Arzt im Konto“')
+      await reiter('pruefzeiten')
+      await bis(`!!document.querySelector('#lanr-leiste.fehlt') && /noch keine LANR/.test(document.getElementById('lanr-leiste').innerText)`, '6. der Reiter zeigt den Hinweis, dass die LANR fehlt')
+      await reiter('einstellungen')
+      await bis(`/Anbieter/.test(document.getElementById('aerzte-leer')?.textContent ?? '')`, '6. die Einstellungen sagen, wer ihn einträgt')
+      await bild('ohne-arzt')
+    } catch (e) {
+      pruefe(false, `Ausnahme: ${e.message}`)
+    }
+    try {
+      fs.rmSync(werkzeug)
+    } catch {
+      /* egal */
+    }
+    console.log(fehler.length ? `\nPROBE ARZT: ${fehler.length} FEHLT` : '\nPROBE ARZT: in Ordnung')
+    app.exit(fehler.length ? 1 : 0)
+  })
+})

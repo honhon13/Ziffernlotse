@@ -3,9 +3,10 @@
  *
  * ── Was sie kann und was nicht ──────────────────────────────────────────────
  * Sie zählt im Arbeitsspeicher der laufenden Serverinstanz — bewusst, denn der
- * Bereich speichert nichts in der Datenbank. Auf Vercel gibt es mehrere
- * Instanzen, und jede zählt für sich; die Bremse hält also ein Versehen auf
- * (eine Schleife, ein hängender Knopf), keine Absicht. Die harte Grenze für
+ * Bereich speichert nichts in der Datenbank. Auf dem eigenen Server läuft je
+ * Umgebung ein Prozess, die Zählung gilt dort also für alle Anfragen. Nach einem
+ * Neustart beginnt sie von vorn — sie hält ein Versehen auf (eine Schleife,
+ * ein hängender Knopf), keinen Angriff. Die harte Grenze für
  * die Kosten ist das Ausgabenlimit in der Claude Console
  * (docs/ziffernvorschlag.md).
  */

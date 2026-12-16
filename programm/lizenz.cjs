@@ -6,30 +6,42 @@
  * Die Regeln stehen in `kern/produkt/lizenz.ts` (hier über `erzeugt/kern.cjs`).
  * Diese Datei kümmert sich nur um das Aufbewahren:
  *
- *   lizenz.json im Datenordner des Programms
+ *   lizenz.json im Datenordner des Kontos (`datenort.cjs`)
  *     ersterStart  der Tag, an dem das Programm zum ersten Mal lief — Beginn
  *                  des Testzeitraums
  *     zuletzt      der späteste Tag, den das Programm gesehen hat. Steht die
  *                  Uhr des Rechners davor, zählt dieser Tag: Zurückstellen
  *                  verlängert nichts.
- *     schluessel   der eingetragene Lizenzschlüssel
+ *     schluessel   der Lizenzschlüssel, den das Kundenkonto geholt hat
+ *                  (`konto.cjs`) — eintippen lässt er sich nicht mehr
  *
  * Geprüft wird ohne jede Verbindung. Der Schlüssel verlässt den Rechner nur
  * als Ausweis für die KI-Frage (`dienste.cjs`) — und nur, wenn die Lizenz die
- * KI enthält.
+ * KI enthält — und mit einer Fehlermeldung, die die Praxis selbst abschickt.
  */
 
 const { app } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const kern = require('./erzeugt/kern.cjs')
+const datenort = require('./datenort.cjs')
 
 // Nur im Entwicklungslauf (nie im installierten Programm): Die Probe im Bau stellt sich mit einem
 // eigenen Schlüsselpaar Lizenzen aus und nennt hier dessen öffentlichen Teil.
-const OEFFENTLICH = !app.isPackaged && process.env.ZL_PROBE_OEFFENTLICH ? [process.env.ZL_PROBE_OEFFENTLICH] : kern.LIZENZ_OEFFENTLICH
+// Ein Beta-Bau (Staging) kennt zusätzlich den öffentlichen Schlüssel von Staging; `bauen.mjs` schreibt ihn
+// nach `app/stand.json`. Ein Bau für die Praxen (Kanal stabil) hat dort nie einen.
+const ZUSATZ = (() => {
+  try {
+    const liste = require('./app/stand.json').lizenzZusatz
+    return Array.isArray(liste) ? liste.filter((s) => typeof s === 'string') : []
+  } catch {
+    return []
+  }
+})()
+const OEFFENTLICH = !app.isPackaged && process.env.ZL_PROBE_OEFFENTLICH ? [process.env.ZL_PROBE_OEFFENTLICH] : [...kern.LIZENZ_OEFFENTLICH, ...ZUSATZ]
 
 const TAG = /^\d{4}-\d{2}-\d{2}$/
-const datei = () => path.join(app.getPath('userData'), 'lizenz.json')
+const datei = () => path.join(datenort.ordner(), 'lizenz.json')
 
 function lies() {
   try {
@@ -71,25 +83,36 @@ function lizenzstand(region, jetzt = Date.now()) {
   return {
     ...stand,
     text: kern.standtext(stand),
-    // Ein Schlüssel ist eingetragen, gilt aber nicht für diesen Bezirk (oder ist mit einem abgelösten Schlüssel unterschrieben).
+    // Ein Schlüssel ist da, gilt aber nicht für diesen Bezirk (oder ist mit einem abgelösten Schlüssel unterschrieben).
     unpassend: merk.schluessel !== null && stand.nr === null,
-    // Solange kein öffentlicher Schlüssel im Programm steckt, lässt sich keine Lizenz eintragen.
+    // Solange kein öffentlicher Schlüssel im Programm steckt, lässt sich keine Lizenz annehmen.
     annahme: OEFFENTLICH.length > 0,
   }
 }
 
-function setzeLizenz(eingabe, region) {
-  if (typeof eingabe !== 'string' || eingabe.trim() === '') return { ok: false, meldung: 'Bitte den Lizenzschlüssel einfügen (er beginnt mit ZL1-).' }
+/**
+ * Ein Schlüssel vom Dienst (Anmeldung mit Kundenkonto): nur die Unterschrift
+ * wird geprüft. Ob er heute gilt und für welchen Bezirk, zeigt danach der Stand
+ * — auch ein abgelaufener Schlüssel wird verwahrt, damit das Programm sagt, warum.
+ */
+function uebernimmSchluessel(eingabe) {
+  if (typeof eingabe !== 'string') return { ok: false, meldung: 'Der Dienst hat keinen Lizenzschlüssel geschickt.' }
   if (OEFFENTLICH.length === 0) return { ok: false, meldung: 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.' }
   const schluessel = kern.normalisiere(eingabe)
   const lizenz = kern.pruefeSchluessel(schluessel, OEFFENTLICH)
-  if (!lizenz) return { ok: false, meldung: 'Der Lizenzschlüssel ist unvollständig oder nicht echt. Bitte vollständig einfügen — von „ZL1-" bis zum letzten Zeichen.' }
+  if (!lizenz) return { ok: false, meldung: 'Der Lizenzschlüssel vom Dienst passt nicht zu dieser Fassung des Programms. Bitte das Programm aktualisieren.' }
   const merk = merkzettel()
-  const stand = kern.bewerte({ lizenz, ersterStart: merk.ersterStart, heute: merk.heute, region })
-  if (stand.nr === null) return { ok: false, meldung: 'Diese Lizenz gilt für einen anderen KV-Bezirk als den eingestellten.' }
-  if (stand.zustand === 'abgelaufen') return { ok: false, meldung: `Diese Lizenz ist am ${stand.bis.slice(8, 10)}.${stand.bis.slice(5, 7)}.${stand.bis.slice(0, 4)} abgelaufen. Bitte den Schlüssel der Verlängerung eintragen.` }
-  if (!schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute, schluessel })) return { ok: false, meldung: 'Die Lizenz ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
-  return { ok: true, stand: lizenzstand(region) }
+  const neu = merk.schluessel !== schluessel
+  if (neu && !schreibe({ ersterStart: merk.ersterStart, zuletzt: merk.heute, schluessel })) return { ok: false, meldung: 'Die Lizenz ließ sich nicht speichern. Ist der Datenordner des Programms schreibbar?' }
+  return { ok: true, neu, regionen: lizenz.regionen }
+}
+
+/** Nimmt diese Fassung den Schlüssel an? Prüft nur — verwahrt wird nichts. */
+function pruefeSchluesselVorab(eingabe) {
+  if (typeof eingabe !== 'string') return { ok: false, meldung: 'Der Dienst hat keinen Lizenzschlüssel geschickt.' }
+  if (OEFFENTLICH.length === 0) return { ok: false, meldung: 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.' }
+  if (!kern.pruefeSchluessel(kern.normalisiere(eingabe), OEFFENTLICH)) return { ok: false, meldung: 'Der Lizenzschlüssel vom Dienst passt nicht zu dieser Fassung des Programms. Bitte das Programm aktualisieren.' }
+  return { ok: true }
 }
 
 function entferneLizenz(region) {
@@ -104,4 +127,13 @@ function kiAusweis(region) {
   return merk.schluessel && lizenzstand(region).ki ? merk.schluessel : null
 }
 
-module.exports = { lizenzstand, setzeLizenz, entferneLizenz, kiAusweis }
+/**
+ * Der Ausweis zu einer Fehlermeldung: der eingetragene Schlüssel, sofern er echt ist — gleich welcher Tarif
+ * und ob er noch gilt. Er ordnet die Meldung beim Anbieter der Lizenz zu; ohne ihn geht sie ohne Absender.
+ */
+function meldeAusweis() {
+  const merk = merkzettel()
+  return merk.schluessel && kern.pruefeSchluessel(merk.schluessel, OEFFENTLICH) ? merk.schluessel : null
+}
+
+module.exports = { lizenzstand, uebernimmSchluessel, pruefeSchluesselVorab, entferneLizenz, kiAusweis, meldeAusweis }

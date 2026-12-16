@@ -2,12 +2,31 @@
 
 ## Ein weiterer KV-Bezirk
 
-1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`.
-2. Regionale Ziffern hinterlegen. Vorbild ist `kern/ziffernvorschlag/regional.ts` (Impfziffern der KVWL). **Diese Datei wird heute noch direkt benutzt** — von der Ziffernsuche, der Auswahlprüfung und den Impfregeln. Für den zweiten Bezirk ist sie hinter eine Auswahl nach `profil.region` zu legen; das ist die eigentliche Arbeit.
-3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Ein Test hält die Zuordnung für die KVWL gegen die Fundstellen.
-4. Bundesweite Regeln prüfen, die eine Nummer der KVWL kennen: `KONTAKTKENNZEICHEN` (91215) in `regeln.ts` zählt als Beleg für einen weiteren Kontakt.
-5. Der KI-Auftrag (`kern/ziffernvorschlag/auftrag.ts`) nennt Westfalen-Lippe.
-6. Lizenzen gelten je Bezirk (`--region`).
+Verfügbar sind alle 17 KVen; was je KV hinterlegt ist und was fehlt, steht in `docs/kv-stand.md`. Grundsatz: Die Regeln des EBM gelten bundesweit und damit in jedem Bezirk gleich; was eine KV darüber hinaus regelt, gilt nur in ihrem Bezirk. Eine regionale Regel gehört genau einem Bezirk (`REGIONSREGELN`), ein Test (`kern/kvabrechnung/bayern.test.ts`) hält das fest.
+
+1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`. `kontaktkennzeichen` (Nummer für einen Arzt-Patienten-Kontakt ohne abrechenbare Leistung) und `chronikerkennzeichen` (Buchstaben über das bundesweite „H“ hinaus) nur mit Fundstelle der KV eintragen.
+2. Regionale Ziffern (Impfungen) als `kern/ziffernvorschlag/regional.<bezirk>.ts` anlegen (gemeinsamer Katalog und Bausteine in `regional.impfung.ts`: `ausKatalog` mit den Beträgen der KV je Preisgruppe) und in `regional.ts` eintragen. DMP-Ziffern mit eigener Quelle hängen am Verzeichnis (so die KVWL: `regional.dmp.ts`). Gibt es kein verlässliches, aktuelles Verzeichnis, bleibt es leer — dann bietet die Suche keine Impfziffern an, und die KI nennt keine.
+3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Die Regeln der KVWL (Impfungen nach ihrem Verzeichnis, DMP-Dokumentation 90241 ff.) gelten nirgends sonst.
+4. Der aktive Bezirk: Das Programm setzt ihn nach dem Profil (`setzeRegion`), die Prüfung für ihre Dauer (`mitRegion`). Der KI-Lotse bekommt ihn mit dem Kontext der Zifferneingabe.
+5. Lizenzen gelten je Bezirk: im Adminbereich und im Werkzeug (`--region`) ist der Bezirk Pflicht, beim Kauf auf der Website wird er vor dem Öffnen der Kasse gewählt.
+6. `programm/probe-ziffern.cjs` prüft, welche Bezirke wählbar sind, und zählt die als „nur …“ markierten Regeln.
+
+### Stand Nordrhein, Niedersachsen, Hessen
+
+- Alle bundeseinheitlichen Regeln gelten. Die Regeln der KVWL (Impfprüfungen nach ihrem Verzeichnis, DMP) gelten dort nicht.
+- Impfziffern mit Vergütung, von Hand übertragen (COVID-19 ausgenommen):
+  - Nordrhein: Anlage 2 zur Impfvereinbarung, Version 1.0 vom 01.07.2026; Impfberatung 89090 und Reiseaufschlag 89080 aus der „Übersicht der Einzelleistungen“ (Stand 26.10.2026).
+  - Niedersachsen: „KV-interne GOP“ 3/2026, Stand 21.10.2026 (die KVN stellt sie je Quartal neu ein).
+  - Hessen: „Hessenspezifische GOP“ 3/2026, Stand 30.09.2026 (je Quartal neu).
+- Kontaktkennzeichen: In keinem der drei Verzeichnisse steht eine Nummer wie 91215 (KVWL) oder 99215 (KVB). Hessen 99980 gilt nur in HZV-Verträgen und belegt hier nichts.
+- Noch nicht im Regelwerk: die DMP-Ziffern dieser KVen (Nordrhein z. B. 90324/90325, Hessen 92131/92132, Niedersachsen Kennzeichnung 99097/99098) und Prüfregeln zu den Impfziffern. Beides braucht je KV eigene Fundstellen.
+
+### Stand Bayern (KVB)
+
+- Alle bundeseinheitlichen Regeln gelten.
+- Kontaktkennzeichen 99215 (KVB, Übersicht Kennzeichnungsnummern / Pseudo-Nummern, Stand 28.10.2026). Das „B“ an der Chronikerpauschale gibt es nur in Westfalen-Lippe.
+- DMP: Die KVB erzeugt die Dokumentationsnummern selbst (DMP-Plattformvertrag, Anlage 11) — sie stehen nicht in der Probeabrechnung, deshalb keine DMP-Regeln.
+- Impfungen: Die aktuelle Liste „Abrechnungsnummern Schutzimpfungen“ der KVB liegt nur im Mitgliederbereich. Bis sie übertragen ist, ist `regional.kvb.ts` leer und es gibt keine Impfregeln für Bayern.
 
 ## Eine weitere Fachgruppe
 
@@ -35,4 +54,4 @@ Paddle ist angeschlossen (`docs/betrieb.md`, Abschnitt 2a). Der Kauf wird zur Li
 
 ## Name und Farben
 
-Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`).
+Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`) und die helle Fassung `programm/build/icon-hell.svg` (daraus `programm/app/icon-hell.png`, für ultramarine Flächen: Seitenleiste, Willkommensmaske).

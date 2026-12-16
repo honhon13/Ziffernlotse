@@ -29,7 +29,7 @@ describe('Dateiformat von InterARZT', () => {
   it('liest UTF-8 ohne BOM, ISO-8859-15 und UTF-8 mit BOM', () => {
     const text = baueTestdatei([schein(am('2026-10-05', '03003'), { name: 'Müßiggänger', vorname: 'Zoë' })])
     const utf8 = new TextEncoder().encode(text)
-    expect(leseKvdt(dekodiereKvdt(utf8)).namen.get('1')).toEqual({ name: 'Müßiggänger', vorname: 'Zoë' })
+    expect(leseKvdt(dekodiereKvdt(utf8)).namen.get('1')).toEqual({ name: 'Müßiggänger', vorname: 'Zoë', geburtsdatum: '1980-05-05' })
 
     const mitBom = new Uint8Array([0xef, 0xbb, 0xbf, ...utf8])
     expect(leseKvdt(dekodiereKvdt(mitBom)).faelle).toHaveLength(1)
@@ -160,8 +160,8 @@ describe('Regeln aus der InterARZT-Datei', () => {
 
   it('zählt regionale Kennziffern nicht als Kontakt — außer dem Kontaktkennzeichen 91215', () => {
     const chroniker = { dauerdiagnosen: [['I25.19', 'G']] as [string, string][] }
-    // Zweiter Tag nur mit einer DMP-Dokumentation: kein Vorschlag für die 03221.
-    expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '90242')], chroniker)]))).toEqual([])
+    // Zweiter Tag nur mit einer DMP-Dokumentation (KHK): kein Vorschlag für die 03221.
+    expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '90282')], chroniker)]))).toEqual([])
     expect(regelnVon(pruefeScheine([schein([...am('2026-10-05', '03003', '03220'), ...am('2026-11-02', '03230')], chroniker)]))).toEqual([
       'INTENSIV_FEHLT',
     ])

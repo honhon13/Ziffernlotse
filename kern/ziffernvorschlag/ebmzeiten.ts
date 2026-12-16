@@ -30,7 +30,7 @@ export interface EbmZeit {
   bezeichnung: string
   pruefzeitMinuten: number
   eignung: Eignung
-  /** Keine Ziffer des EBM, sondern eine regionale der KVWL (Impfungen) — ohne Prüfzeit. */
+  /** Keine Ziffer des EBM, sondern eine regionale des Bezirks (Impfungen) — ohne Prüfzeit. */
   regional?: true
 }
 
@@ -61,13 +61,13 @@ export function istEbmZiffer(gop: string): boolean {
 }
 
 /** Die Zeile des Anhangs 3 — `undefined` für alles, was der EBM nicht führt. */
-export function ebmZeit(gop: string): EbmZeit | undefined {
+export function ebmZeit(gop: string, region?: string): EbmZeit | undefined {
   const ziffer = gop.slice(0, 5)
   const zeile = TABELLE.get(ziffer)
   if (zeile) return zeile
-  // Impfziffern der KVWL: nicht im EBM und deshalb ohne Prüfzeit — aber
+  // Impfziffern des Bezirks: nicht im EBM und deshalb ohne Prüfzeit — aber
   // bekannt, damit sie nicht als „fehlende Ziffer“ in jeder Summe auffallen.
-  const regional = regionalziffer(gop)
+  const regional = regionalziffer(gop, region)
   if (regional) return { bezeichnung: regional.bezeichnung, pruefzeitMinuten: 0, eignung: 'KEINE', regional: true }
   const kapitel = OHNE_ZEIT[ziffer.slice(0, 2)]
   return kapitel && /^\d{5}$/.test(ziffer) ? { bezeichnung: kapitel, pruefzeitMinuten: 0, eignung: 'KEINE' } : undefined

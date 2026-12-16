@@ -15,9 +15,9 @@
 # dann nicht nach Updates und bietet keine KI-Frage an.
 #
 # ── Wann ────────────────────────────────────────────────────────────────────
-#   · von selbst, sobald sich auf `main` das Regelwerk, das Impfverzeichnis
-#     oder das Programm ändert;
-#   · auf Knopfdruck unter Actions → „Run workflow".
+#   · nur auf Knopfdruck unter Actions → „Ziffernlotse bauen" → „Run workflow".
+#     Änderungen auf `main` (auch ein neuer EBM) starten ihn nicht von selbst,
+#     damit nur dann Minuten der Windows- und Mac-Rechner verbraucht werden.
 #
 # ── Ohne Signatur ───────────────────────────────────────────────────────────
 # Die Dateien sind nicht mit einem gekauften Zertifikat signiert. Windows
@@ -25,18 +25,27 @@
 # verlangt einmal „Dennoch öffnen". Die Website erklärt beides. Die macOS-App
 # wird „ad hoc" signiert — ohne das startet auf Apple Silicon gar nichts.
 #
+# ── Kanal: stabil oder beta (Staging) ───────────────────────────────────────
+# Beim Start wählbar. „stabil" baut mit `ZIFFERNLOTSE_DIENST` und veröffentlicht
+# `programm-v…` — das bekommen die Praxen. „beta" baut mit
+# `ZIFFERNLOTSE_DIENST_STAGING` und veröffentlicht `programm-beta-v…` als
+# Vorabversion: Nur der Staging-Dienst (PROGRAMM_KANAL=beta) bietet sie an,
+# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7). Nur „beta"
+# baut zusätzlich den öffentlichen Lizenzschlüssel von Staging ein
+# (Repository-Variable `LIZENZ_OEFFENTLICH_STAGING`).
+#
 # Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
 
 name: Ziffernlotse bauen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'programm/**'
-      - 'kern/**'
-      - '.github/workflows/programm.yml'
+    inputs:
+      kanal:
+        description: 'stabil = für die Praxen (Prod), beta = für Staging'
+        type: choice
+        options: [stabil, beta]
+        default: stabil
 
 permissions:
   contents: write
@@ -52,6 +61,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       ebm: ${{ steps.version.outputs.ebm }}
+      dienst: ${{ steps.version.outputs.dienst }}
+      lizenz_zusatz: ${{ steps.version.outputs.lizenz_zusatz }}
+      vorsatz: ${{ steps.version.outputs.vorsatz }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,15 +76,55 @@ jobs:
         run: npx vitest run
       - name: Version festlegen
         id: version
+        env:
+          KANAL: ${{ inputs.kanal || 'stabil' }}
+          DIENST_PROD: ${{ vars.ZIFFERNLOTSE_DIENST }}
+          DIENST_STAGING: ${{ vars.ZIFFERNLOTSE_DIENST_STAGING }}
+          LIZENZ_STAGING: ${{ vars.LIZENZ_OEFFENTLICH_STAGING }}
         # Jahr und Monat, dann die laufende Nummer des Laufs: 1.2611.7
         run: |
           echo "version=1.$(date -u +%y%m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # Kanal: welche Adresse eingebaut wird und unter welchem Vorsatz die Veröffentlichung steht.
+          if [ "$KANAL" = "beta" ]; then
+            if [ -z "$DIENST_STAGING" ]; then echo "Für den Kanal beta fehlt die Repository-Variable ZIFFERNLOTSE_DIENST_STAGING."; exit 1; fi
+            echo "dienst=$DIENST_STAGING" >> "$GITHUB_OUTPUT"
+            # Der öffentliche Schlüssel von Staging: nur in Beta-Bauten, nie in einem Programm für die Praxen.
+            if [ -z "$LIZENZ_STAGING" ]; then echo "::warning::Repository-Variable LIZENZ_OEFFENTLICH_STAGING fehlt — das Beta-Programm nimmt keine Staging-Lizenzen an."; fi
+            echo "lizenz_zusatz=$LIZENZ_STAGING" >> "$GITHUB_OUTPUT"
+            echo "vorsatz=programm-beta-v" >> "$GITHUB_OUTPUT"
+          else
+            echo "dienst=$DIENST_PROD" >> "$GITHUB_OUTPUT"
+            echo "vorsatz=programm-v" >> "$GITHUB_OUTPUT"
+          fi
           # Die EBM-Fassung, die in diesem Bau steckt. Sie steht im Text der Veröffentlichung:
           # Ist sie neuer als die im Programm, holt es sich das Update beim Start von selbst.
           stand="$(sed -n 's/^export const EBM_STAND = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
           erstellt="$(sed -n 's/^export const EBM_ERSTELLT = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
           test -n "$stand" && test -n "$erstellt"
           echo "ebm=$stand (erstellt $erstellt)" >> "$GITHUB_OUTPUT"
+      - name: Entwurf der Veröffentlichung anlegen
+        # Die Bau-Rechner laden ihre Installer direkt in diesen Entwurf — ohne den Umweg über
+        # Artefakte, deren Speicherkontingent (500 MB, alle 6 bis 12 Stunden neu berechnet) schon
+        # zwei Bauten am Tag füllen. Dateien an einem Release zählen nicht dagegen. Ein Entwurf
+        # ist nicht öffentlich; der Dienst und das Programm sehen ihn nicht.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.vorsatz }}${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          KANAL: ${{ inputs.kanal || 'stabil' }}
+        run: |
+          # Entwürfe früherer, gescheiterter Läufe wegräumen; den eigenen (Wiederholung des Laufs) behalten.
+          vorhanden=""
+          while read -r id tag; do
+            [ -n "$id" ] || continue
+            if [ "$tag" = "$TAG" ]; then vorhanden=1; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id" && echo "Alter Entwurf $tag gelöscht."
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("programm-"))) | "\(.id) \(.tag_name)"')
+          if [ -z "$vorhanden" ]; then
+            # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
+            if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab --title "$titel" --notes "Im Bau."
+          fi
 
   bauen:
     needs: pruefen
@@ -88,7 +140,8 @@ jobs:
     timeout-minutes: 30
     env:
       PROGRAMM_VERSION: ${{ needs.pruefen.outputs.version }}
-      ZIFFERNLOTSE_DIENST: ${{ vars.ZIFFERNLOTSE_DIENST }}
+      ZIFFERNLOTSE_DIENST: ${{ needs.pruefen.outputs.dienst }}
+      ZIFFERNLOTSE_LIZENZ_ZUSATZ: ${{ needs.pruefen.outputs.lizenz_zusatz }}
       # Nichts signieren und nichts veröffentlichen, was electron-builder von selbst versuchen würde.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
@@ -196,6 +249,16 @@ jobs:
           rm -rf "$ziel"
           echo "Einzug und Übergabe in Ordnung (Info.plist $stempel)."
 
+      - name: Laufzeit des KI-Lotsen im Paket
+        # llama.cpp (node-llama-cpp) muss ausgepackt neben app.asar liegen, für genau diese Plattform —
+        # ohne die CUDA-Fassungen, die die Installationsdatei nur aufblähen würden.
+        run: |
+          ausgepackt="$(find ausgabe -type d -name 'app.asar.unpacked' | head -1)"
+          test -n "$ausgepackt"
+          ls "$ausgepackt/node_modules/@node-llama-cpp/"
+          if [ "${{ matrix.ziel }}" = "mac" ]; then test -d "$ausgepackt/node_modules/@node-llama-cpp/mac-arm64-metal/bins"; else test -d "$ausgepackt/node_modules/@node-llama-cpp/win-x64/bins"; fi
+          if ls "$ausgepackt/node_modules/@node-llama-cpp/" | grep -q cuda; then echo "CUDA-Fassung im Paket"; exit 1; fi
+
       - name: Probe der Aktualisierung im Fenster
         # Das echte Programm gegen einen Nachbau des Produktdienstes: Klick auf
         # „Update installieren", und die Leiste muss jeden Schritt zeigen (programm/probe.cjs).
@@ -204,7 +267,7 @@ jobs:
           grep -q "PROBE: in Ordnung" probe.log
           ZL_PROBE_FEHLER=1 npx electron probe.cjs 2>&1 | tee probe2.log | grep -E "LEISTE|KLICK|PROBE" || true
           grep -q "PROBE: in Ordnung" probe2.log
-          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz eintragen, KI fragen — dann Neustart mit demselben
+          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz vom Dienst — dann Neustart mit demselben
           # Datenordner: Die Einträge müssen noch da sein, und „Werte zurücksetzen" leert sie.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/ziffernprobe"; rm -rf "$ZL_PROBE_ORDNER"
           npx electron probe-ziffern.cjs 2>&1 | tee probe3.log | grep -E "^gut|^FEHLT|PROBE" || true
@@ -215,12 +278,57 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/lizenzprobe"; rm -rf "$ZL_PROBE_ORDNER"
           ZL_PROBE_ABGELAUFEN=1 npx electron probe-ziffern.cjs 2>&1 | tee probe6.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE ZIFFERN: in Ordnung" probe6.log
-          # Gespeicherte Probeabrechnungen, zulässige Auswahlen, neuer EBM — drei Starts mit demselben Datenordner.
+          # Gespeicherte CON-Pakete, zulässige Auswahlen, neuer EBM — drei Starts mit demselben Datenordner.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/speicherprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           for phase in 1 2 3; do
             ZL_PROBE_PHASE=$phase npx electron probe-speicher.cjs 2>&1 | tee "probe5-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
             grep -q "PROBE SPEICHER: in Ordnung" "probe5-$phase.log"
           done
+          # CON-Pakete: Migration, Validierung, Upload → Aktivieren → Prüfung → Vergleich — drei Starts mit demselben Datenordner.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/paketprobe"; rm -rf "$ZL_PROBE_ORDNER" "$ZL_PROBE_ORDNER-vorlagen"; mkdir -p "$ZL_PROBE_ORDNER"
+          for phase in 1 2 3; do
+            ZL_PROBE_PHASE=$phase npx electron probe-pakete.cjs 2>&1 | tee "probe8-$phase.log" | grep -E "^gut|^FEHLT|PROBE" || true
+            grep -q "PROBE PAKETE $phase: in Ordnung" "probe8-$phase.log"
+          done
+          # Reiter „Vorhaltepauschale": Kriterien aus der aktiven Version, Angaben der Praxis, Quartalswahl.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/vorhalteprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-vorhalte.cjs 2>&1 | tee probe9.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE VORHALTE: in Ordnung" probe9.log
+          # Reiter „Prüfzeiten GKV": Profile je Arzt, Filter, Diagramme, Überschreitungen.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/pruefzeitprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-pruefzeiten.cjs 2>&1 | tee probe10.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE PRUEFZEITEN: in Ordnung" probe10.log
+          # Reiter „Fällig-Liste" und „Bilanz": Liste, Filter, Ausblenden, Weg in die Zifferneingabe; Bilanz über zwei Versionen.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/faelligprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-faellig.cjs 2>&1 | tee probe13.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE FAELLIG: in Ordnung" probe13.log
+          # Ärzte und LANR: direkte Aufrufe der Schnittstelle, Prüfziffer, Leiste in jedem Reiter, Änderung ohne Neustart.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/lanrprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-lanr.cjs 2>&1 | tee probe12.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE LANR: in Ordnung" probe12.log
+          # Fehler melden: Käfer, Bildschirmfoto mit abgedeckten Namen, Pfeil, Senden an einen Nachbau des Dienstes.
+          npx electron probe-meldung.cjs 2>&1 | tee probe7.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE MELDUNG: in Ordnung" probe7.log
+          # Neuerungen nach einem Update: Karte, Tour, Überspringen (probe-neuerungen.cjs).
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/neuerungsprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-neuerungen.cjs 2>&1 | tee probe11.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE NEUERUNGEN: in Ordnung" probe11.log
+          # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden, zweite Praxis am selben Rechner (probe-konto.cjs).
+          npx electron probe-konto.cjs 2>&1 | tee probe14.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14.log
+          # Daten je Konto: Ein Bestand von früher zieht in den Ordner des angemeldeten Kontos, eine andere Praxis sieht ihn nicht.
+          ZL_PROBE_PHASE=alt npx electron probe-konto.cjs 2>&1 | tee probe14b.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14b.log
+          # Ein Arzt je Login: Arzt aus dem Konto rechts oben, Einstellungen nur Anzeige, Prüfzeiten nur die eigene LANR, zweiter Arzt am selben Rechner.
+          npx electron probe-arzt.cjs 2>&1 | tee probe17.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE ARZT: in Ordnung" probe17.log
+          # KI-Lotse: Sprachmodell laden (fortsetzen, Prüfsumme), Vorschlag erklären, übernehmen, nachfragen, entfernen (probe-ki.cjs).
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-ki.cjs 2>&1 | tee probe15.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe15.log
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe2"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          ZL_PROBE_PHASE=pruefsumme npx electron probe-ki.cjs 2>&1 | tee probe16.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe16.log
 
       - name: Probe der stillen Einrichtung (Windows)
         if: matrix.ziel == 'win'
@@ -255,17 +363,23 @@ jobs:
           Get-Process -Name 'Ziffernlotse' -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host 'Stille Einrichtung und Update in Ordnung.'
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.ziel }}
-          if-no-files-found: error
-          # Nur die Übergabe an „veroeffentlichen“; die Dateien liegen danach im Release.
-          # Ein Tag genügt, sonst ist der Speicher für Artefakte nach wenigen Bauten voll.
-          retention-days: 1
-          path: |
-            programm/ausgabe/Ziffernlotse-Setup.exe
-            programm/ausgabe/Ziffernlotse-AppleSilicon.dmg
-            programm/ausgabe/Ziffernlotse-AppleSilicon.zip
+      - name: Installer in den Entwurf der Veröffentlichung laden
+        # Direkt ins Release statt als Artefakt (siehe „Entwurf der Veröffentlichung anlegen").
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
+        run: |
+          if [ "${{ matrix.ziel }}" = "win" ]; then dateien="Ziffernlotse-Setup.exe"; else dateien="Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip"; fi
+          for name in $dateien; do
+            datei="ausgabe/$name"
+            test -f "$datei" || { echo "$datei fehlt."; exit 1; }
+            for versuch in 1 2 3 4; do
+              if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
+              if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
+              sleep 15
+            done
+          done
 
   veroeffentlichen:
     needs: [pruefen, bauen]
@@ -273,32 +387,34 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.pruefen.outputs.version }}
       EBM: ${{ needs.pruefen.outputs.ebm }}
+      TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
+      KANAL: ${{ inputs.kanal || 'stabil' }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dateien
-          merge-multiple: true
-      - name: Veröffentlichung anlegen
+      - name: Veröffentlichen
         run: |
-          ls -la dateien
+          # Beide Bau-Rechner sind fertig: Im Entwurf müssen alle drei Dateien liegen.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > vorhanden.txt
+          cat vorhanden.txt
+          for name in Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip; do
+            grep -qx "$name" vorhanden.txt || { echo "Im Entwurf fehlt $name."; exit 1; }
+          done
           # Prüfsummen der Dateien, mit denen sich das Programm selbst aktualisiert. Sie
           # stehen im Text der Veröffentlichung; die Webanwendung reicht sie an das Programm weiter.
+          mkdir dateien
+          for versuch in 1 2 3 4; do
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dateien --clobber -p Ziffernlotse-Setup.exe -p Ziffernlotse-AppleSilicon.zip; then break; fi
+            if [ "$versuch" = 4 ]; then echo "Herunterladen der Dateien ist viermal gescheitert."; exit 1; fi
+            sleep 15
+          done
           cd dateien
           summen="$(sha256sum Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.zip | awk '{printf "%s\"%s\":\"%s\"", (NR>1?",":""), $2, $1}')"
           cd ..
           printf 'Programm zur lokalen Prüfung der Probeabrechnung. Gebaut aus %s.\nHerunterladen über die Website des Produkts.\n\nEBM-Stand: %s\nPrüfsummen: {%s}\n' "$GITHUB_SHA" "$EBM" "$summen" > notiz.md
           cat notiz.md
-          # Erst als Entwurf, dann die Dateien (mit Wiederholung), zuletzt veröffentlichen:
-          # So ist nie eine Fassung sichtbar, der eine Datei fehlt.
-          gh release create "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Ziffernlotse $VERSION" --notes-file notiz.md
-          for datei in dateien/Ziffernlotse-Setup.exe dateien/Ziffernlotse-AppleSilicon.dmg dateien/Ziffernlotse-AppleSilicon.zip; do
-            for versuch in 1 2 3 4; do
-              if gh release upload "programm-v$VERSION" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
-              if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
-              sleep 15
-            done
-          done
-          gh release edit "programm-v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          # Erst jetzt wird aus dem Entwurf eine Veröffentlichung: So ist nie eine Fassung sichtbar, der eine Datei fehlt.
+          if [ "$KANAL" = "beta" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --prerelease
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --latest
+          fi

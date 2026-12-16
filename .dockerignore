@@ -1,0 +1,17 @@
+# Nur, was der Produktdienst braucht: src/, kern/, public/ und die Konfiguration.
+.git
+.github
+node_modules
+.next
+.daten
+.env
+.env*
+!.env.example
+*.pem
+lizenz-privat*
+/programm
+/werkzeuge
+/deploy
+/docs
+Dockerfile
+.dockerignore

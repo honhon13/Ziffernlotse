@@ -1,5 +1,7 @@
 import 'server-only'
+import type { Meldungsart, Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from './db'
+import type { GespeicherterTarif } from '@kern/produkt/tarife'
 
 /** Lesen für die Seiten des Adminbereichs. Schreiben steht in `app/admin/aktionen.ts`. */
 
@@ -29,17 +31,26 @@ export interface Kunde {
   test_plattform: string | null
   test_downloads: number
   kontakt_erlaubt: boolean
+  /** Deaktivierte Kunden bleiben gespeichert, zählen aber nirgends mit. */
+  aktiv: boolean
+  /** Monatliche Gebühr in Cent (9900 die Lizenz; 5000/8000 frühere Tarife Basis/Pro); zählt nur bei Status „kunde" und aktiv. */
+  gebuehr_monat_cent: number | null
+  /** Ein Login, ein Arzt: Name und LANR am Konto (`null` ohne Konto, leer = noch nicht eingetragen). */
+  arzt_name: string | null
+  arzt_lanr: string | null
 }
 
 export interface LizenzZeile {
   nr: string
   kunde_id: number | null
   praxis: string | null
-  tarif: 'basis' | 'pro'
+  /** `lizenz`; ältere Lizenzen `basis` oder `pro` (vor der Umstellung auf eine Lizenz). */
+  tarif: GespeicherterTarif
   bis: string
   ausgestellt: string
   region: string
-  quelle: 'paddle' | 'manuell'
+  /** `test`: Testlizenz von der Website (Formular zur Testversion). */
+  quelle: 'paddle' | 'manuell' | 'test'
   abo: string | null
   abo_status: string | null
   kuendigung_zum: string | null
@@ -94,7 +105,9 @@ export const lizenzenVon = (kundeId: number) => zeilen<LizenzZeile>(`${LIZENZ_SQ
 
 const KUNDE_SQL = `
   SELECT k.*, (SELECT count(*)::int FROM lizenzen l WHERE l.kunde_id = k.id) AS lizenzen,
-         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis
+         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis,
+         (SELECT ko.arzt_name FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_name,
+         (SELECT ko.arzt_lanr FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_lanr
   FROM kunden k`
 
 export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
@@ -103,7 +116,7 @@ export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
   if (suche) {
     werte.push(`%${suche.replace(/[%_\\]/g, (z) => `\\${z}`)}%`)
     const n = werte.length
-    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n})`)
+    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n} OR EXISTS (SELECT 1 FROM konten ko WHERE ko.kunde_id = k.id AND (ko.arzt_name ILIKE $${n} OR ko.arzt_lanr ILIKE $${n})))`)
   }
   if (status) {
     werte.push(status)
@@ -169,3 +182,49 @@ export async function naechsteNummer(jahr: number): Promise<string> {
   const z = await zeile<{ hoechste: number | null }>(`SELECT max(substring(nr from ${vorsatz.length + 1})::int) AS hoechste FROM lizenzen WHERE nr ~ $1`, [`^${vorsatz}[0-9]{4}$`])
   return `${vorsatz}${String((z?.hoechste ?? 0) + 1).padStart(4, '0')}`
 }
+
+export interface MeldungZeile {
+  id: number
+  angelegt: Date
+  art: Meldungsart
+  status: Meldungsstatus
+  text: string
+  /** Ob die Meldung mit Bild kam — das Bild selbst kann inzwischen gelöscht sein. */
+  hatte_bild: boolean
+  hat_bild: boolean
+  /** Nur in `ladeMeldung` geladen — die Liste braucht das Bild nicht. */
+  bild?: string | null
+  kontakt: string
+  lizenz_nr: string | null
+  praxis: string
+  kunde_id: number | null
+  umgebung: string
+  notiz: string
+  geaendert: Date
+  abgeschlossen: Date | null
+}
+
+const MELDUNG_SQL = (mitBild: boolean) => `
+  SELECT m.id, m.angelegt, m.art, m.status, m.text, m.hatte_bild, (m.bild IS NOT NULL) AS hat_bild, m.kontakt, m.lizenz_nr,
+         COALESCE(NULLIF(m.praxis, ''), k.praxis, '') AS praxis, l.kunde_id, m.umgebung, m.notiz, m.geaendert, m.abgeschlossen${mitBild ? ', m.bild' : ''}
+  FROM meldungen m
+  LEFT JOIN lizenzen l ON l.nr = m.lizenz_nr
+  LEFT JOIN kunden k ON k.id = l.kunde_id`
+
+/** Meldungen, neueste zuerst. Status `offen` heißt: neu oder in Arbeit. */
+export function ladeMeldungen(status = '', art = ''): Promise<MeldungZeile[]> {
+  const bedingungen: string[] = []
+  const werte: string[] = []
+  if (status === 'offen') bedingungen.push(`m.status IN ('neu', 'arbeit')`)
+  else if (status) {
+    werte.push(status)
+    bedingungen.push(`m.status = $${werte.length}`)
+  }
+  if (art) {
+    werte.push(art)
+    bedingungen.push(`m.art = $${werte.length}`)
+  }
+  return zeilen<MeldungZeile>(`${MELDUNG_SQL(false)} ${bedingungen.length ? `WHERE ${bedingungen.join(' AND ')}` : ''} ORDER BY m.angelegt DESC, m.id DESC LIMIT 500`, werte)
+}
+export const ladeMeldung = (id: number) => zeile<MeldungZeile>(`${MELDUNG_SQL(true)} WHERE m.id = $1`, [id])
+export const zaehleMeldungen = () => zeilen<{ status: Meldungsstatus; art: Meldungsart; anzahl: number }>('SELECT status, art, count(*)::int AS anzahl FROM meldungen GROUP BY status, art')

@@ -8,21 +8,34 @@ import {
   hinweistext,
 } from '../../kern/kvabrechnung/konfiguration'
 import { dekodiereKvdt, leseKvdt } from '../../kern/kvabrechnung/kvdt'
-import { baueBestand, fehlendeVorquartale, juengstesQuartal, pruefe, type Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
+import { baueBestand, fehlendeVorquartale, pruefe, type Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import { quartalAlsText, quartalsbeginn, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import { REGELN, regel } from '../../kern/kvabrechnung/regeln'
 import type { Dateiinhalt, Hinweis, Hinweiskategorie, Quartal } from '../../kern/kvabrechnung/typen'
 import { imZeitraum, tageAusgeschrieben, tagetext, tagvorsatz } from '../../kern/kvabrechnung/leistungstage'
-import { SUCHGRUND_TEXT, suchePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
-import { dateistandText, waehleDateien } from '../../kern/kvabrechnung/dateiwahl'
+import { geburtstext, namenstext, personentext, SUCHGRUND_TEXT, suchePersonen, trifftPerson, vergleichePersonen, type Suchperson } from '../../kern/kvabrechnung/personensuche'
+import { zeitraumText, type ConPaket } from '../../kern/kvabrechnung/conpaket'
 import { ebmWechsel } from '../../kern/kvabrechnung/programmoberflaeche'
 import { EBM_ERSTELLT, EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
 import { h } from './dom'
 import { reiter, sichtbareReiter, startreiter, type Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
 import { aendereEinstellungen, e as einstellungen, einstellungsansicht, ladeEinstellungen } from './einstellungen'
 import { seitenleiste, type Ansicht } from './seitenleiste'
-import { einrichtungsfenster, gesperrt, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
+import { einrichtungsfenster, gesperrt, l as lizenz, ladeLizenz, lizenzleiste, sperrseite } from './lizenz'
+import { richteMeldungEin } from './meldung'
+import { k as konto, ladeKonto, maskeZeigen, richteAutoSperreEin, sperreJetzt, willkommensmaske } from './konto'
+import { dateiuploadAnsicht, paketdatum, uploadkarte, vergissVergleich } from './dateiupload'
+import type { Paketstand } from './bruecke'
 import { ladeZiffern, ziffernansicht } from './ziffern'
+import { vorhalteansicht } from './vorhaltepauschale'
+import { pruefzeitansicht, waehlePruefzeiten } from './pruefzeiten'
+import { faelligansicht } from './faellig'
+import { bilanzansicht, vergissBilanz } from './bilanz'
+import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
+import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
+import { aerztekarte, angemeldeterArzt, arztAusKonto, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
+import { zeigeNeuerungen } from './neuerungen'
+import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
 
 /**
@@ -34,16 +47,17 @@ import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
  * soll klein bleiben und ohne Netz gebaut und geprüft werden können.
  *
  * ── Was auf dem Rechner bleibt ──────────────────────────────────────────────
- * Alles. Die Datei wird gelesen und wieder vergessen, sobald das Fenster
- * schließt. Dauerhaft merkt sich das Programm die Haken „erledigt" — im
- * eigenen Datenordner auf diesem Rechner, als Kennung aus Regel,
- * Patientennummer, Quartal und Ziffer — und die Einträge der Zifferneingabe
- * (`ziffern.ts`): Ziffer, Tag und Anzahl, ohne Patientenbezug.
+ * Alles. Die Probeabrechnungen kommen als CON-Pakete über den Reiter
+ * „Dateiupload" (`dateiupload.ts`); jeder Upload ist eine Version, genau eine
+ * ist aktiv, und nur gegen sie läuft die Prüfung hier. Dauerhaft merkt sich
+ * das Programm die Haken „erledigt" — je Version, im Datenordner auf diesem
+ * Rechner (`pakete.cjs`), als Kennung aus Regel, Patientennummer, Quartal und
+ * Ziffer — und die Einträge der Zifferneingabe (`ziffern.ts`): Ziffer, Tag und
+ * Anzahl, ohne Patientenbezug.
  *
- * Auf Wunsch (Einstellungen, Standard: ja) bewahrt das Programm außerdem die
- * geladenen Probeabrechnungen selbst auf — je Quartal die jüngste Fassung,
- * im Datenordner dieses Rechners (`dienste.cjs`). Das sind die einzigen
- * Patientendaten, die es speichert.
+ * Auf Wunsch (Einstellungen, Standard: ja) liegen die Versionen auf der
+ * Platte; sonst nur im Arbeitsspeicher, bis das Programm schließt. Ihre
+ * Dateien sind die einzigen Patientendaten, die es speichert.
  */
 
 declare const PROGRAMM_VERSION: string
@@ -66,9 +80,6 @@ interface GeleseneDatei {
   name: string
   geaendert: number
   inhalt: Dateiinhalt
-  /** Die Datei selbst — zum Speichern auf diesem Rechner. */
-  daten: Uint8Array
-  /** Für `waehleDateien`. */
   quartale: readonly Quartal[]
 }
 
@@ -97,8 +108,12 @@ const zustand = {
   kopiert: false,
   kopierfehler: false,
   suche: '',
-  /** Was beim Laden auffiel: ersetzte und nicht übernommene Fassungen. */
-  dateimeldungen: [] as string[],
+  /** Die Versionen (CON-Pakete) und welche aktiv ist — vom Hauptprozess. */
+  stand: null as Paketstand | null,
+  /** Die aktive Version, deren Dateien geladen sind. */
+  aktiv: null as ConPaket | null,
+  /** Einmal nach dem Update: Die bisherigen Probeabrechnungen sind jetzt Version v01. */
+  migration: null as string | null,
   /** Filter nach Leistungstag (`JJJJ-MM-TT`); leer heißt offen. */
   von: '',
   bis: '',
@@ -111,10 +126,12 @@ const zustand = {
   /** Das Programm ist eben in den Ordner „Programme" gezogen — woher? */
   umzug: null as 'abbild' | 'kopie' | null,
   liest: false,
-  erledigt: ladeErledigt(),
+  /** Haken „erledigt" der aktiven Version. */
+  erledigt: new Set<string>(),
 }
 
-function ladeErledigt(): Set<string> {
+/** Die Haken aus der Zeit vor den CON-Paketen — sie gehen bei der Migration an Version v01. */
+function ladeAlteHaken(): Set<string> {
   try {
     const roh: unknown = JSON.parse(localStorage.getItem(MERKER) ?? '[]')
     return new Set(Array.isArray(roh) ? roh.filter((x): x is string => typeof x === 'string') : [])
@@ -122,11 +139,20 @@ function ladeErledigt(): Set<string> {
     return new Set()
   }
 }
-function merkeErledigt(): void {
-  try {
-    localStorage.setItem(MERKER, JSON.stringify([...zustand.erledigt]))
-  } catch {
-    /* Ohne Speicher gelten die Haken bis zum Schließen. */
+/** Setzt oder nimmt Haken — gespeichert bei der aktiven Version. */
+function hake(schluessel: string[], an: boolean): void {
+  for (const s of schluessel) {
+    if (an) zustand.erledigt.add(s)
+    else zustand.erledigt.delete(s)
+  }
+  const id = zustand.aktiv?.id
+  if (id) {
+    void window.ziffernlotse?.pakete.setzeErledigt(id, schluessel, an).then((antwort) => {
+      if (!antwort.ok) {
+        zustand.fehler = 'Der Haken ließ sich nicht speichern. Er gilt, bis das Programm schließt.'
+        zeichne()
+      }
+    })
   }
 }
 
@@ -135,58 +161,7 @@ function rechne(): void {
   zustand.hinweise = zustand.bestand ? pruefe(zustand.bestand, zustand.gewaehlt, einstellungen.werte.profil) : []
 }
 
-/** Liest eine Datei; `null`, wenn sie keine Probeabrechnung ist. */
-function leseDatei(name: string, geaendert: number, daten: Uint8Array): GeleseneDatei | null {
-  try {
-    const inhalt = leseKvdt(dekodiereKvdt(daten))
-    return { name, geaendert, inhalt, daten, quartale: inhalt.quartale }
-  } catch {
-    return null
-  }
-}
-
-/**
- * Nimmt neue Dateien zu den geladenen dazu und behält je Quartal die jüngste
- * Fassung (`dateiwahl.ts`). Was weicht, wird auch auf der Platte entfernt; was
- * neu bleibt, wird gespeichert — sofern die Einstellung das will.
- */
-function uebernimm(neue: GeleseneDatei[], vomSpeicher = false): void {
-  const { behalten, verdraengt } = waehleDateien([...zustand.dateien, ...neue])
-  // Zwei Fassungen desselben Namens können nicht nebeneinander gespeichert werden: Die jüngere bleibt.
-  const jeName = new Map<string, GeleseneDatei>()
-  for (const d of behalten) jeName.set(d.name, d)
-  const bleibt = behalten.filter((d) => jeName.get(d.name) === d)
-
-  zustand.dateimeldungen = verdraengt.map(({ datei, durch }) => {
-    const quartale = datei.quartale.map(quartalAlsText).join(', ')
-    return neue.includes(datei)
-      ? `„${datei.name}“ (Stand ${dateistandText(datei.name, datei.geaendert)}) ist älter als die vorhandene Fassung von ${quartale} (Stand ${dateistandText(durch.name, durch.geaendert)}) und wurde nicht übernommen.`
-      : `${quartale}: Die neuere Fassung vom ${dateistandText(durch.name, durch.geaendert)} ersetzt die vom ${dateistandText(datei.name, datei.geaendert)}.`
-  })
-
-  const bruecke = window.ziffernlotse
-  if (bruecke && einstellungen.werte.abrechnungenSpeichern && !vomSpeicher) {
-    const weg = zustand.dateien.filter((d) => !bleibt.includes(d) && !bleibt.some((x) => x.name === d.name)).map((d) => d.name)
-    void (async () => {
-      if (weg.length > 0) await bruecke.abrechnungen.loesche(weg)
-      for (const d of bleibt.filter((x) => neue.includes(x))) {
-        const antwort = await bruecke.abrechnungen.speichere({ name: d.name, geaendert: d.geaendert, daten: d.daten })
-        if (!antwort.ok) {
-          zustand.fehler = antwort.meldung ?? 'Die Probeabrechnung ließ sich nicht speichern.'
-          zeichne()
-        }
-      }
-    })().catch(() => {
-      zustand.fehler = 'Die Probeabrechnungen ließen sich nicht speichern. Sie gelten, bis das Programm schließt.'
-      zeichne()
-    })
-  }
-
-  zustand.dateien = bleibt
-  const quartale = [...new Set(zustand.dateien.flatMap((d) => d.inhalt.quartale))].sort()
-  // Geprüft wird immer das jüngste geladene Quartal; alle älteren sind Vorgeschichte.
-  const juengstes = juengstesQuartal(quartale)
-  zustand.gewaehlt = juengstes ? [juengstes] : []
+function setzeAnsichtZurueck(): void {
   zustand.filter.clear()
   zustand.patient = null
   zustand.suche = ''
@@ -194,55 +169,88 @@ function uebernimm(neue: GeleseneDatei[], vomSpeicher = false): void {
   zustand.bis = ''
   zustand.ganz.clear()
   zustand.offen.clear()
+}
+
+/** Liest eine Datei; `null`, wenn sie keine Probeabrechnung ist. */
+function leseDatei(name: string, geaendert: number, daten: Uint8Array): GeleseneDatei | null {
+  try {
+    const inhalt = leseKvdt(dekodiereKvdt(daten))
+    return { name, geaendert, inhalt, quartale: inhalt.quartale }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Lädt Stand und aktive Version aus dem Hauptprozess. Geprüft wird das
+ * jüngste Quartal der aktiven Version; die älteren sind Vorgeschichte.
+ */
+async function ladeAktive(): Promise<void> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return
+  try {
+    zustand.stand = await bruecke.pakete.stand()
+    const id = zustand.stand.aktiv
+    if (!id) {
+      zustand.aktiv = null
+      zustand.dateien = []
+      zustand.gewaehlt = []
+      zustand.erledigt = new Set()
+    } else {
+      const antwort = await bruecke.pakete.lade(id)
+      if (!antwort.ok) {
+        zustand.fehler = antwort.meldung
+        zustand.aktiv = null
+        zustand.dateien = []
+        zustand.gewaehlt = []
+      } else {
+        const wechsel = zustand.aktiv?.id !== antwort.paket.id
+        zustand.aktiv = antwort.paket
+        zustand.erledigt = new Set(antwort.erledigt)
+        if (wechsel) {
+          zustand.dateien = antwort.dateien.flatMap((d) => leseDatei(d.name, d.geaendert, d.daten) ?? [])
+          zustand.gewaehlt = [antwort.paket.bis]
+          zustand.fehler = null
+          setzeAnsichtZurueck()
+        }
+      }
+    }
+  } catch {
+    zustand.fehler = 'Die CON-Pakete ließen sich nicht laden.'
+  }
   rechne()
 }
 
-async function lies(auswahl: FileList | File[]): Promise<void> {
-  const liste = [...auswahl].filter((d) => d.size > 0)
-  if (liste.length === 0) return
-  zustand.fehler = null
+/** Beim Start: bisherige Probeabrechnungen einmal als Version v01 übernehmen, dann die aktive Version laden. */
+async function ladePakete(): Promise<void> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return
   zustand.liest = true
   zeichne()
-
-  const gelesen: GeleseneDatei[] = []
-  for (const datei of liste) {
-    const eine = leseDatei(datei.name, datei.lastModified, new Uint8Array(await datei.arrayBuffer()))
-    if (eine) gelesen.push(eine)
-    else zustand.fehler = `„${datei.name}“ ließ sich nicht lesen.`
+  try {
+    const alteHaken = ladeAlteHaken()
+    const m = await bruecke.pakete.migriere([...alteHaken])
+    if (m.ok && m.gespeichert && alteHaken.size > 0) localStorage.removeItem(MERKER)
+    if (!m.ok && m.meldung) zustand.fehler = m.meldung
+    await ladeAktive()
+    if (m.migriert && zustand.aktiv) zustand.migration = `Ihre bisher gespeicherten Probeabrechnungen sind jetzt die Version ${zustand.aktiv.bezeichnung} — samt Ihren Haken „erledigt“. Neue Dateien laden Sie ab jetzt im Reiter „Dateiupload“ hoch.`
+  } catch {
+    zustand.fehler = 'Die CON-Pakete ließen sich nicht laden.'
   }
-  if (gelesen.length > 0 && gelesen.every((d) => d.quartale.length === 0)) zustand.fehler = 'In den Dateien wurden keine Scheine gefunden. Sind es Probeabrechnungen (.CON)?'
-  uebernimm(gelesen.filter((d) => d.quartale.length > 0))
   zustand.liest = false
   zeichne()
 }
 
-/** Beim Start: die auf diesem Rechner gespeicherten Probeabrechnungen wieder laden. */
-async function ladeGespeicherteAbrechnungen(): Promise<void> {
-  const bruecke = window.ziffernlotse
-  if (!bruecke || !einstellungen.werte.abrechnungenSpeichern) return
-  try {
-    const gespeichert = await bruecke.abrechnungen.lade()
-    if (gespeichert.length === 0) return
-    const gelesen = gespeichert.flatMap((d) => leseDatei(d.name, d.geaendert, d.daten) ?? [])
-    uebernimm(gelesen.filter((d) => d.quartale.length > 0), true)
-    zustand.dateimeldungen = []
+/** Einstellungen → Daten: alle Versionen entfernen — auch die gespeicherten. */
+function entfernePakete(): void {
+  void (async () => {
+    await window.ziffernlotse?.pakete.loescheAlle().catch(() => {})
+    vergissVergleich()
+    zustand.aktiv = null
+    zustand.patient = null
+    await ladeAktive()
     zeichne()
-  } catch {
-    zustand.fehler = 'Die gespeicherten Probeabrechnungen ließen sich nicht laden.'
-    zeichne()
-  }
-}
-
-/** Entfernt alle geladenen Probeabrechnungen — auch die gespeicherten. */
-function entferneAbrechnungen(): void {
-  zustand.dateien = []
-  zustand.gewaehlt = []
-  zustand.fehler = null
-  zustand.patient = null
-  zustand.dateimeldungen = []
-  void window.ziffernlotse?.abrechnungen.loescheAlle().catch(() => {})
-  rechne()
-  zeichne()
+  })()
 }
 
 interface Zeile {
@@ -260,7 +268,7 @@ function zeilen(): Zeile[] {
     if (!r) return []
     const name = namen?.get(hinweis.patientennummer)
     const person = hinweis.patientennummer
-      ? [hinweis.patientennummer, name ? [name.name, name.vorname].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ')
+      ? [hinweis.patientennummer, personentext(name)].filter(Boolean).join(' · ')
       : 'Ganze Praxis'
     return [{ hinweis, kategorie: r.kategorie, cent: centVon(hinweis.punkte, hinweis.quartal), person, erledigt: zustand.erledigt.has(hinweis.schluessel) }]
   })
@@ -270,7 +278,7 @@ function zeilen(): Zeile[] {
 function zeilenImBlick(): Zeile[] {
   const gesucht = zustand.suche.trim().toLowerCase()
   return zeilen().filter(
-    (z) => imZeitraum(z.hinweis, zustand.von, zustand.bis) && (!gesucht || z.person.toLowerCase().includes(gesucht) || z.hinweis.gop.includes(gesucht))
+    (z) => imZeitraum(z.hinweis, zustand.von, zustand.bis) && (!gesucht || (z.hinweis.patientennummer ? trifftPerson(z.hinweis.patientennummer, zustand.bestand?.namen.get(z.hinweis.patientennummer), gesucht) : z.person.toLowerCase().includes(gesucht)) || z.hinweis.gop.includes(gesucht))
   )
 }
 
@@ -329,7 +337,7 @@ function fortschritt(imBlick: Zeile[]): HTMLElement {
 
 function speichereCsv(): void {
   const feld = (wert: string) => `"${wert.replaceAll('"', '""')}"`
-  const kopf = ['Art', 'Ziffer', 'Datum', 'Datum ist', 'Patientennummer', 'Name', 'Quartal', 'Hinweis', 'Regel', 'Fundstelle', 'Betrag (Näherung, Euro)', 'Erledigt']
+  const kopf = ['Art', 'Ziffer', 'Datum', 'Datum ist', 'Patientennummer', 'Name', 'Geburtsdatum', 'Quartal', 'Hinweis', 'Regel', 'Fundstelle', 'Betrag (Näherung, Euro)', 'Erledigt']
   const namen = zustand.bestand?.namen
   const daten = zeilen().map((z) => {
     const r = regel(z.hinweis.regel)
@@ -340,7 +348,8 @@ function speichereCsv(): void {
       feld(tageAusgeschrieben(z.hinweis)),
       feld(z.hinweis.tage?.length ? tagvorsatz(z.hinweis) : ''),
       z.hinweis.patientennummer ? `="${z.hinweis.patientennummer.replaceAll('"', '')}"` : feld('Praxisweit'),
-      feld(name ? [name.name, name.vorname].filter(Boolean).join(', ') : ''),
+      feld(namenstext(name)),
+      feld(geburtstext(name?.geburtsdatum)),
       feld(quartalAlsText(z.hinweis.quartal)),
       feld(hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
       feld(r?.titel ?? z.hinweis.regel),
@@ -374,10 +383,16 @@ function zeilenGruppen(): string[] {
 
 function wechsle(ansicht: Ansicht): void {
   zustand.ansicht = ansicht
+  // Halb Getipptes in der Karte „Ärztinnen und Ärzte“ gilt nicht über die Einstellungen hinaus.
+  if (ansicht !== 'einstellungen') vergissEntwuerfe()
   // Für „Beim Start öffnen: zuletzt benutzter Reiter".
   if (ansicht !== 'einstellungen') aendereEinstellungen({ ...einstellungen.werte, zuletzt: ansicht })
   zeichne()
   window.scrollTo(0, 0)
+  // Was sich an den Versionen geändert hat (Upload, Aktivierung, Vergleich), gilt sofort.
+  // Die Bilanz rechnet beim Öffnen neu: Haken und Versionen können sich geändert haben.
+  vergissBilanz()
+  if ((ansicht === 'pruefung' || ansicht === 'dateiupload' || ansicht === 'faellig' || ansicht === 'vorhaltepauschale' || ansicht === 'pruefzeiten') && window.ziffernlotse) void ladeAktive().then(() => zeichne())
 }
 
 const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h('h1', {}, reiter(id).titel), h('p', { class: 'fuss' }, reiter(id).hinweis))
@@ -387,125 +402,189 @@ const seitentitel = (id: Reiterkennung) => h('div', { class: 'seitentitel' }, h(
  * seinen in `programmoberflaeche.ts`) — TypeScript meldet, wenn einer fehlt.
  */
 const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[]; fenster?: HTMLDialogElement | null }> = {
+  dateiupload: () => ({
+    abschnitte: [
+      seitentitel('dateiupload'),
+      ...dateiuploadAnsicht({
+        stand: zustand.stand,
+        zeichne,
+        neuLaden: ladeAktive,
+        zurPruefung: () => wechsle('pruefung'),
+      }),
+    ],
+  }),
   pruefung: () => ({
     abschnitte: [
       seitentitel('pruefung'),
-      h(
-        'div',
-        { class: 'sicher' },
-        h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Alles bleibt auf diesem Rechner'), 'Die Probeabrechnung wird hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert werden — nur auf diesem Rechner — die Haken „erledigt“, die Zifferneingabe und, wenn eingeschaltet, die geladenen Probeabrechnungen. Nach außen geht die Frage, ob es eine neuere Fassung gibt — ohne Daten. Und, nur auf Knopfdruck in der Zifferneingabe, der Text einer KI-Frage.')
-      ),
-      dateikarte(),
+      zustand.migration ? migrationshinweis() : null,
+      paketkarte(),
       ergebnis(),
     ],
   }),
-  ziffern: () => ziffernansicht(zustand.bestand),
+  vorhaltepauschale: () => ({
+    abschnitte: [
+      seitentitel('vorhaltepauschale'),
+      ...vorhalteansicht({
+        bestand: zustand.bestand,
+        aktiv: zustand.aktiv !== null,
+        version: zustand.aktiv?.id ?? null,
+        region: einstellungen.werte.profil.region,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+        angaben: einstellungen.werte.praxisangaben,
+        zuDenEinstellungen: zuEinstellungsfeld,
+      }),
+    ],
+  }),
+  pruefzeiten: () => ({
+    abschnitte: [
+      seitentitel('pruefzeiten'),
+      ...pruefzeitansicht({
+        bestand: zustand.bestand,
+        aktiv: zustand.aktiv !== null,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+        zuDenAerzten,
+        // Für den Kalender: nur, was noch offen ist.
+        hinweise: zustand.hinweise.filter((x) => !zustand.erledigt.has(x.schluessel)),
+        region: einstellungen.werte.profil.region,
+        zurPruefung: (nummer) => {
+          wechsle('pruefung')
+          oeffnePatient(nummer)
+        },
+      }),
+    ],
+  }),
+  faellig: () => ({
+    abschnitte: [
+      seitentitel('faellig'),
+      ...faelligansicht({
+        bestand: zustand.bestand,
+        paket: zustand.aktiv,
+        profil: einstellungen.werte.profil,
+        ausgeblendet: zustand.stand?.faelligAus ?? [],
+        blende: blendeFaellig,
+        zeichne,
+        zumUpload: () => wechsle('dateiupload'),
+        zurZifferneingabe: () => wechsle('ziffern'),
+      }),
+    ],
+  }),
+  ziffern: () =>
+    ziffernansicht(zustand.bestand, zustand.aktiv, einstellungen.werte.profil, (quartal, lanr) => {
+      waehlePruefzeiten(quartal, lanr)
+      wechsle('pruefzeiten')
+    }),
+  bilanz: () => ({
+    abschnitte: [seitentitel('bilanz'), ...bilanzansicht({ tarifId: lizenz.stand?.tarif ?? null, zeichne, zumUpload: () => wechsle('dateiupload'), zurPruefung: () => wechsle('pruefung') })],
+  }),
   regelwerk: () => ({ abschnitte: [seitentitel('regelwerk'), regelwerk()] }),
 }
 
-function dateikarte(): HTMLElement {
-  const feld = h('input', {
-    type: 'file',
-    multiple: true,
-    accept: '.con,.CON',
-    hidden: true,
-    'aria-label': 'Probeabrechnungen auswählen',
-    change: (e) => {
-      const ziel = e.target as HTMLInputElement
-      if (ziel.files) void lies(ziel.files)
-      ziel.value = ''
-    },
-  })
-  const ablage = h(
-    'div',
-    {
-      class: 'ablage',
-      dragover: (e) => {
-        e.preventDefault()
-        ablage.classList.add('zieht')
-      },
-      dragleave: () => ablage.classList.remove('zieht'),
-      drop: (e) => {
-        e.preventDefault()
-        ablage.classList.remove('zieht')
-        const dateien = (e as DragEvent).dataTransfer?.files
-        if (dateien && !zustand.liest) void lies(dateien)
-      },
-    },
-    h('p', {}, zustand.liest ? 'Lese …' : '.CON-Dateien aus InterARZT hierher ziehen oder auswählen.'),
-    feld,
-    h('button', { class: 'knopf haupt', disabled: zustand.liest, click: () => feld.click() }, zustand.dateien.length > 0 ? 'Weitere Dateien hinzufügen' : 'Dateien auswählen'),
-    zustand.dateien.length > 0 &&
-      h(
-        'button',
-        {
-          class: 'knopf',
-          disabled: zustand.liest,
-          click: entferneAbrechnungen,
-        },
-        'Alle entfernen'
-      )
-  )
+/** Fällig-Liste: Vorschläge ausblenden oder wieder zeigen — sofort im Fenster, gespeichert im Hauptprozess. */
+function blendeFaellig(schluessel: string[], aus: boolean): void {
+  if (zustand.stand) {
+    const menge = new Set(zustand.stand.faelligAus ?? [])
+    for (const s of schluessel) {
+      if (aus) menge.add(s)
+      else menge.delete(s)
+    }
+    zustand.stand = { ...zustand.stand, faelligAus: [...menge] }
+  }
+  zeichne()
+  void window.ziffernlotse?.pakete.setzeFaelligAus(schluessel, aus).catch(() => {})
+}
 
-  const karte = h(
-    'section',
-    { class: 'karte dateien' },
-    h('h2', {}, '1 · Probeabrechnung laden'),
-    h('p', { class: 'hinweis' }, 'Das laufende Quartal und mindestens die drei Quartale davor — vier Dateien oder mehr. Geprüft wird immer nur das jüngste Quartal; die älteren sind die Vorgeschichte, mit der die Regeln zu Chronikerpauschale, Vorsorge-Fristen und Krankheitsfall urteilen.'),
-    ablage
-  )
-  if (zustand.fehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, zustand.fehler))
-  for (const meldung of zustand.dateimeldungen) karte.append(h('p', { class: 'vorschau', role: 'status' }, meldung))
+/** Reiter, die mit der aktiven Version rechnen — oben steht, welche es ist. */
+const VERSIONS_REITER: readonly Reiterkennung[] = ['pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern']
 
+/**
+ * Eine Zeile der Bezugsleiste: gegen welche Version der Reiter rechnet. Die
+ * Dateien selbst stehen nur im Reiter „Dateiupload“ — hier reicht der Name
+ * und der Weg dorthin.
+ */
+function versionsteil(id: Reiterkennung): HTMLElement | null {
+  const p = zustand.aktiv
+  if (!p || !VERSIONS_REITER.includes(id)) return null
   const b = zustand.bestand
-  if (b) {
-    const herkunft = new Map<Quartal, GeleseneDatei>()
-    for (const d of zustand.dateien) for (const q of d.inhalt.quartale) herkunft.set(q, d)
-    karte.append(
-      h(
-        'table',
-        {},
-        h('thead', {}, h('tr', {}, h('th', { class: 'b-quartal' }, 'Quartal'), h('th', {}, 'Datei'), h('th', { class: 'b-stand' }, 'Stand'), h('th', { class: 'zahl b-faelle' }, 'Fälle'), h('th', { class: 'b-pruefen' }, 'Rolle'))),
-        h(
-          'tbody',
-          {},
-          ...b.quartale.map((q) =>
-            h(
-              'tr',
-              {},
-              h('td', {}, h('b', {}, quartalAlsText(q))),
-              h('td', { class: 'dateiname' }, herkunft.get(q)?.name ?? ''),
-              h('td', { class: 'stand' }, herkunft.get(q) ? dateistandText(herkunft.get(q)!.name, herkunft.get(q)!.geaendert) : ''),
-              h('td', { class: 'zahl' }, b.faelleIm(q).length.toLocaleString('de-DE')),
-              h('td', {}, zustand.gewaehlt.includes(q) ? h('span', { class: 'rolle prueft' }, 'wird geprüft') : h('span', { class: 'rolle' }, 'Vorgeschichte'))
-            )
-          )
-        )
-      )
+  const geprueft = zustand.gewaehlt[0]
+  const wofuer =
+    id === 'pruefung' && geprueft && b
+      ? `geprüft wird ${quartalAlsText(geprueft)}${b.quartale.length > 1 ? `, davor ${b.quartale.length - 1} ${b.quartale.length === 2 ? 'Quartal' : 'Quartale'} Vorgeschichte` : ''}`
+      : `Quartale ${zeitraumText(p.von, p.bis)}`
+  return h(
+    'div',
+    { class: 'bezug-zeile', role: 'status', id: 'aktive-version', 'data-quartale': String(b?.quartale.length ?? 0), title: `hochgeladen am ${paketdatum(p)}` },
+    h('span', { class: 'was' }, h('span', { class: 'beschriftung' }, 'Aktive Version: '), h('b', { class: 'bezeichnung' }, p.bezeichnung), h('span', { class: 'fuss' }, ` · ${wofuer}`)),
+    h('button', { class: 'textknopf', id: 'version-wechseln', click: () => wechsle('dateiupload') }, 'Im Dateiupload wechseln')
+  )
+}
+
+/** Unter dem Titel jedes Reiters, der mit Daten rechnet: aktive Version und Ärzte — je eine Zeile mit Link dorthin, wo man es ändert. */
+function bezugsleiste(id: Reiterkennung): HTMLElement | null {
+  const version = versionsteil(id)
+  const lanr = LANR_REITER.includes(id) ? lanrleisteElement(id, lanrInDatei(), zuDenAerzten) : null
+  if (!version && !lanr) return null
+  // Fehlen die Ärzte, steht der Hinweis groß und für sich.
+  if (lanr && !lanr.classList.contains('bezug-zeile')) return h('div', { id: 'bezug' }, version ? h('div', { class: 'bezug' }, version) : null, lanr)
+  return h('div', { class: 'bezug', id: 'bezug' }, version, lanr)
+}
+
+function migrationshinweis(): HTMLElement {
+  return h(
+    'div',
+    { class: 'aktualisierung', role: 'status' },
+    h('div', {}, h('strong', {}, 'Neu: Reiter „Dateiupload“'), zustand.migration ?? ''),
+    h(
+      'button',
+      {
+        class: 'knopf',
+        click: () => {
+          zustand.migration = null
+          zeichne()
+        },
+      },
+      'Verstanden'
     )
+  )
+}
+
+/** Die Quartale der aktiven Version und ihre Rolle — oder, ohne aktive Version, der Weg zum Upload. */
+function paketkarte(): HTMLElement | null {
+  const karte = h('section', { class: 'karte dateien' })
+  if (zustand.fehler) karte.append(h('p', { class: 'fehler', role: 'alert' }, zustand.fehler))
+  if (!zustand.aktiv) {
+    karte.append(
+      h('h2', {}, zustand.liest ? 'Lade …' : 'Keine Version aktiv'),
+      zustand.liest
+        ? ''
+        : h(
+            'div',
+            { class: 'ohne-version', id: 'keine-version' },
+            h('p', {}, 'Geprüft wird immer die aktive Version eines CON-Pakets — die .con-Dateien der letzten 4 Quartale. Noch ist keine aktiv.'),
+            h('button', { class: 'knopf haupt', id: 'zum-upload', click: () => wechsle('dateiupload') }, 'Zum Dateiupload')
+          )
+    )
+    return karte
+  }
+
+  // Welche Version geprüft wird, steht in der Bezugsleiste; hier nur, was die Prüfung einschränkt.
+  const b = zustand.bestand
+  const hinweise: HTMLElement[] = []
+  if (b) {
     const fehlend = zustand.gewaehlt[0] ? fehlendeVorquartale(b, zustand.gewaehlt[0]) : []
     if (fehlend.length > 0) {
-      karte.append(
-        h('p', { class: 'warnung', role: 'status' }, `Für die Prüfung von ${quartalAlsText(zustand.gewaehlt[0])} fehlt die Vorgeschichte: ${fehlend.map(quartalAlsText).join(', ')}. Bitte diese ${fehlend.length === 1 ? 'Datei' : 'Dateien'} hinzufügen — bis dahin melden die Regeln, die zurückblicken (Chronikerpauschale, Vorsorge-Fristen, Krankheitsfall), weniger. Sie raten nicht.`)
+      hinweise.push(
+        h('p', { class: 'warnung', role: 'status' }, `Für die Prüfung von ${quartalAlsText(zustand.gewaehlt[0])} fehlt die Vorgeschichte: ${fehlend.map(quartalAlsText).join(', ')}. Bitte im Reiter „Dateiupload“ ein vollständiges CON-Paket hochladen — bis dahin melden die Regeln, die zurückblicken (Chronikerpauschale, Vorsorge-Fristen, Krankheitsfall), weniger. Sie raten nicht.`)
       )
-    } else if (zustand.gewaehlt[0]) {
-      karte.append(h('p', { class: 'erfolg' }, `Geprüft wird ${quartalAlsText(zustand.gewaehlt[0])} mit vollständiger Vorgeschichte (${b.quartale.length} Quartale geladen). Zu den älteren Quartalen gibt es keine Vorschläge.`))
     }
-    karte.append(
-      h(
-        'p',
-        { class: 'fuss oben' },
-        !window.ziffernlotse
-          ? ''
-          : einstellungen.werte.abrechnungenSpeichern
-            ? 'Die Dateien sind auf diesem Rechner gespeichert und beim nächsten Start wieder da. Eine neuere Fassung desselben Quartals ersetzt die gespeicherte. Abschalten und löschen: Einstellungen → Daten.'
-            : 'Die Dateien werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'
-      )
-    )
-    if (b.uebersprungen > 0) karte.append(h('p', { class: 'fuss oben' }, `${b.uebersprungen} Schein(e) aus Notfalldienst, Vertretung oder belegärztlicher Behandlung wurden nicht geprüft.`))
-    for (const w of new Set(b.warnungen)) karte.append(h('p', { class: 'fuss' }, w))
+    if (zustand.stand && !zustand.stand.speichert) hinweise.push(h('p', { class: 'fuss oben' }, 'Die Versionen werden nicht gespeichert — nach dem Schließen sind sie weg (Einstellungen → Daten).'))
+    if (b.uebersprungen > 0) hinweise.push(h('p', { class: 'fuss oben' }, `${b.uebersprungen} Schein(e) aus Notfalldienst, Vertretung oder belegärztlicher Behandlung wurden nicht geprüft.`))
+    for (const w of new Set(b.warnungen)) hinweise.push(h('p', { class: 'fuss' }, w))
   }
+  if (!zustand.fehler && hinweise.length === 0) return null
+  karte.classList.add('eng')
+  karte.append(...hinweise)
   return karte
 }
 
@@ -514,11 +593,8 @@ function ergebnis(): HTMLElement | null {
   const alle = zeilen()
   const imBlick = zeilenImBlick()
   const sichtbar = imBlick.filter((z) => zustand.erledigteZeigen || !z.erledigt)
-  const karte = h(
-    'section',
-    {},
-    h('div', { class: 'karte eng' }, h('h2', {}, '2 · Optimierung der Ziffern'), h('p', { class: 'hinweis ohne' }, `${alle.length.toLocaleString('de-DE')} Vorschläge für ${zustand.gewaehlt.map(quartalAlsText).join(', ')} — rot entfernen, grün fehlt, gelb prüfen, lila Potenzial.`))
-  )
+  // Was geprüft wird, steht in der Bezugsleiste; die Kacheln darunter zählen die Vorschläge.
+  const karte = h('section', { class: 'pruefergebnis', id: 'pruefergebnis', 'aria-label': `${alle.length.toLocaleString('de-DE')} Vorschläge für ${zustand.gewaehlt.map(quartalAlsText).join(', ')}` })
   if (alle.length === 0) {
     karte.append(h('p', { class: 'karte' }, 'Die Prüfung hat nichts zu beanstanden und nichts vorzuschlagen.'))
     return karte
@@ -529,6 +605,8 @@ function ergebnis(): HTMLElement | null {
     return { anzahl: z.length, cent: z.reduce((s, x) => s + x.cent, 0) }
   }
 
+  // Eine Zeile Gesamtstand, darunter die Kacheln: Sie zählen je Art und sind zugleich der Filter.
+  karte.append(fortschritt(imBlick))
   karte.append(
     h(
       'div',
@@ -542,6 +620,7 @@ function ergebnis(): HTMLElement | null {
           {
             class: `kachel ${k}${zustand.filter.size > 0 && !aktiv ? ' blass' : ''}`,
             'aria-pressed': String(aktiv),
+            title: `${KATEGORIE_ERKLAERUNG[k]} Antippen zeigt nur diese Art.`,
             click: () => {
               if (aktiv) zustand.filter.delete(k)
               else zustand.filter.add(k)
@@ -551,12 +630,11 @@ function ergebnis(): HTMLElement | null {
           h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
           h('span', { class: 'zahl' }, s.anzahl.toLocaleString('de-DE')),
           h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag'),
-          st.gesamt > 0 && h('span', { class: 'kachelstand' }, balken(st.prozent, `${KATEGORIE_UEBERSCHRIFT[k]}: ${st.prozent} Prozent erledigt`), h('span', {}, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % · ${st.offen.toLocaleString('de-DE')} offen`))
+          st.gesamt > 0 && h('span', { class: 'kachelstand' }, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % erledigt · ${st.offen.toLocaleString('de-DE')} offen`)
         )
       })
     )
   )
-  karte.append(fortschritt(imBlick))
   // Mehrere Kacheln lassen sich zugleich wählen; wer gewählt hat, soll mit einem Griff zurück zu allen.
   if (zustand.filter.size > 0) {
     karte.append(
@@ -572,6 +650,8 @@ function ergebnis(): HTMLElement | null {
   const suchfeld = h('input', {
     type: 'search',
     id: 'suche',
+    // Kann einen Namen enthalten — auf dem Bildschirmfoto einer Meldung unkenntlich (meldung.ts).
+    'data-geheim': true,
     placeholder: 'Patientennummer, Name oder Ziffer',
     'aria-label': 'In der Liste suchen',
     value: zustand.suche,
@@ -580,31 +660,7 @@ function ergebnis(): HTMLElement | null {
       zeichne('suche')
     },
   })
-  karte.append(
-    h(
-      'div',
-      { class: 'leiste' },
-      suchfeld,
-      datumsfilter(),
-      h(
-        'label',
-        { class: 'schalter' },
-        h('input', {
-          type: 'checkbox',
-          checked: zustand.erledigteZeigen,
-          change: (e) => {
-            zustand.erledigteZeigen = (e.target as HTMLInputElement).checked
-            zeichne()
-          },
-        }),
-        'Erledigte zeigen'
-      ),
-      h('button', { class: 'knopf', click: speichereCsv }, 'Als CSV speichern'),
-      h('button', { class: 'knopf', click: drucke }, 'Drucken')
-    )
-  )
-
-  // Zwei Blicke auf dieselben Vorschläge: nach Regel — oder je Patient, zum Abarbeiten in InterARZT.
+  // Eine Werkzeugleiste: Suche, Erledigte, Gliederung — Zeitraum und Ausgabe stecken in je einem Menü.
   const gliederung = (wert: 'regel' | 'patient', titel: string) =>
     h(
       'button',
@@ -618,9 +674,39 @@ function ergebnis(): HTMLElement | null {
       },
       titel
     )
+  const zeitraum = zustand.von || zustand.bis ? `Zeitraum: ${zustand.von ? datumKurz(zustand.von) : '…'} – ${zustand.bis ? datumKurz(zustand.bis) : '…'}` : 'Zeitraum'
+  karte.append(
+    h(
+      'div',
+      { class: 'leiste werkzeuge' },
+      suchfeld,
+      h(
+        'label',
+        { class: 'schalter' },
+        h('input', {
+          type: 'checkbox',
+          checked: zustand.erledigteZeigen,
+          change: (e) => {
+            zustand.erledigteZeigen = (e.target as HTMLInputElement).checked
+            zeichne()
+          },
+        }),
+        'Erledigte zeigen'
+      ),
+      menue('zeitraum', zeitraum, zustand.von || zustand.bis ? 'gesetzt' : '', datumsfilter()),
+      menue(
+        'ausgabe',
+        'Exportieren',
+        '',
+        h('button', { class: 'menuepunkt', id: 'als-csv', click: () => { schliesseMenues(); speichereCsv() } }, 'Als CSV speichern'),
+        h('button', { class: 'menuepunkt', id: 'drucken', click: () => { schliesseMenues(); drucke() } }, 'Drucken')
+      ),
+      h('span', { class: 'gliederung', role: 'group', 'aria-label': 'Gliederung der Liste' }, gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient'))
+    )
+  )
+
   // Gleich unter der Suche, vor den Listen: Wer gesucht wird und keinen Vorschlag hat, soll nicht erst ganz unten auftauchen.
   karte.append(suchauskunft())
-  karte.append(h('div', { class: 'leiste', role: 'group', 'aria-label': 'Gliederung der Liste' }, h('span', { class: 'beschriftung' }, 'Anzeigen'), gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient')))
 
   if (zustand.gliederung === 'patient') {
     karte.append(patientenliste(sichtbar))
@@ -635,15 +721,14 @@ function ergebnis(): HTMLElement | null {
     const sortiert = [...gruppen.entries()]
       .map(([regelId, zs]) => ({ regelId, zs: zs.sort((a, b) => b.cent - a.cent || a.person.localeCompare(b.person, 'de', { numeric: true })), cent: zs.reduce((s, z) => s + z.cent, 0) }))
       .sort((a, b) => b.cent - a.cent || b.zs.length - a.zs.length)
-    const s = summe(k)
-
     const abschnitt = h(
       'section',
       { class: 'gruppe' },
       h(
         'header',
         { class: k },
-        h('div', { class: 'zeile' }, h('h3', {}, `${KATEGORIE_UEBERSCHRIFT[k]} (${s.anzahl.toLocaleString('de-DE')})`), s.cent > 0 && h('span', { class: 'summe' }, `rund ${euro(s.cent)}`)),
+        // Zahl und Betrag stehen schon in der Kachel — hier nur, was die Art bedeutet.
+        h('h3', {}, KATEGORIE_UEBERSCHRIFT[k]),
         h('p', {}, KATEGORIE_ERKLAERUNG[k])
       )
     )
@@ -654,6 +739,10 @@ function ergebnis(): HTMLElement | null {
       const alleZeigen = zustand.ganz.has(g.regelId)
       const gezeigt = alleZeigen ? g.zs : g.zs.slice(0, ZEILEN_ZUERST)
       const offen = zustand.offen.has(g.regelId) || Boolean(zustand.suche)
+      // Steht in jeder Zeile derselbe Satz, steht er einmal oben in der Regel — die Zeilen zeigen nur noch, wen und wann.
+      const texte = new Set(gezeigt.map((z) => hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)))
+      const gemeinsam = texte.size === 1 && gezeigt.length > 1 ? [...texte][0] : null
+      const einQuartal = zustand.gewaehlt.length === 1
       const klappe = h(
         'details',
         { class: `klappe ${k}`, open: offen, toggle: (e) => ((e.target as HTMLDetailsElement).open ? zustand.offen.add(g.regelId) : zustand.offen.delete(g.regelId)) },
@@ -665,6 +754,7 @@ function ergebnis(): HTMLElement | null {
           h('span', { class: 'anzahl' }, h('b', {}, `${g.zs.length.toLocaleString('de-DE')}×`), g.cent > 0 && h('span', {}, euro(g.cent))),
           h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')
         ),
+        gemeinsam ? h('p', { class: 'regeltext' }, gemeinsam) : null,
         h(
           'div',
           { class: 'zeilen' },
@@ -678,9 +768,7 @@ function ergebnis(): HTMLElement | null {
                 'aria-label': `${z.hinweis.gop} bei ${z.person} erledigt`,
                 title: 'Erledigt',
                 change: (e) => {
-                  if ((e.target as HTMLInputElement).checked) zustand.erledigt.add(z.hinweis.schluessel)
-                  else zustand.erledigt.delete(z.hinweis.schluessel)
-                  merkeErledigt()
+                  hake([z.hinweis.schluessel], (e.target as HTMLInputElement).checked)
                   zeichne()
                 },
               }),
@@ -689,12 +777,12 @@ function ergebnis(): HTMLElement | null {
                 'span',
                 {},
                 z.hinweis.patientennummer
-                  ? h('button', { class: 'person personknopf', title: 'Alle Ziffern dieser Person zeigen', click: () => oeffnePatient(z.hinweis.patientennummer) }, z.person)
-                  : h('span', { class: 'person' }, z.person),
-                h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
+                  ? h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Alle Ziffern dieser Person zeigen', click: () => oeffnePatient(z.hinweis.patientennummer) }, z.person)
+                  : h('span', { class: 'person', 'data-geheim': true }, z.person),
+                gemeinsam ? null : h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
                 wann(z.hinweis)
               ),
-              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', h('small', {}, quartalAlsText(z.hinweis.quartal)))
+              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', einQuartal ? null : h('small', {}, quartalAlsText(z.hinweis.quartal)))
             )
           )
         )
@@ -724,6 +812,39 @@ function ergebnis(): HTMLElement | null {
   return karte
 }
 
+/** Welches Menü der Werkzeugleiste offen ist — es bleibt offen, wenn die Seite neu zeichnet. */
+let offenesMenue: string | null = null
+
+/** Ein aufklappbares Menü der Werkzeugleiste (Zeitraum, Exportieren). */
+function menue(id: string, titel: string, klasse: string, ...inhalt: HTMLElement[]): HTMLElement {
+  const klappe = h(
+    'details',
+    {
+      class: `menue ${klasse}`.trim(),
+      id: `menue-${id}`,
+      open: offenesMenue === id,
+      toggle: () => {
+        if (klappe.open) offenesMenue = id
+        else if (offenesMenue === id) offenesMenue = null
+      },
+    },
+    h('summary', { class: 'knopf' }, titel, h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')),
+    h('div', { class: 'menueinhalt' }, ...inhalt)
+  )
+  return klappe
+}
+
+function schliesseMenues(): void {
+  offenesMenue = null
+  for (const m of document.querySelectorAll<HTMLDetailsElement>('details.menue[open]')) m.open = false
+}
+// Ein Klick daneben schließt ein offenes Menü — wie bei einem Menü üblich.
+document.addEventListener('click', (e) => {
+  if (offenesMenue && !(e.target as Element | null)?.closest?.('details.menue')) schliesseMenues()
+})
+
+const datumKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
+
 /** „von – bis": zeigt nur Vorschläge, deren Leistungstag im Zeitraum liegt. */
 function datumsfilter(): HTMLElement {
   const grenzen = zustand.gewaehlt.length > 0 ? { min: quartalsbeginn(zustand.gewaehlt[0]), max: letzterTag(zustand.gewaehlt.at(-1)!) } : {}
@@ -744,7 +865,7 @@ function datumsfilter(): HTMLElement {
   return h(
     'span',
     { class: 'datumsfilter', role: 'group', 'aria-label': 'Nach Datum filtern' },
-    h('span', { class: 'beschriftung' }, 'Datum'),
+    h('span', { class: 'beschriftung' }, 'Leistungstag'),
     feld('von', 'von'),
     h('span', { 'aria-hidden': 'true' }, '–'),
     feld('bis', 'bis'),
@@ -819,6 +940,8 @@ function fusszeile(): HTMLElement {
 interface Patient {
   nummer: string
   name: string
+  /** Unterscheidet Gleichnamige (JJJJ-MM-TT). */
+  geburtsdatum?: string
   zeilen: Zeile[]
   offen: number
   cent: number
@@ -834,7 +957,7 @@ function patientenAus(zs: Zeile[]): Patient[] {
     let p = je.get(nummer)
     if (!p) {
       const n = namen?.get(nummer)
-      p = { nummer, name: n ? [n.name, n.vorname].filter(Boolean).join(', ') : '', zeilen: [], offen: 0, cent: 0 }
+      p = { nummer, name: namenstext(n), ...(n?.geburtsdatum ? { geburtsdatum: n.geburtsdatum } : {}), zeilen: [], offen: 0, cent: 0 }
       je.set(nummer, p)
     }
     p.zeilen.push(z)
@@ -843,7 +966,8 @@ function patientenAus(zs: Zeile[]): Patient[] {
       p.cent += z.cent
     }
   }
-  const nachName = (a: Patient, b: Patient) => (a.name || '\uffff').localeCompare(b.name || '\uffff', 'de') || a.nummer.localeCompare(b.nummer, 'de', { numeric: true })
+  // Gleichnamige stehen nach Geburtsdatum getrennt untereinander.
+  const nachName = vergleichePersonen
   const ordnung: Record<typeof zustand.reihenfolge, (a: Patient, b: Patient) => number> = {
     offen: (a, b) => b.offen - a.offen || b.cent - a.cent || nachName(a, b),
     betrag: (a, b) => b.cent - a.cent || nachName(a, b),
@@ -938,7 +1062,7 @@ function suchauskunft(): HTMLElement | '' {
           'li',
           {},
           h('span', { class: `grund ${p.grund}` }, SUCHGRUND_TEXT[p.grund]),
-          h('span', { class: 'was' }, h('button', { class: 'person personknopf', title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name].filter(Boolean).join(' · ')), h('span', {}, zusatz(p))),
+          h('span', { class: 'was' }, h('button', { class: 'person personknopf', 'data-geheim': true, title: 'Abgerechnete Ziffern dieser Person zeigen', click: () => oeffnePatient(p.nummer) }, [p.nummer, p.name, p.name && p.geburtsdatum ? `geb. ${geburtstext(p.geburtsdatum)}` : ''].filter(Boolean).join(' · ')), h('span', {}, p.gleichnamige > 0 ? `Gleicher Name wie ${p.gleichnamige === 1 ? 'eine weitere Person' : `${p.gleichnamige} weitere Personen`} — am Geburtsdatum unterscheiden. ` : '', zusatz(p))),
           abhilfe(p)
         )
       )
@@ -971,7 +1095,7 @@ function fensterOhneVorschlag(nummer: string): HTMLDialogElement {
     h(
       'header',
       {},
-      h('div', {}, h('h2', { id: 'patient-titel' }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`), h('p', {}, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')),
+      h('div', {}, h('h2', { id: 'patient-titel', 'data-geheim': true }, namenstext(name) || `Patientennummer ${nummer}`), h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburtstext(geburt)}` : '')),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')
     ),
@@ -1083,7 +1207,7 @@ function patientenliste(sichtbar: Zeile[]): HTMLElement {
       h(
         'button',
         { class: `patientzeile${p.offen === 0 ? ' erledigt' : ''}`, click: () => oeffnePatient(p.nummer) },
-        h('span', { class: 'wer' }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? `Nr. ${p.nummer}` : '')),
+        h('span', { class: 'wer', 'data-geheim': true }, h('b', {}, p.name || `Patientennummer ${p.nummer}`), h('span', {}, p.name ? [`Nr. ${p.nummer}`, p.geburtsdatum ? `geb. ${geburtstext(p.geburtsdatum)}` : ''].filter(Boolean).join(' · ') : '')),
         zaehlmarken(p.zeilen),
         h('span', { class: 'anzahl' }, h('b', {}, p.offen === 0 ? 'erledigt' : `${p.offen} offen`), p.cent > 0 && h('span', {}, euro(p.cent))),
         h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '›')
@@ -1132,9 +1256,7 @@ function hinweiszeile(z: Zeile, mitRegel: boolean): HTMLElement {
       'aria-label': `${z.hinweis.gop} erledigt`,
       title: 'Erledigt',
       change: (e) => {
-        if ((e.target as HTMLInputElement).checked) zustand.erledigt.add(z.hinweis.schluessel)
-        else zustand.erledigt.delete(z.hinweis.schluessel)
-        merkeErledigt()
+        hake([z.hinweis.schluessel], (e.target as HTMLInputElement).checked)
         zeichne()
       },
     }),
@@ -1215,8 +1337,8 @@ function patientenfenster(): HTMLDialogElement | null {
       h(
         'div',
         {},
-        h('h2', { id: 'patient-titel' }, name ? [name.name, name.vorname].filter(Boolean).join(', ') : `Patientennummer ${nummer}`),
-        h('p', {}, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburt.split('-').reverse().join('.')}` : '')
+        h('h2', { id: 'patient-titel', 'data-geheim': true }, namenstext(name) || `Patientennummer ${nummer}`),
+        h('p', { 'data-geheim': true }, `Patientennummer ${nummer}`, geburt ? ` · geboren ${geburtstext(geburt)}` : '')
       ),
       h('button', { class: 'knopf', click: () => void kopiere(nummer) }, zustand.kopiert ? 'Kopiert ✓' : zustand.kopierfehler ? 'Kopieren nicht möglich' : 'Nummer kopieren'),
       h('button', { class: 'knopf', 'aria-label': 'Schließen', click: () => fenster.close() }, '✕')
@@ -1247,8 +1369,7 @@ function patientenfenster(): HTMLDialogElement | null {
           class: 'knopf',
           disabled: offen.length === 0,
           click: () => {
-            for (const z of alle) zustand.erledigt.add(z.hinweis.schluessel)
-            merkeErledigt()
+            hake(alle.map((z) => z.hinweis.schluessel), true)
             zeichne()
           },
         },
@@ -1365,13 +1486,53 @@ function aktualisierungsleiste(): HTMLElement | null {
   )
 }
 
+/** Was nach dem Öffnen der Maske noch zu zeigen ist (die Karte „Was ist neu“). */
+let nachDemOeffnen: (() => void) | null = null
+
+/** Nach dem Öffnen der Maske: Der Bezirk kann sich mit der Lizenz geändert haben — alles neu laden. */
+function geoeffnet(): void {
+  void ladeEinstellungen()
+    .then(() => Promise.all([ladeLizenz(), ladeKonto()]))
+    .then(() => {
+      rechne()
+      zeichne()
+      const danach = nachDemOeffnen
+      nachDemOeffnen = null
+      danach?.()
+    })
+}
+
+/** Die Willkommensmaske über dem ganzen Fenster — dahinter wird nichts gezeichnet. */
+function zeichneMaske(wurzel: HTMLElement, fokus?: string): void {
+  // Offene Fenster außerhalb der Wurzel (Neuerungen, Meldung) schließen: Hinter der Maske bleibt nichts stehen.
+  for (const offen of document.querySelectorAll<HTMLDialogElement>('body > dialog[open]')) offen.close()
+  document.body.classList.add('verriegelt')
+  const maske = willkommensmaske({
+    lizenz: lizenz.stand,
+    // Ein Login, ein Arzt: Die Maske grüßt den Arzt dieses Kontos, sonst die Praxis.
+    praxis: konto.stand?.arzt?.name || einstellungen.werte.praxisname || lizenz.stand?.kunde || '',
+    minuten: einstellungen.werte.sperreMinuten,
+    geoeffnet,
+    zeichne,
+  })
+  wurzel.replaceChildren(maske)
+  maske.showModal()
+  const feld = document.getElementById(fokus ?? (document.getElementById('anmeldung-email') && !konto.email ? 'anmeldung-email' : 'anmeldung-passwort')) as HTMLInputElement | null
+  ;(feld ?? document.getElementById('anmeldung-los'))?.focus()
+}
+
 function zeichne(fokus?: string): void {
   const wurzel = document.getElementById('wurzel')!
+  if (maskeZeigen()) {
+    zeichneMaske(wurzel, fokus)
+    return
+  }
+  document.body.classList.remove('verriegelt')
   const rollstand = window.scrollY
   // Ein ausgeblendeter Reiter kann nicht offen bleiben.
   if (zustand.ansicht !== 'einstellungen' && !sichtbareReiter(einstellungen.werte).includes(zustand.ansicht)) zustand.ansicht = sichtbareReiter(einstellungen.werte)[0]
   const zurLizenz = () => wechsle('einstellungen')
-  const seite = h('main', { class: 'seite' }, umzugsleiste(), aktualisierungsleiste(), zustand.ansicht === 'einstellungen' ? null : lizenzleiste(zurLizenz), ebmhinweis())
+  const seite = h('main', { class: 'seite' }, kopfleiste(), umzugsleiste(), aktualisierungsleiste(), zustand.ansicht === 'einstellungen' ? null : lizenzleiste(zurLizenz), ebmhinweis())
   let ziffernfenster: HTMLDialogElement | null = null
   if (zustand.ansicht === 'einstellungen') {
     seite.append(
@@ -1382,27 +1543,40 @@ function zeichne(fokus?: string): void {
         erledigt: zustand.erledigt.size,
         loescheErledigt: () => {
           zustand.erledigt.clear()
-          merkeErledigt()
+          if (zustand.aktiv) void window.ziffernlotse?.pakete.loescheErledigt(zustand.aktiv.id).catch(() => {})
         },
         ebm: { stand: EBM_STAND, erstellt: EBM_ERSTELLT },
-        abrechnungen: zustand.dateien.length,
-        // Eingeschaltet, während schon Dateien geladen sind: Die kommen jetzt auf die Platte.
+        abrechnungen: zustand.stand?.pakete.length ?? 0,
+        // Eingeschaltet: Was nur im Arbeitsspeicher lag, kommt jetzt auf die Platte.
         speichereAbrechnungen: () => {
-          for (const d of zustand.dateien) void window.ziffernlotse?.abrechnungen.speichere({ name: d.name, geaendert: d.geaendert, daten: d.daten }).catch(() => {})
+          void window.ziffernlotse?.pakete.sichere().then(() => ladeAktive()).then(() => zeichne()).catch(() => {})
         },
-        loescheAbrechnungen: entferneAbrechnungen,
+        // Ausgeschaltet: Die Dateien verschwinden von der Platte, die Versionen bleiben bis zum Schließen.
+        vergissAbrechnungen: () => {
+          void window.ziffernlotse?.pakete.nurImArbeitsspeicher().then(() => ladeAktive()).then(() => zeichne()).catch(() => {})
+        },
+        loescheAbrechnungen: entfernePakete,
         profilGeaendert: () => {
           rechne()
         },
         geheZu: wechsle,
+        // Die jüngste Neuerung, samt Tour — der Weg zurück, wer sie nach dem Update übersprungen hat.
+        zeigeNeuerungen: NEUERUNGEN.length ? () => neuerungenZeigen(NEUERUNGEN.slice(-1)) : null,
       })
     )
   } else if (gesperrt() && zustand.ansicht !== 'regelwerk') {
     // Testzeitraum vorbei oder Lizenz abgelaufen: Prüfung und Zifferneingabe ruhen, das Regelwerk bleibt lesbar.
-    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz))
+    seite.append(seitentitel(zustand.ansicht), sperrseite(zurLizenz, zeichne))
   } else {
     const ansicht = ANSICHTEN[zustand.ansicht]()
-    for (const abschnitt of ansicht.abschnitte) if (abschnitt) seite.append(abschnitt)
+    const abschnitte = ansicht.abschnitte.filter((a): a is HTMLElement => !!a)
+    // Unter dem Titel: aktive Version und Ärzte aus den Einstellungen — oder der Weg dorthin.
+    const bezug = bezugsleiste(zustand.ansicht)
+    if (bezug) {
+      const nachTitel = abschnitte.findIndex((a) => a.classList.contains('seitentitel')) + 1
+      abschnitte.splice(nachTitel, 0, bezug)
+    }
+    for (const abschnitt of abschnitte) seite.append(abschnitt)
     ziffernfenster = ansicht.fenster ?? null
   }
   const rahmen = h(
@@ -1417,6 +1591,7 @@ function zeichne(fokus?: string): void {
         aendereEinstellungen({ ...einstellungen.werte, schmal: !einstellungen.werte.schmal })
         zeichne()
       },
+      abmelden: konto.stand?.angemeldet ? () => void sperreJetzt(null).then(() => zeichne()) : null,
     }),
     seite
   )
@@ -1445,7 +1620,14 @@ function zeichne(fokus?: string): void {
       rechne()
       void ladeLizenz().then(() => zeichne())
     },
-    zeichne
+    zeichne,
+    {
+      aerzte: () => aerztekarte(zeichne),
+      aerzteZahl: () => aerztequelle.aerzte().length,
+      aerzteAusKonto: arztAusKonto,
+      upload: () => uploadkarte({ stand: zustand.stand, zeichne, neuLaden: ladeAktive, zurPruefung: () => wechsle('pruefung') }),
+      hatVersion: () => zustand.aktiv !== null,
+    }
   )
   if (einrichtung) {
     wurzel.append(einrichtung)
@@ -1462,6 +1644,68 @@ function zeichne(fokus?: string): void {
       /* Dann bleibt es beim Fokus. */
     }
   }
+}
+
+/**
+ * Rechts oben: wer angemeldet ist — ein Login, ein Arzt. Ein Klick führt zur Karte mit
+ * Name, LANR und Versorgungsauftrag in den Einstellungen. Ohne Kundenkonto (Entwicklung)
+ * steht hier der eingetragene Arzt, sonst nichts.
+ */
+function kopfleiste(): HTMLElement | null {
+  const a = angemeldeterArzt()
+  const mitKonto = arztAusKonto() && konto.stand?.angemeldet === true
+  if (!a && !mitKonto) return null
+  // Kürzel aus Vor- und Nachname, ohne Titel („Dr. med. Anna Beispiel“ → „AB“).
+  const woerter = (a?.name ?? '').split(/[\s-]+/).filter((w) => w && !/^(dr|prof|med|dent|dipl)\.?$/i.test(w))
+  const kuerzel = [woerter[0], woerter.length > 1 ? woerter[woerter.length - 1] : undefined].map((w) => w?.[0]?.toUpperCase() ?? '').join('')
+  return h(
+    'div',
+    { class: 'kopfleiste' },
+    h(
+      'button',
+      {
+        class: a ? 'angemeldet' : 'angemeldet fehlt',
+        id: 'angemeldeter-arzt',
+        title: a ? `Angemeldet: ${a.name}, LANR ${a.lanr}${konto.stand?.email ? ` (${konto.stand.email})` : ''}` : 'Für dieses Konto ist noch kein Arzt hinterlegt',
+        click: () => zuEinstellungsfeld('aerzte'),
+      },
+      h('span', { class: 'kuerzel', 'aria-hidden': 'true' }, a ? kuerzel || '?' : '!'),
+      h('span', { class: 'wer' }, h('b', { id: 'angemeldeter-name' }, a ? a.name : 'Kein Arzt im Konto'), h('small', {}, a ? `LANR ${a.lanr}` : (konto.stand?.email ?? '')))
+    )
+  )
+}
+
+/** Die LANR in der aktiven Version: aus den Köpfen der Dateien und an den Leistungen. */
+function lanrInDatei(): string[] {
+  const b = zustand.bestand
+  if (!b) return []
+  return [...new Set([...b.aerzte.keys(), ...aerzteIm(b, b.quartale)])]
+}
+
+/** Aus einem Reiter in die Einstellungen, zu einem Feld (es kommt in den Blick und bekommt den Cursor). */
+function zuEinstellungsfeld(id: string | (() => string)): void {
+  wechsle('einstellungen')
+  const feld = document.getElementById(typeof id === 'string' ? id : id()) as HTMLElement | null
+  ;(feld?.closest('.karte') ?? feld)?.scrollIntoView({ block: 'start' })
+  feld?.focus({ preventScroll: true })
+}
+
+/** Aus einem Reiter in die Einstellungen, zur Karte mit dem Arzt. */
+function zuDenAerzten(): void {
+  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist (mit Konto: nur ansehen).
+  zuEinstellungsfeld(() => (arztAusKonto() ? 'aerzte' : document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
+}
+
+/** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */
+function neuerungenZeigen(liste: readonly Neuerung[]): void {
+  zeigeNeuerungen(liste, {
+    ansicht: () => zustand.ansicht,
+    geheZu: wechsle,
+    fertig: () => {
+      const neueste = NEUERUNGEN.at(-1)?.kennung ?? null
+      if (neueste && einstellungen.werte.neuerungGesehen !== neueste) aendereEinstellungen({ ...einstellungen.werte, neuerungGesehen: neueste })
+    },
+  })
 }
 
 // Eine fallengelassene Datei darf das Fenster nicht zu ihr navigieren lassen.
@@ -1506,11 +1750,44 @@ window.addEventListener('kv-aktualisierung', (e) => {
 // Erst die Einstellungen (Startreiter, Darstellung), dann zeichnen — sonst
 // spränge das Fenster nach dem ersten Bild um.
 void ladeEinstellungen().then(async () => {
-  await ladeLizenz()
+  await Promise.all([ladeLizenz(), ladeKonto()])
+  // Neuer Schlüssel vom Admin (Tarif, Laufzeit, Bezirk), Zugang beendet oder Rechner gesperrt: neu laden und zeichnen.
+  window.ziffernlotse?.konto?.beiAenderung(() => {
+    void ladeEinstellungen()
+      .then(() => Promise.all([ladeLizenz(), ladeKonto()]))
+      .then(() => {
+        rechne()
+        zeichne()
+      })
+  })
+  // Nach der eingestellten Zeit ohne Eingabe: sperren (Willkommensmaske).
+  richteAutoSperreEin(
+    () => einstellungen.werte.sperreMinuten,
+    () => void sperreJetzt('pause').then(() => zeichne())
+  )
+  // Die Ärzte (LANR) vor dem ersten Bild — jeder Reiter zeigt sie oben; ändern sie sich, zeichnet alles neu.
+  await ladeAerzte()
+  aerztequelle.abonniere(() => zeichne())
   zustand.ansicht = startreiter(einstellungen.werte)
   // Beim allerersten Start gibt es nichts zu melden — nur merken, welcher EBM hinterlegt ist.
+  // Lief das Programm schon (ein EBM ist vermerkt), bevor es sich Neuerungen merkte? Dann ist es ein Update.
+  const neu = neuerungenBeimStart(einstellungen.werte.neuerungGesehen, einstellungen.werte.ebmGesehen !== null)
   if (!einstellungen.werte.ebmGesehen) aendereEinstellungen({ ...einstellungen.werte, ebmGesehen: `${EBM_STAND}|${EBM_ERSTELLT}` })
+  // Beim allerersten Start nur merken; sonst erst als gesehen vermerken, wenn die Karte zu ist.
+  if (neu.zeigen.length === 0 && neu.gesehen !== einstellungen.werte.neuerungGesehen) aendereEinstellungen({ ...einstellungen.werte, neuerungGesehen: neu.gesehen })
   zeichne()
+  // Nach einem Update: zeigen, was neu ist — aber nicht über die Einrichtung (die kommt zuerst; dann beim nächsten Start).
+  // Liegt die Willkommensmaske darüber, erst nach dem Öffnen.
+  if (neu.zeigen.length && einstellungen.werte.eingerichtet) {
+    if (maskeZeigen()) nachDemOeffnen = () => neuerungenZeigen(neu.zeigen)
+    else neuerungenZeigen(neu.zeigen)
+  }
   void ladeZiffern(zeichne)
-  void ladeGespeicherteAbrechnungen()
+  void ladePakete()
+  // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).
+  richteMeldungEin(() => ({
+    ansicht: zustand.ansicht === 'einstellungen' ? 'Einstellungen' : reiter(zustand.ansicht).titel,
+    lizenz: lizenz.stand?.zustand ?? '',
+    ebm: EBM_STAND,
+  }))
 })

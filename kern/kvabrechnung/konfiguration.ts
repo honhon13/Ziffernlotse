@@ -1,5 +1,6 @@
 import { quartalAlsText } from './quartal'
 import { regel } from './regeln'
+import { FREMDE_DMP_LEISTUNGEN, dmpName } from '../ziffernvorschlag/regional.dmp'
 import type { Hinweisangaben, Hinweiskategorie } from './typen'
 
 /**
@@ -205,9 +206,9 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'GERIATRIE_BETREUUNG_OHNE_ASSESSMENT':
       return `Die ${gop} steht im Fall, in den letzten vier Quartalen ist aber kein Basisassessment 03360 abgerechnet.`
     case 'GERIATRIE_BETREUUNG_MOEGLICH':
-      return `Basisassessment 03360 in diesem Quartal und Leistungen an ${a.tage ?? 2} Tagen — der Betreuungskomplex ${gop} kommt in Betracht.`
+      return `Basisassessment 03360 in den letzten vier Quartalen und Leistungen an ${a.tage ?? 2} Tagen — der Betreuungskomplex ${gop} kommt in Betracht.`
     case 'GERIATRIE_ASSESSMENT_MOEGLICH':
-      return `Ab 70 Jahren mit gesichert kodiertem geriatrischem Syndrom, aber ohne Basisassessment ${gop}.`
+      return a.anzahl ? `Geriatrisches Syndrom gesichert kodiert, Basisassessment ${gop} erst einmal im Krankheitsfall — ein zweites ist möglich.` : `Geriatrisches Syndrom gesichert kodiert (ab 70, jünger bei Demenz oder Parkinson), aber ohne Basisassessment ${gop}.`
     case 'CHRONIKER_MOEGLICH':
       return `Gesicherte Dauerdiagnose einer chronischen Erkrankung, aber weder ${gop} noch 03100 — bei Behandlung in drei der letzten vier Quartale kommt die ${gop} in Betracht.`
     case 'GESPRAECH_FREI':
@@ -217,7 +218,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'CHRONIKER_AUSSCHLUSS':
       return `Die ${gop} steht neben der ${a.neben ?? 'ausgeschlossenen Leistung'} — nebeneinander nicht berechnungsfähig.`
     case 'VSP_MOEGLICH':
-      return `Nur eine leichte chronische Erkrankung als gesicherte Dauerdiagnose und keine Chronikerpauschale — die Versorgungspauschale ${gop} für zwei Quartale kommt in Betracht.`
+      return `Genau eine leichte chronische Erkrankung gesichert, keine weitere und keine Chronikerpauschale — die Versorgungspauschale ${gop} für zwei Quartale kommt in Betracht.`
     case 'EINMAL_IM_FALL':
       return `Die ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — berechnungsfähig ist sie einmal im Behandlungsfall.`
     case 'EINMAL_AM_TAG':
@@ -230,6 +231,8 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Die ${gop} steht ${a.anzahl ?? 3}-mal im Quartal — berechnungsfähig ist sie höchstens zweimal im Behandlungsfall.`
     case 'GU_NEBEN_LABOR':
       return `Die Laborziffer ${gop} steht am Tag der Gesundheitsuntersuchung 01732 — daneben nicht berechnungsfähig.`
+    case 'GU_LABOR_FEHLT':
+      return `Gesundheitsuntersuchung ab 35 ohne Labor im Quartal — ${gop} (${gop === '32880' ? 'Harnstreifentest' : gop === '32881' ? 'Glukose' : 'Lipidprofil'}) gehört dazu.`
     case 'GU_NEBEN_HAUTKREBS':
       return `Die ${gop} steht im selben Quartal wie die ${a.neben ?? '01732'} — neben der Gesundheitsuntersuchung gilt der Zuschlag 01746.`
     case 'VORSORGE_VORAUSSETZUNG':
@@ -251,7 +254,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'IMPFUNG_SATZUNGSLEISTUNG':
       return `Die ${gop} ist eine Reiseimpfung, die nur einzelne Kassen tragen — Kasse der Person prüfen.`
     case 'IMPFSERIE_OFFEN':
-      return `Erste Dosis der Impfung ${gop} im Quartal, die abschließende Dosis steht noch aus.`
+      return `Erste Dosis der Impfung ${gop} ${a.bezug ? `in ${bezug}` : 'im Quartal'}, die abschließende Dosis steht noch aus.`
     case 'IMPFUNG_GRIPPE_MOEGLICH':
       return gop === '89111' ? `Ab 60 Jahren und in dieser Saison ohne Grippeimpfung — die ${gop} kommt in Betracht.` : `Chronische Erkrankung und in dieser Saison ohne Grippeimpfung — die ${gop} kommt in Betracht.`
     case 'EBM_AUSSCHLUSS':
@@ -270,6 +273,34 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Zuletzt in ${bezug} dokumentiert — die Folgedokumentation ${gop} ist nach dem bisherigen Rhythmus fällig.`
     case 'DMP_DIABETES_MOEGLICH':
       return `Diabetes Typ 2 als Dauerdiagnose gesichert, aber keine DMP-Dokumentation in den geladenen Quartalen — Teilnahme am DMP prüfen (${gop}).`
+    case 'DMP_DIAGNOSE_FEHLT':
+      return a.neben
+        ? `Die DMP-Dokumentation ${gop} gehört zu Diabetes Typ ${gop.startsWith('911') ? 1 : 2}, als Diagnose steht aber ${a.neben} — Ziffer oder Diagnose prüfen.`
+        : `Die DMP-Dokumentation ${gop} (${dmpName(gop)}) steht ohne gesicherte Diagnose der Erkrankung im Quartal — ohne Einschreibediagnose keine Vergütung.`
+    case 'DMP_SCHULUNG_OHNE_DMP':
+      return `DMP-Schulung ${gop} abgerechnet, aber keine Dokumentation dieses DMP in den geladenen Quartalen — Einschreibung prüfen.`
+    case 'DMP_SCHULUNG_BERECHTIGUNG':
+      return `Die Schulung ${gop} dürfen nur Schwerpunktpraxen und diabetologisch besonders qualifizierte Ärzte abrechnen — Anerkennung der KVWL prüfen.`
+    case 'DMP_SCHULUNG_MATERIAL_MEHRFACH':
+      return a.neben
+        ? `Materialpauschalen zweier Schulungen desselben DMP im Quartal (${a.neben} und ${gop}) — je Person grundsätzlich nur eine Schulung.`
+        : a.bezug
+          ? `Die Materialpauschale ${gop} wurde schon in ${bezug} abgerechnet — grundsätzlich einmal je Person.`
+          : `Die Materialpauschale ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — grundsätzlich einmal je Person.`
+    case 'DMP_SCHULUNG_NICHT_NEBEN':
+      return `Die Schulung ${gop} steht an ${a.tage ?? 1} Tag(en) neben der ${a.neben ?? 'ausgeschlossenen Ziffer'} — laut Anlage 14 nicht nebeneinander abrechenbar.`
+    case 'DMP_FREMDE_LEISTUNG':
+      return `Die ${gop} ist eine DMP-Leistung einer anderen Arztgruppe (${FREMDE_DMP_LEISTUNGEN.get(gop) ?? [...FREMDE_DMP_LEISTUNGEN].find(([g]) => g.startsWith(gop))?.[1] ?? 'nicht hausärztlich'}) — Nummer prüfen.`
+    case 'DMP_HALTEPAUSCHALE_EINGETRAGEN':
+      return 'Die Haltepauschale 90051A/B zahlt die KVWL von selbst aus — nicht in die Abrechnung eintragen.'
+    case 'DMP_BETREUUNG_FEHLT':
+      return `Im DMP ${gop === '90406' ? 'Osteoporose' : 'rheumatoide Arthritis'} eingeschrieben, aber ohne Betreuungspauschale ${gop} im Quartal — nach intensivem Gespräch abrechenbar.`
+    case 'DMP_BETREUUNG_MEHRFACH':
+      return a.neben
+        ? `Die Sturzanamnese ${gop} steht neben der ${a.neben} — nicht nebeneinander abrechenbar.`
+        : a.bezug
+          ? `Die Sturzanamnese ${gop} steht ${a.anzahl ?? 3}-mal in vier Quartalen (zuletzt ${bezug}) — höchstens zweimal im Krankheitsfall.`
+          : `Die ${gop} steht ${a.anzahl ?? 2}-mal im Quartal — ${gop === '90407' ? 'höchstens einmal im Quartal' : 'einmal im Behandlungsfall'}.`
     case 'IMPFUNG_STANDARD_AB_60':
       return `${a.anzahl ?? 1} Standardimpfung(en) dieses Alters sind in den geladenen Quartalen nicht abgerechnet, zuerst die ${gop} — Impfstatus prüfen.`
     case 'CHRONIKER_ZWEI_PERSOENLICH':
@@ -303,7 +334,7 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
     case 'IMPFSERIE_REIHENFOLGE':
       return `Die Impfung ${gop} steht mit dem Buchstaben der letzten Dosis an einem früheren Tag als mit dem Buchstaben einer ersten Dosis — Buchstaben vertauscht?`
     case 'DMP_REIHENFOLGE':
-      return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? '90241'} desselben DMP.`
+      return `Die Folgedokumentation ${gop} steht vor der Erstdokumentation ${a.neben ?? 'des Programms'} desselben DMP.`
     case 'VORSORGE_DARMKREBS_BERATUNG':
       return `Zwischen 50 und 54 Jahren und in den geladenen Quartalen (${a.quartale ?? 1}) keine Beratung zur Darmkrebs-Früherkennung — die ${gop} kommt in Betracht (einmal im Leben).`
     default:

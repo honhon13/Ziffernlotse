@@ -2,7 +2,9 @@ import {
   PROGRAMMREITER,
   SCHRIFTGROESSEN,
   SCHRIFT_TITEL,
+  SPERRMINUTEN,
   leseEinstellungen,
+  lesePraxisangaben,
   setzeSichtbar,
   sichtbareReiter,
   standardeinstellungen,
@@ -10,15 +12,20 @@ import {
   type Programmeinstellungen,
   type Reiterkennung,
   type Schriftgroesse,
+  type Sperrminuten,
 } from '../../kern/kvabrechnung/programmoberflaeche'
+import { aerztekarte } from './aerzte'
+import { setzeRegion } from '../../kern/produkt/regionen'
 import './bruecke'
 import { h } from './dom'
+import { k } from './konto'
+import { entferneSprachmodell, holeSprachmodellStand, sprachmodellGroesse, sprachmodellStand } from './lotse'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
 import { symbol } from './seitenleiste'
 
 /**
  * Die Einstellungen des Programms: Reiter (Reihenfolge, Ausblenden,
- * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Lizenz, Updates und die Daten auf diesem
+ * Startansicht), Darstellung, Praxis (KV-Bezirk, Fachgruppe), Ärzte mit LANR (`aerzte.ts`), Lizenz, Updates und die Daten auf diesem
  * Rechner. Gespeichert in `einstellungen.json` im Datenordner — sie überstehen
  * Schließen und Updates.
  */
@@ -30,21 +37,43 @@ export const e = {
   update: null as null | 'sucht' | 'neuer' | 'aktuell' | 'unerreichbar',
   ordner: null as string | null,
   hakenFrage: false,
+  paketFrage: false,
   standardFrage: false,
+  praxisFehler: null as string | null,
+  modellFrage: false,
+  modellLoescht: false,
+  modellAbgefragt: false,
 }
 
 /** Schriftgröße und Breite der Leiste wirken über Kennzeichen am Wurzelelement (stil.css). */
 export function wendeDarstellungAn(): void {
   document.documentElement.dataset.schrift = e.werte.schrift
+  // Impfziffern, Kontaktkennzeichen und Suche gelten für den eingestellten KV-Bezirk.
+  setzeRegion(e.werte.profil.region)
 }
 
+/** Bis Dezember 2026 trug man diese Angaben im Reiter „Vorhaltepauschale“ ein (localStorage). */
+const ALTE_PRAXISANGABEN = 'ziffernlotse.vorhaltepauschale'
+
 export async function ladeEinstellungen(): Promise<void> {
+  let roh: unknown = null
   try {
-    e.werte = leseEinstellungen(window.ziffernlotse ? await window.ziffernlotse.einstellungen.lade() : JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null'))
+    roh = window.ziffernlotse ? await window.ziffernlotse.einstellungen.lade() : JSON.parse(localStorage.getItem(ERSATZSPEICHER) ?? 'null')
+    e.werte = leseEinstellungen(roh)
   } catch {
     e.werte = standardeinstellungen()
   }
   wendeDarstellungAn()
+  // Einmal: Was die Praxis früher im Reiter angegeben hatte, gilt jetzt in den Einstellungen.
+  try {
+    const alt = localStorage.getItem(ALTE_PRAXISANGABEN)
+    if (alt !== null) {
+      if (!(roh && typeof roh === 'object' && 'praxisangaben' in roh)) aendereEinstellungen({ ...e.werte, praxisangaben: lesePraxisangaben(JSON.parse(alt)) })
+      localStorage.removeItem(ALTE_PRAXISANGABEN)
+    }
+  } catch {
+    // Dann bleibt es beim Standard; die Angaben lassen sich in den Einstellungen eintragen.
+  }
 }
 
 export function aendereEinstellungen(neu: Programmeinstellungen): void {
@@ -71,10 +100,13 @@ export interface Einstellungsumfeld {
   /** Wie viele Probeabrechnungen gerade geladen sind — und was die Einstellung dazu auslöst. */
   abrechnungen: number
   speichereAbrechnungen: () => void
+  vergissAbrechnungen: () => void
   loescheAbrechnungen: () => void
   /** Nach einem anderen KV-Bezirk oder einer anderen Fachgruppe gelten andere Regeln: neu prüfen. */
   profilGeaendert: () => void
   geheZu: (id: Reiterkennung) => void
+  /** Die Neuerungen der installierten Fassung noch einmal zeigen (samt Tour); `null`, wenn es keine gibt. */
+  zeigeNeuerungen: (() => void) | null
 }
 
 function karte(titel: string, hinweis: string, ...inhalt: (Node | null)[]): HTMLElement {
@@ -87,6 +119,84 @@ function schalter(id: string, an: boolean, titel: string, unter: string, aendere
     { class: 'schalter' },
     h('input', { id, type: 'checkbox', role: 'switch', checked: an, disabled: gesperrt, change: (ereignis) => aendere((ereignis.target as HTMLInputElement).checked) }),
     h('span', {}, titel, h('small', {}, unter))
+  )
+}
+
+/**
+ * Das Sprachmodell des KI-Lotsen löschen — nur, wenn es (ganz oder teilweise) auf dem Rechner liegt. Es gilt für
+ * alle Kundenkonten auf diesem Rechner; danach bietet der KI-Lotse in der Zifferneingabe wieder das Herunterladen an.
+ */
+function sprachmodellkarte(zeichne: (fokus?: string) => void): HTMLElement | null {
+  if (!window.ziffernlotse) return null
+  const stand = sprachmodellStand()
+  if (!stand) {
+    // Die Einstellungen können vor der Zifferneingabe offen sein: den Stand einmal holen.
+    if (!e.modellAbgefragt) {
+      e.modellAbgefragt = true
+      void holeSprachmodellStand().then((s) => s && zeichne())
+    }
+    return null
+  }
+  if (stand.geladen <= 0 && !e.modellLoescht) return null
+  const groesse = sprachmodellGroesse(stand.zustand === 'bereit' ? stand.gesamt : stand.geladen)
+  const lage = stand.zustand === 'bereit' ? `Das Sprachmodell liegt auf diesem Rechner (${groesse}).` : stand.zustand === 'laedt' ? 'Das Sprachmodell wird gerade heruntergeladen.' : `Ein Teil des Sprachmodells liegt auf diesem Rechner (${groesse}).`
+  return karte(
+    'KI-Lotse',
+    `${lage} Löschen gibt den Speicherplatz frei — für alle Kundenkonten auf diesem Rechner. Der KI-Lotse in der Zifferneingabe bietet danach wieder das Herunterladen an.`,
+    e.modellFrage
+      ? h(
+          'div',
+          { class: 'leiste unten rueckfrage' },
+          h('span', {}, `Sprachmodell (${sprachmodellGroesse(stand.gesamt)}) von diesem Rechner löschen?${stand.zustand === 'laedt' ? ' Der laufende Download wird abgebrochen.' : ''} Ein laufendes Gespräch mit dem KI-Lotsen endet.`),
+          h(
+            'button',
+            {
+              id: 'sprachmodell-ja',
+              class: 'knopf gefahr',
+              disabled: e.modellLoescht,
+              click: () => {
+                e.modellLoescht = true
+                zeichne()
+                void entferneSprachmodell()
+                  .catch(() => {})
+                  .finally(() => {
+                    e.modellLoescht = false
+                    e.modellFrage = false
+                    zeichne()
+                  })
+              },
+            },
+            e.modellLoescht ? 'Löscht …' : 'Ja, löschen'
+          ),
+          h(
+            'button',
+            {
+              class: 'knopf',
+              disabled: e.modellLoescht,
+              click: () => {
+                e.modellFrage = false
+                zeichne('sprachmodell-entfernen')
+              },
+            },
+            'Abbrechen'
+          )
+        )
+      : h(
+          'div',
+          { class: 'leiste unten' },
+          h(
+            'button',
+            {
+              id: 'sprachmodell-entfernen',
+              class: 'knopf',
+              click: () => {
+                e.modellFrage = true
+                zeichne('sprachmodell-ja')
+              },
+            },
+            'Sprachmodell entfernen'
+          )
+        )
   )
 }
 
@@ -152,6 +262,29 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         h('label', { class: 'beschriftung', for: 'praxisname' }, 'Name der Praxis'),
         h('input', { id: 'praxisname', type: 'text', maxlength: 80, autocomplete: 'off', value: e.werte.praxisname, placeholder: 'steht in der Seitenleiste', change: (ereignis) => setze({ ...e.werte, praxisname: (ereignis.target as HTMLInputElement).value.trim().slice(0, 80) }, 'praxisname') })
       ),
+      h(
+        'div',
+        { class: 'feldzeile' },
+        h('label', { class: 'beschriftung', for: 'praxis-hausaerzte' }, 'Hausärztinnen und Hausärzte'),
+        h('input', {
+          id: 'praxis-hausaerzte',
+          type: 'number',
+          min: '1',
+          max: '50',
+          step: '0.5',
+          value: String(e.werte.praxisangaben.hausaerzte),
+          change: (ereignis) => {
+            const wert = Number((ereignis.target as HTMLInputElement).value)
+            e.praxisFehler = Number.isFinite(wert) && wert >= 1 && wert <= 50 ? null : 'Bitte eine Zahl von 1 bis 50 eintragen (halbe Stellen gehen, z. B. 1,5).'
+            if (!e.praxisFehler) setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzte: wert }) }, 'praxis-hausaerzte')
+            else u.zeichne('praxis-hausaerzte')
+          },
+        })
+      ),
+      e.praxisFehler ? h('p', { class: 'fehler', role: 'alert', id: 'praxis-fehler' }, e.praxisFehler) : null,
+      h('p', { class: 'fuss oben' }, 'Für die Vorhaltepauschale: Fallzahl je Hausarzt. Die beiden Angaben darunter zählen dort als Kriterien.'),
+      schalter('praxis-bag', e.werte.praxisangaben.bag, 'Fachgleiche (Teil-)BAG oder angestellte Hausärzte', 'Dann gilt die Zusammenarbeit als erfüllt, auch ohne die 99305 (Qualitätszirkel).', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, bag: an } }, 'praxis-bag')),
+      schalter('praxis-sprechzeiten', e.werte.praxisangaben.sprechzeiten, 'Die Praxis bietet die geforderten Sprechzeiten an', 'Personenbezogene Sprechzeiten, gemeldet im Mitgliederportal der KVWL.', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, sprechzeiten: an } }, 'praxis-sprechzeiten')),
       profilfelder(e.werte.profil, (profil, fokus) => {
         aendereEinstellungen({ ...e.werte, profil })
         u.profilGeaendert()
@@ -159,7 +292,23 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         void ladeLizenz().then(() => u.zeichne(fokus))
       })
     ),
+    aerztekarte(u.zeichne),
     lizenzkarte(u.zeichne),
+    karte(
+      'Sicherheit',
+      'Beim Öffnen und nach einer Pause erscheint die Willkommensmaske: Ohne Passwort ist nichts zu sehen. Das schützt die Patientendaten, wenn jemand anderes an den Rechner kommt.',
+      h(
+        'div',
+        { class: 'leiste unten' },
+        h('label', { class: 'beschriftung', for: 'sperre-minuten' }, 'Automatisch abmelden nach'),
+        h(
+          'select',
+          { id: 'sperre-minuten', change: (ereignis) => setze({ ...e.werte, sperreMinuten: Number((ereignis.target as HTMLSelectElement).value) as Sperrminuten }, 'sperre-minuten') },
+          ...SPERRMINUTEN.map((m) => h('option', { value: String(m), selected: e.werte.sperreMinuten === m }, m === 1 ? '1 Minute ohne Eingabe' : `${m} Minuten ohne Eingabe`))
+        )
+      ),
+      h('p', { class: 'fuss oben' }, 'Auch wenn der Rechner gesperrt wird oder in den Ruhezustand geht, sperrt das Programm. Ihre Arbeit bleibt dabei erhalten.')
+    ),
     karte(
       'Updates',
       `Installiert ist die Fassung ${u.version} mit ${u.regeln} Regeln und dem EBM ${u.ebm.stand} (Fassung der KBV vom ${u.ebm.erstellt}). Das Programm fragt bei jedem Start und zweimal am Tag nach einer neueren. Bringt sie einen neuen EBM mit, lädt es sie beim Start von selbst und meldet es danach.`,
@@ -185,21 +334,23 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           },
           'Nach Updates suchen'
         ),
+        u.zeigeNeuerungen ? h('button', { id: 'neuerungen-zeigen', class: 'knopf', click: u.zeigeNeuerungen }, 'Neuerungen ansehen') : null,
         e.update ? h('span', { class: 'fuss', role: 'status' }, updatetext[e.update]) : null
       )
     ),
+    ...[sprachmodellkarte(u.zeichne)].filter((karte): karte is HTMLElement => karte !== null),
     karte(
       'Daten auf diesem Rechner',
-      'Gespeichert sind die Erledigt-Haken der Prüfung, die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die geladenen Probeabrechnungen. Nur die Probeabrechnungen enthalten Patientendaten.',
+      'Die Probeabrechnung wird nur hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten. Nach außen geht nur die Frage nach einer neueren Fassung (ohne Daten), die Anmeldung mit dem Kundenkonto beim Öffnen und alle sechs Stunden der Abgleich der Lizenz (E-Mail, Passwort beim Öffnen, KV-Bezirk — keine Patientendaten), und, wenn Sie den KI-Lotsen einrichten, einmal der Download seines Sprachmodells. Der KI-Lotse selbst rechnet auf diesem Rechner.',
       schalter(
         'abrechnungen-speichern',
         e.werte.abrechnungenSpeichern,
         'Probeabrechnungen auf diesem Rechner speichern',
-        `Die geladenen .CON-Dateien bleiben im Datenordner und sind beim nächsten Start wieder da; je Quartal nur die jüngste Fassung. Sie enthalten Namen, Geburtsdaten und Diagnosen: Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist. Ausschalten löscht die gespeicherten Dateien sofort.`,
+        `Die hochgeladenen CON-Pakete (alle Versionen) bleiben im Datenordner und sind beim nächsten Start wieder da. Sie enthalten Namen, Geburtsdaten und Diagnosen: ${k.stand?.verschluesselt ? 'Sie liegen verschlüsselt mit einem Schlüssel Ihres Kundenkontos da und lassen sich nur mit Ihrem Passwort öffnen.' : 'Unter Windows liegen sie mit dem Schutz des Benutzerkontos verschlüsselt, unter macOS schützt sie die Verschlüsselung der Festplatte (FileVault) — bitte prüfen, dass sie eingeschaltet ist.'} Ausschalten löscht die gespeicherten Dateien sofort; die Versionen gelten dann, bis das Programm schließt.`,
         (an) => {
           aendereEinstellungen({ ...e.werte, abrechnungenSpeichern: an })
           if (an) u.speichereAbrechnungen()
-          else void window.ziffernlotse?.abrechnungen.loescheAlle().catch(() => {})
+          else u.vergissAbrechnungen()
           u.zeichne('abrechnungen-speichern')
         },
         !window.ziffernlotse
@@ -222,7 +373,19 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           'Datenordner öffnen'
         ),
         h('button', { class: 'knopf', click: () => u.geheZu('ziffern') }, 'Zifferneingabe: Werte zurücksetzen …'),
-        h('button', { id: 'abrechnungen-loeschen', class: 'knopf', disabled: u.abrechnungen === 0, click: u.loescheAbrechnungen }, `Probeabrechnungen entfernen (${u.abrechnungen})`),
+        h(
+          'button',
+          {
+            id: 'abrechnungen-loeschen',
+            class: 'knopf',
+            disabled: u.abrechnungen === 0 || e.paketFrage,
+            click: () => {
+              e.paketFrage = true
+              u.zeichne('pakete-ja')
+            },
+          },
+          `Alle CON-Pakete entfernen (${u.abrechnungen} ${u.abrechnungen === 1 ? 'Version' : 'Versionen'})`
+        ),
         e.hakenFrage
           ? null
           : h(
@@ -236,7 +399,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
                   u.zeichne('haken-ja')
                 },
               },
-              `Erledigt-Haken löschen (${u.erledigt.toLocaleString('de-DE')})`
+              `Erledigt-Haken der aktiven Version löschen (${u.erledigt.toLocaleString('de-DE')})`
             )
       ),
       e.hakenFrage
@@ -270,11 +433,42 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
             )
           )
         : null,
+      e.paketFrage
+        ? h(
+            'div',
+            { class: 'leiste unten rueckfrage' },
+            h('span', {}, `Alle ${u.abrechnungen} Versionen samt Dateien und Haken von diesem Rechner entfernen? Das lässt sich nicht rückgängig machen.`),
+            h(
+              'button',
+              {
+                id: 'pakete-ja',
+                class: 'knopf gefahr',
+                click: () => {
+                  u.loescheAbrechnungen()
+                  e.paketFrage = false
+                  u.zeichne()
+                },
+              },
+              'Ja, alle entfernen'
+            ),
+            h(
+              'button',
+              {
+                class: 'knopf',
+                click: () => {
+                  e.paketFrage = false
+                  u.zeichne('abrechnungen-loeschen')
+                },
+              },
+              'Abbrechen'
+            )
+          )
+        : null,
       e.ordner ? h('p', { class: 'fehler' }, e.ordner) : null
     ),
     karte(
       'Auf Standard zurücksetzen',
-      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Lizenz, Einträge und Haken bleiben.',
+      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Ärzte, Lizenz, Einträge und Haken bleiben.',
       h(
         'div',
         { class: 'leiste unten' },
@@ -283,7 +477,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           {
             id: 'standard',
             class: 'knopf',
-            click: () => setze({ ...standardeinstellungen(), zuletzt: e.werte.zuletzt, ebmGesehen: e.werte.ebmGesehen, profil: e.werte.profil, praxisname: e.werte.praxisname, eingerichtet: e.werte.eingerichtet }, 'standard'),
+            click: () => setze({ ...standardeinstellungen(), zuletzt: e.werte.zuletzt, ebmGesehen: e.werte.ebmGesehen, profil: e.werte.profil, praxisname: e.werte.praxisname, praxisangaben: e.werte.praxisangaben, eingerichtet: e.werte.eingerichtet }, 'standard'),
           },
           'Einstellungen zurücksetzen'
         )

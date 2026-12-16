@@ -1,9 +1,14 @@
 import 'server-only'
-import { tarif } from '@kern/produkt/tarife'
+import { pruefeLanr } from '@kern/kvabrechnung/arztnummer'
+import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
+import { preisMonatVon, tarifName } from '@kern/produkt/tarife'
 import type { Ausstellung } from '@/lib/lizenzdienst'
 import type { Kauf } from '@/lib/paddle'
 import { lizenzAusKauf } from '@/lib/paddle'
+import type { Meldungseingabe } from '@/lib/meldung'
+import { BILD_AUFBEWAHRUNG_TAGE, TEST_AUFBEWAHRUNG_TAGE } from '@/lib/fristen'
 import { datenbankEingerichtet, zeile, zeilen } from './db'
+import { sorgeFuerKonto } from './konten'
 
 /**
  * Was die öffentlichen Teile des Dienstes in die Datenbank des
@@ -45,17 +50,19 @@ export interface Kaufmeldung {
 export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
   const { kauf } = m
   const lizenz = lizenzAusKauf(kauf, m.praxis)
+  // Wer bei Paddle zahlt, ist zahlender Kunde mit der Gebühr seines Tarifs (auch nach Deaktivieren wieder aktiv).
+  const gebuehr = preisMonatVon(kauf.tarif) * 100
   const kunde = kauf.kunde
     ? await zeile<{ id: number }>(
-        `INSERT INTO kunden (praxis, email, region, status, paddle_kunde, paddle_firma) VALUES ($1, $2, $3, 'kunde', $4, $5)
+        `INSERT INTO kunden (praxis, email, region, status, paddle_kunde, paddle_firma, gebuehr_monat_cent) VALUES ($1, $2, $3, 'kunde', $4, $5, $6)
          ON CONFLICT (paddle_kunde) DO UPDATE SET
            email = CASE WHEN kunden.email = '' THEN EXCLUDED.email ELSE kunden.email END,
            paddle_firma = COALESCE(EXCLUDED.paddle_firma, kunden.paddle_firma),
-           status = 'kunde', geaendert = now()
+           status = 'kunde', aktiv = true, geaendert = now()
          RETURNING id`,
-        [lizenz.kunde, m.email ?? '', kauf.region, kauf.kunde, kauf.firma]
+        [lizenz.kunde, m.email ?? '', kauf.region, kauf.kunde, kauf.firma, gebuehr]
       )
-    : await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, region, status) VALUES ($1, $2, $3, 'kunde') RETURNING id`, [lizenz.kunde, m.email ?? '', kauf.region])
+    : await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, region, status, gebuehr_monat_cent) VALUES ($1, $2, $3, 'kunde', $4) RETURNING id`, [lizenz.kunde, m.email ?? '', kauf.region, gebuehr])
   const kundeId = kunde!.id
 
   await zeilen(
@@ -67,8 +74,10 @@ export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
        ausgestellt = CASE WHEN EXCLUDED.bis >= lizenzen.bis THEN EXCLUDED.ausgestellt ELSE lizenzen.ausgestellt END,
        bis = GREATEST(lizenzen.bis, EXCLUDED.bis),
        abo = EXCLUDED.abo, geaendert = now()`,
-    [lizenz.nr, kundeId, kauf.tarif, kauf.bis, kauf.ausgestellt, kauf.region, kauf.abo, tarif(kauf.tarif).preisMonat * 100]
+    [lizenz.nr, kundeId, kauf.tarif, kauf.bis, kauf.ausgestellt, kauf.region, kauf.abo, gebuehr]
   )
+  // Gebühr des Kunden = Preis der jüngsten Laufzeit seiner Paddle-Lizenz (ein nachgeholter alter Kauf ändert sie nicht).
+  await zeilen(`UPDATE kunden k SET gebuehr_monat_cent = l.preis_monat_cent FROM lizenzen l WHERE l.nr = $1 AND k.id = $2`, [lizenz.nr, kundeId])
 
   if (m.schluessel) {
     await zeilen(
@@ -89,14 +98,20 @@ export async function erfasseKauf(m: Kaufmeldung): Promise<number> {
   return kundeId
 }
 
-/** Nach dem Webhook: Kauf erfassen, ohne den Webhook je scheitern zu lassen. */
-export async function erfasseAusstellung(a: Ausstellung, transaktion: unknown, versandt: boolean): Promise<void> {
-  if (!a.kauf || !datenbankEingerichtet()) return
+/**
+ * Nach dem Webhook: Kauf erfassen und dem Kunden ein Konto geben, falls er noch keins hat — ohne
+ * den Webhook je scheitern zu lassen. Gibt die Kundennummer und, bei neuem Konto, das Startpasswort zurück.
+ */
+export async function erfasseAusstellung(a: Ausstellung, transaktion: unknown): Promise<{ kundeId: number; zugang: { email: string; passwort: string } | null } | null> {
+  if (!a.kauf || !datenbankEingerichtet()) return null
   try {
-    await erfasseKauf({ kauf: a.kauf, praxis: a.lizenz.kunde, email: a.email, schluessel: a.schluessel, versandt, transaktion })
-    await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('paddle', 'Kauf erfasst', $1, $2)`, [a.lizenz.nr, `${tarif(a.kauf.tarif).name} bis ${a.kauf.bis}, E-Mail ${versandt ? 'versandt' : 'nicht versandt'}`])
+    const kundeId = await erfasseKauf({ kauf: a.kauf, praxis: a.lizenz.kunde, email: a.email, schluessel: a.schluessel, versandt: false, transaktion })
+    const zugang = a.email ? await sorgeFuerKonto(kundeId, a.email) : null
+    await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('paddle', 'Kauf erfasst', $1, $2)`, [a.lizenz.nr, `${tarifName(a.kauf.tarif)} bis ${a.kauf.bis}${zugang ? ', Konto angelegt' : ''}`])
+    return { kundeId, zugang }
   } catch (fehler) {
     console.error(`[admin] Kauf nicht erfasst: ${fehler instanceof Error ? fehler.message : 'Fehler'}`)
+    return null
   }
 }
 
@@ -162,8 +177,7 @@ export function vergissSperrliste(): void {
 
 // ── Anmeldung zur Testversion ────────────────────────────────────────────────
 
-/** Nach so vielen Tagen ohne Kauf werden Testanmeldungen gelöscht (steht so in der Datenschutzerklärung). */
-export const TEST_AUFBEWAHRUNG_TAGE = 180
+export { TEST_AUFBEWAHRUNG_TAGE }
 
 export interface Testanmeldung {
   email: string
@@ -171,6 +185,10 @@ export interface Testanmeldung {
   name: string
   plattform: 'windows' | 'mac'
   kontakt: boolean
+  /** Ein Login, ein Arzt: die LANR der Ärztin oder des Arztes, der testet (geprüft, 9 Ziffern). `name` ist dessen Name. */
+  lanr: string
+  /** KV-Bezirk der Testlizenz (Formular; sonst Westfalen-Lippe). */
+  region: string
 }
 
 /** Prüft das Formular auf der Website. Ein Text bei Fehlern, sonst die Angaben. */
@@ -182,7 +200,14 @@ export function leseTestanmeldung(f: FormData): Testanmeldung | string {
   if (!/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(email)) return 'Bitte eine gültige E-Mail-Adresse angeben.'
   const praxis = text('praxis', 120)
   if (praxis.length < 2) return 'Bitte den Namen der Praxis angeben.'
-  return { email, praxis, name: text('name', 120), plattform, kontakt: f.get('kontakt') === 'ja' }
+  const region = text('region', 20) || 'kvwl'
+  if (!VERFUEGBARE_REGIONEN.some((r) => r.id === region)) return 'Bitte den KV-Bezirk wählen.'
+  // Ein Login, ein Arzt: Das Testkonto gehört der Ärztin oder dem Arzt mit dieser LANR.
+  const name = text('name', 120).replace(/\s+/g, ' ')
+  if (name.length < 2) return 'Bitte den Namen der Ärztin oder des Arztes angeben.'
+  const lanr = pruefeLanr(text('lanr', 20))
+  if (!lanr.ok) return lanr.meldung
+  return { email, praxis, name, plattform, kontakt: f.get('kontakt') === 'ja', region, lanr: lanr.lanr }
 }
 
 /**
@@ -208,21 +233,50 @@ export async function meldeTestAn(eingabe: Testanmeldung): Promise<number> {
     )
   } else {
     id = (await zeile<{ id: number }>(
-      `INSERT INTO kunden (praxis, ansprechpartner, email, status, test_seit, test_plattform, test_downloads, kontakt_erlaubt) VALUES ($1, $2, $3, 'test', now(), $4, 1, $5) RETURNING id`,
-      [a.praxis, a.name, a.email, a.plattform, a.kontakt]
+      `INSERT INTO kunden (praxis, ansprechpartner, email, status, test_seit, test_plattform, test_downloads, kontakt_erlaubt, region) VALUES ($1, $2, $3, 'test', now(), $4, 1, $5, $6) RETURNING id`,
+      [a.praxis, a.name, a.email, a.plattform, a.kontakt, a.region]
     ))!.id
   }
   await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('website', 'Testversion geladen', $1, $2)`, [`kunde:${id}`, `${a.praxis}, ${a.plattform === 'mac' ? 'Mac' : 'Windows'}`])
   return id
 }
 
-/** Löscht Tester ohne Lizenz, deren Test länger als TEST_AUFBEWAHRUNG_TAGE zurückliegt. */
+/**
+ * Löscht Tester ohne (echte) Lizenz, deren Test länger als TEST_AUFBEWAHRUNG_TAGE zurückliegt —
+ * samt ihrer Testlizenz von der Website und ihrem Konto.
+ */
 export async function loescheAlteTests(): Promise<number> {
-  const weg = await zeilen(
-    `DELETE FROM kunden k WHERE k.status IN ('test', 'interessent') AND k.test_seit IS NOT NULL
+  const alt = `k.status IN ('test', 'interessent') AND k.test_seit IS NOT NULL
        AND k.test_seit < now() - make_interval(days => $1::int)
-       AND NOT EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id) RETURNING 1`,
-    [TEST_AUFBEWAHRUNG_TAGE]
+       AND NOT EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = k.id AND l.quelle <> 'test')`
+  await zeilen(`DELETE FROM lizenzen WHERE quelle = 'test' AND kunde_id IN (SELECT k.id FROM kunden k WHERE ${alt})`, [TEST_AUFBEWAHRUNG_TAGE])
+  const weg = await zeilen(`DELETE FROM kunden k WHERE ${alt} RETURNING 1`, [TEST_AUFBEWAHRUNG_TAGE])
+  return weg.length
+}
+
+// ── Fehlermeldungen und Wünsche aus dem Programm ─────────────────────────────
+
+/** Legt eine Meldung an. `lizenz`: aus dem mitgeschickten Schlüssel, falls er echt ist. Gibt die Nummer zurück. */
+export async function erfasseMeldung(m: Meldungseingabe, lizenz: { nr: string; praxis: string } | null): Promise<number> {
+  const neu = await zeile<{ id: number }>(
+    `INSERT INTO meldungen (art, text, bild, hatte_bild, kontakt, lizenz_nr, praxis, umgebung) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [m.art, m.text, m.bild, m.bild !== null, m.kontakt, lizenz?.nr ?? null, lizenz?.praxis ?? '', JSON.stringify(m.umgebung)]
+  )
+  const id = neu!.id
+  await zeilen(`INSERT INTO protokoll (wer, aktion, ziel, details) VALUES ('programm', $1, $2, $3)`, [
+    m.art === 'fehler' ? 'Fehler gemeldet' : 'Wunsch geäußert',
+    `meldung:${id}`,
+    m.text.split('\n')[0].slice(0, 120),
+  ])
+  return id
+}
+
+/** Entfernt die Bilder abgeschlossener Meldungen nach BILD_AUFBEWAHRUNG_TAGE. Die Meldung selbst bleibt. */
+export async function loescheAlteBilder(): Promise<number> {
+  const weg = await zeilen(
+    `UPDATE meldungen SET bild = NULL WHERE bild IS NOT NULL AND status IN ('erledigt', 'abgelehnt')
+       AND abgeschlossen < now() - make_interval(days => $1::int) RETURNING 1`,
+    [BILD_AUFBEWAHRUNG_TAGE]
   )
   return weg.length
 }

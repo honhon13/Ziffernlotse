@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { datenbankEingerichtet } from '@/lib/admin/db'
-import { adminEmail, angemeldet } from '@/lib/admin/zugang'
+import { adminAdressen, angemeldet } from '@/lib/admin/zugang'
 import { anmelden } from '../aktionen'
 import { DatenbankFehlt, Meldung, type Suche } from '../teile'
 
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function Anmelden({ searchParams }: { searchParams: Suche }) {
   const suche = await searchParams
   const db = datenbankEingerichtet()
-  const offen = db && adminEmail() !== null
+  const offen = db && adminAdressen().length > 0
   if (offen && (await angemeldet())) redirect('/admin')
 
   return (
@@ -30,7 +30,7 @@ export default async function Anmelden({ searchParams }: { searchParams: Suche }
           <DatenbankFehlt />
         ) : !offen ? (
           <p className="meldung hinweis">
-            Der Adminbereich ist noch zu: Die Variable <code>ADMIN_EMAIL</code> fehlt. Bei Vercel unter Settings → Environment Variables eintragen und neu ausrollen.
+            Der Adminbereich ist noch zu: Die Variable <code>ADMIN_EMAIL</code> fehlt. Auf dem Server in <code>prod.env</code> (bzw. <code>staging.env</code>) eintragen und den Dienst neu starten: <code>docker compose up -d prod</code>.
           </p>
         ) : (
           <form action={anmelden} className="formular">

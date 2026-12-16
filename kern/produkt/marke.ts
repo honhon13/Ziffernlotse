@@ -13,3 +13,9 @@ export const PRODUKTZEILE = 'Abrechnung sicher prüfen'
 export const DATEINAME = 'Ziffernlotse'
 /** Vorsatz der Veröffentlichungen im Repository: `programm-v1.2611.3`. */
 export const VEROEFFENTLICHUNG = 'programm-v'
+/**
+ * Vorsatz der Staging-Bauten: `programm-beta-v1.2612.8`. Sie beginnen bewusst
+ * NICHT mit `programm-v` — so bietet ein Produktdienst sie nie an, auch einer,
+ * der älter ist als diese Unterscheidung.
+ */
+export const VEROEFFENTLICHUNG_BETA = 'programm-beta-v'

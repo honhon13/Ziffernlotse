@@ -27,6 +27,8 @@ export interface Leistung {
   vermittelt?: boolean
   /** Feld 5010 ist gefüllt: Chargennummer des Impfstoffs. */
   charge?: boolean
+  /** Feld 5099: lebenslange Arztnummer dessen, der die Leistung erbracht hat. */
+  lanr?: string
   /** Feld 5006 (Uhrzeit, `HHMM`): Die KV verlangt sie, wenn am selben Tag mehrere Arzt-Patienten-Kontakte stattfanden. Bleibt im Browser. */
   uhrzeit?: string
 }
@@ -66,6 +68,8 @@ export interface Personenname {
   vorname: string
   /** Die Patientennummer aus der Datei — für die Anzeige neben dem Pseudonym. */
   nummer?: string
+  /** Geburtsdatum (JJJJ-MM-TT, Feld 3103) — unterscheidet Personen gleichen Namens. */
+  geburtsdatum?: string
 }
 
 export interface Dateiinhalt {
@@ -77,6 +81,8 @@ export interface Dateiinhalt {
   uebersprungen: number
   /** Auffälligkeiten beim Lesen, für die Anzeige — ohne Patientenbezug. */
   warnungen: string[]
+  /** Ärzte aus dem Kopf der Datei (Satzart besa: 0212 LANR, 0220 Vorname, 0221 Name). */
+  aerzte?: Map<string, string>
 }
 
 export type Hinweiskategorie = 'NACHTRAGEN' | 'ENTFERNEN' | 'PRUEFEN' | 'POTENZIAL'

@@ -1,6 +1,6 @@
 import { alsTag } from '@kern/produkt/lizenzstand'
 import { KUNDENSTATUS, ladeKunden, ladeLizenzen, ladeZahlungen } from '@/lib/admin/daten'
-import { STATUSTEXT, csvZeile, lizenzStatus } from '@/lib/admin/kennzahlen'
+import { STATUSTEXT, csvZeile, lizenzStatus, zahlt } from '@/lib/admin/kennzahlen'
 import { angemeldet, protokolliere } from '@/lib/admin/zugang'
 
 /** CSV für Excel und Steuerberatung: /admin/export/kunden | lizenzen | zahlungen */
@@ -17,9 +17,9 @@ export async function GET(_anfrage: Request, { params }: { params: Promise<{ art
   let zeilen: string[]
   if (art === 'kunden') {
     zeilen = [
-      csvZeile(['Nr', 'Praxis', 'Ansprechpartner', 'E-Mail', 'Telefon', 'Ort', 'KV-Bezirk', 'Status', 'Lizenzen', 'Lizenz bis', 'Angelegt', 'Notiz']),
+      csvZeile(['Nr', 'Praxis', 'Ansprechpartner', 'E-Mail', 'Telefon', 'Ort', 'KV-Bezirk', 'Status', 'Aktiv', 'Gebühr je Monat', 'Zahlt', 'Lizenzen', 'Lizenz bis', 'Angelegt', 'Notiz']),
       ...(await ladeKunden()).map((k) =>
-        csvZeile([k.id, k.praxis, k.ansprechpartner, k.email, k.telefon, k.ort, k.region, KUNDENSTATUS[k.status] ?? k.status, k.lizenzen, k.laufend_bis, alsTag(k.angelegt), k.notiz])
+        csvZeile([k.id, k.praxis, k.ansprechpartner, k.email, k.telefon, k.ort, k.region, KUNDENSTATUS[k.status] ?? k.status, k.aktiv ? 'ja' : 'nein', k.gebuehr_monat_cent ? betrag(k.gebuehr_monat_cent) : '', zahlt(k) ? 'ja' : 'nein', k.lizenzen, k.laufend_bis, alsTag(k.angelegt), k.notiz])
       ),
     ]
   } else if (art === 'lizenzen') {
