@@ -4,7 +4,7 @@ import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
 import { datenschutzVorlage } from '@/lib/rechtstext-vorlagen'
 import { Rechtstextseite, VorlageSeite } from '../rechtstextseite'
 
-export const metadata: Metadata = { title: 'Datenschutz' }
+export const metadata: Metadata = { title: 'Datenschutz', alternates: { canonical: '/datenschutz' } }
 // Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
 export const dynamic = 'force-dynamic'
 

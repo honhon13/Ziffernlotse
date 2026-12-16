@@ -4,7 +4,7 @@ import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
 import { agbVorlage } from '@/lib/rechtstext-vorlagen'
 import { Rechtstextseite, VorlageSeite } from '../rechtstextseite'
 
-export const metadata: Metadata = { title: 'AGB' }
+export const metadata: Metadata = { title: 'AGB', alternates: { canonical: '/agb' } }
 // Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
 export const dynamic = 'force-dynamic'
 
