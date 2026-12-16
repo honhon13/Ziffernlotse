@@ -12,6 +12,10 @@ import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { PLATTFORMEN, ladeProgrammstandGemerkt, type Plattform } from '@/lib/programmstand'
 import { aktivesVideo } from '@/lib/admin/medien'
 import { bildAdresse, dauertext, videoAdresse } from '@/lib/video'
+import { SEITE_ADRESSE } from '@/lib/seite'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { alternates: { canonical: '/' } }
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt (`ladeProgrammstandGemerkt`).
 // Das Erklärvideo kommt aus der Datenbank (Adminbereich → Erklärvideo); darum wird die Seite je Aufruf gebaut.
@@ -103,8 +107,28 @@ export default async function Startseite() {
   const neu = fassungstag ? NEUERUNGEN.filter((n) => n.art !== 'fehlerbehebung' && n.datum <= fassungstag).slice(-4).reverse() : []
   const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
 
+  // Strukturierte Daten für Suchmaschinen: was das Programm ist, worauf es läuft, was es kostet.
+  const strukturiert = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: PRODUKTNAME,
+    url: SEITE_ADRESSE,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: Object.values(PLATTFORMEN).map((p) => p.system).join(', '),
+    inLanguage: 'de',
+    description: `${PRODUKTNAME} prüft die Probeabrechnung einer hausärztlichen Praxis auf dem eigenen Rechner: was zu streichen, nachzutragen oder zu prüfen ist.`,
+    image: `${SEITE_ADRESSE}/bilder/pruefung.webp`,
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'EUR',
+      price: LIZENZ.preisMonat,
+      priceSpecification: { '@type': 'UnitPriceSpecification', price: LIZENZ.preisMonat, priceCurrency: 'EUR', unitText: 'Monat', valueAddedTaxIncluded: false },
+    },
+  }
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(strukturiert).replace(/</g, '\\u003c') }} />
       <section className="buehne">
         <div className="breite">
           <div>

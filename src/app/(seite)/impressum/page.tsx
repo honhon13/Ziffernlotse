@@ -3,7 +3,7 @@ import { anbieter } from '@/lib/anbieter'
 import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
 import { Rechtstextseite } from '../rechtstextseite'
 
-export const metadata: Metadata = { title: 'Impressum' }
+export const metadata: Metadata = { title: 'Impressum', alternates: { canonical: '/impressum' } }
 // Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
 export const dynamic = 'force-dynamic'
 
