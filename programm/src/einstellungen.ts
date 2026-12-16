@@ -19,6 +19,7 @@ import { setzeRegion } from '../../kern/produkt/regionen'
 import './bruecke'
 import { h } from './dom'
 import { k } from './konto'
+import { entferneSprachmodell, holeSprachmodellStand, sprachmodellGroesse, sprachmodellStand } from './lotse'
 import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
 import { symbol } from './seitenleiste'
 
@@ -39,6 +40,9 @@ export const e = {
   paketFrage: false,
   standardFrage: false,
   praxisFehler: null as string | null,
+  modellFrage: false,
+  modellLoescht: false,
+  modellAbgefragt: false,
 }
 
 /** Schriftgröße und Breite der Leiste wirken über Kennzeichen am Wurzelelement (stil.css). */
@@ -115,6 +119,84 @@ function schalter(id: string, an: boolean, titel: string, unter: string, aendere
     { class: 'schalter' },
     h('input', { id, type: 'checkbox', role: 'switch', checked: an, disabled: gesperrt, change: (ereignis) => aendere((ereignis.target as HTMLInputElement).checked) }),
     h('span', {}, titel, h('small', {}, unter))
+  )
+}
+
+/**
+ * Das Sprachmodell des KI-Lotsen löschen — nur, wenn es (ganz oder teilweise) auf dem Rechner liegt. Es gilt für
+ * alle Kundenkonten auf diesem Rechner; danach bietet der KI-Lotse in der Zifferneingabe wieder das Herunterladen an.
+ */
+function sprachmodellkarte(zeichne: (fokus?: string) => void): HTMLElement | null {
+  if (!window.ziffernlotse) return null
+  const stand = sprachmodellStand()
+  if (!stand) {
+    // Die Einstellungen können vor der Zifferneingabe offen sein: den Stand einmal holen.
+    if (!e.modellAbgefragt) {
+      e.modellAbgefragt = true
+      void holeSprachmodellStand().then((s) => s && zeichne())
+    }
+    return null
+  }
+  if (stand.geladen <= 0 && !e.modellLoescht) return null
+  const groesse = sprachmodellGroesse(stand.zustand === 'bereit' ? stand.gesamt : stand.geladen)
+  const lage = stand.zustand === 'bereit' ? `Das Sprachmodell liegt auf diesem Rechner (${groesse}).` : stand.zustand === 'laedt' ? 'Das Sprachmodell wird gerade heruntergeladen.' : `Ein Teil des Sprachmodells liegt auf diesem Rechner (${groesse}).`
+  return karte(
+    'KI-Lotse',
+    `${lage} Löschen gibt den Speicherplatz frei — für alle Kundenkonten auf diesem Rechner. Der KI-Lotse in der Zifferneingabe bietet danach wieder das Herunterladen an.`,
+    e.modellFrage
+      ? h(
+          'div',
+          { class: 'leiste unten rueckfrage' },
+          h('span', {}, `Sprachmodell (${sprachmodellGroesse(stand.gesamt)}) von diesem Rechner löschen?${stand.zustand === 'laedt' ? ' Der laufende Download wird abgebrochen.' : ''} Ein laufendes Gespräch mit dem KI-Lotsen endet.`),
+          h(
+            'button',
+            {
+              id: 'sprachmodell-ja',
+              class: 'knopf gefahr',
+              disabled: e.modellLoescht,
+              click: () => {
+                e.modellLoescht = true
+                zeichne()
+                void entferneSprachmodell()
+                  .catch(() => {})
+                  .finally(() => {
+                    e.modellLoescht = false
+                    e.modellFrage = false
+                    zeichne()
+                  })
+              },
+            },
+            e.modellLoescht ? 'Löscht …' : 'Ja, löschen'
+          ),
+          h(
+            'button',
+            {
+              class: 'knopf',
+              disabled: e.modellLoescht,
+              click: () => {
+                e.modellFrage = false
+                zeichne('sprachmodell-entfernen')
+              },
+            },
+            'Abbrechen'
+          )
+        )
+      : h(
+          'div',
+          { class: 'leiste unten' },
+          h(
+            'button',
+            {
+              id: 'sprachmodell-entfernen',
+              class: 'knopf',
+              click: () => {
+                e.modellFrage = true
+                zeichne('sprachmodell-ja')
+              },
+            },
+            'Sprachmodell entfernen'
+          )
+        )
   )
 }
 
@@ -256,6 +338,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         e.update ? h('span', { class: 'fuss', role: 'status' }, updatetext[e.update]) : null
       )
     ),
+    ...[sprachmodellkarte(u.zeichne)].filter((karte): karte is HTMLElement => karte !== null),
     karte(
       'Daten auf diesem Rechner',
       'Die Probeabrechnung wird nur hier gelesen und ausgewertet und verlässt den Rechner nicht. Gespeichert sind die Erledigt-Haken der Prüfung (je Version), die Einträge der Zifferneingabe, diese Einstellungen — und, wenn eingeschaltet, die CON-Pakete aus dem Dateiupload. Nur die CON-Pakete enthalten Patientendaten. Nach außen geht nur die Frage nach einer neueren Fassung (ohne Daten), die Anmeldung mit dem Kundenkonto beim Öffnen und alle sechs Stunden der Abgleich der Lizenz (E-Mail, Passwort beim Öffnen, KV-Bezirk — keine Patientendaten), und, wenn Sie den KI-Lotsen einrichten, einmal der Download seines Sprachmodells. Der KI-Lotse selbst rechnet auf diesem Rechner.',

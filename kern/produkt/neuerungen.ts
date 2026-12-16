@@ -407,6 +407,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-16-sprachmodell-einstellungen',
+    datum: '2026-12-16',
+    art: 'funktion',
+    kurz: 'Das Sprachmodell des KI-Lotsen löschen Sie jetzt in den Einstellungen statt in der Zifferneingabe. Der Knopf erscheint dort, sobald das Modell auf dem Rechner liegt.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#sprachmodell-entfernen',
+        titel: 'Sprachmodell entfernen',
+        text: 'Hier geben Sie die rund 3 GB des Sprachmodells wieder frei. Der KI-Lotse bietet danach wieder das Herunterladen an.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

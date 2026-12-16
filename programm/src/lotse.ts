@@ -44,7 +44,6 @@ const k = {
   bezug: '',
   /** Der zuletzt gezeigte Kontext — für Antworten, die nach dem Zeichnen kommen. */
   kontext: null as Lotsenkontext | null,
-  entfernenFragen: false,
   /** Nach dem nächsten Zeichnen ans Ende des Gesprächs rollen (neue Frage, fertige Antwort). */
   zumEnde: false,
 }
@@ -64,11 +63,18 @@ export async function ladeLotse(zeichne: (fokus?: string) => void): Promise<void
   if (!bruecke) return
   bruecke.ki.beiAusgabe(nimmAntwort)
   bruecke.ki.beiStand((stand) => {
+    const vorher = k.stand?.zustand
     k.stand = stand
+    // Gelöscht (auch aus den Einstellungen): Das Gespräch gehörte zum alten Modell.
+    if (stand.zustand === 'fehlt' && vorher !== 'fehlt') {
+      k.verlauf = []
+      k.meldung = null
+      k.laeuft = null
+    }
     // Während des Downloads nur den Fortschritt erneuern — sonst springt der Fokus.
     const balken = document.getElementById('lotse-laden')
     if (stand.zustand === 'laedt' && balken) balken.replaceWith(ladeteil(stand))
-    else if (k.offen) neuZeichnen()
+    else if (k.offen || stand.zustand !== vorher) neuZeichnen()
   })
   try {
     k.stand = await bruecke.ki.stand()
@@ -76,6 +82,39 @@ export async function ladeLotse(zeichne: (fokus?: string) => void): Promise<void
     k.stand = null
   }
 }
+
+/** Der Stand des Sprachmodells für die Einstellungen — `null`, solange er nicht bekannt ist. */
+export const sprachmodellStand = (): KiStand | null => k.stand
+
+/** Holt den Stand neu (die Einstellungen können vor der Zifferneingabe offen sein). */
+export async function holeSprachmodellStand(): Promise<KiStand | null> {
+  try {
+    k.stand = (await window.ziffernlotse?.ki.stand()) ?? null
+  } catch {
+    k.stand = null
+  }
+  return k.stand
+}
+
+/**
+ * Löscht das Sprachmodell vom Rechner (Knopf in den Einstellungen): bricht einen laufenden Download und eine
+ * laufende Antwort ab und leert das Gespräch. Danach bietet der KI-Lotse wieder das Herunterladen an.
+ */
+export async function entferneSprachmodell(): Promise<void> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return
+  if (k.laeuft !== null) void bruecke.ki.abbrich(k.laeuft).catch(() => {})
+  k.verlauf = []
+  k.meldung = null
+  k.laeuft = null
+  try {
+    await bruecke.ki.entfernen()
+  } finally {
+    await holeSprachmodellStand()
+  }
+}
+
+export const sprachmodellGroesse = GB
 
 export function schalteLotse(): void {
   k.offen = !k.offen
@@ -388,52 +427,7 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
               },
               'Neues Gespräch'
             )
-          : null,
-        k.entfernenFragen
-          ? h(
-              'span',
-              {},
-              `Sprachmodell (${GB(s.gesamt)}) löschen? `,
-              h(
-                'button',
-                {
-                  class: 'textknopf',
-                  id: 'lotse-entfernen-ja',
-                  click: () => {
-                    k.entfernenFragen = false
-                    k.verlauf = []
-                    void bruecke.ki.entfernen()
-                  },
-                },
-                'Ja, löschen'
-              ),
-              ' · ',
-              h(
-                'button',
-                {
-                  class: 'textknopf',
-                  click: () => {
-                    k.entfernenFragen = false
-                    neuZeichnen()
-                  },
-                },
-                'Nein'
-              )
-            )
-          : !laeuft
-            ? h(
-                'button',
-                {
-                  class: 'textknopf',
-                  id: 'lotse-entfernen',
-                  click: () => {
-                    k.entfernenFragen = true
-                    neuZeichnen()
-                  },
-                },
-                'Sprachmodell entfernen'
-              )
-            : null
+          : null
       ),
       h('p', { class: 'fuss' }, 'Die KI erklärt nur und nennt die Fundstelle im EBM. Nichts wird ohne Ihren Klick eingetragen.')
     )

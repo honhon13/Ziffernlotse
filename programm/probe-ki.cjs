@@ -10,7 +10,7 @@
  * Attrappe feste Sätze (`ki-lokal.cjs`, nur im Entwicklungslauf). Geprüft wird
  * der Weg einer Praxis: KI-Lotse öffnen, Sprachmodell laden (ein angefangener
  * Download setzt fort), einen Vorschlag erklären lassen, die Ziffer in die
- * Auswahl nehmen, nachfragen, Sprachmodell entfernen — und dass das Fenster
+ * Auswahl nehmen, nachfragen, Sprachmodell in den Einstellungen entfernen — und dass das Fenster
  * selbst weiter kein Netz hat.
  *
  * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
@@ -259,12 +259,22 @@ nachbau.listen(0, '127.0.0.1', () => {
         const netz = await js(`fetch(${JSON.stringify(`${basis}/modelle/probe-modell.gguf`)}).then(() => 'offen', () => 'zu')`)
         pruefe(netz === 'zu', 'das Fenster selbst erreicht den Download nicht')
 
-        // ── Sprachmodell entfernen ──
-        await klick('#lotse-entfernen')
-        await bis(`!!document.getElementById('lotse-entfernen-ja')`, 'vor dem Löschen fragt der Lotse nach')
-        await klick('#lotse-entfernen-ja')
-        await bis(`!!document.getElementById('lotse-einrichten')`, 'nach dem Entfernen bietet der Lotse das Laden wieder an')
+        // ── Sprachmodell entfernen: nicht mehr im Lotsen, sondern in den Einstellungen ──
+        await tippe('#lotse-frage', 'Noch eine Frage')
+        await taste('#lotse-frage', 'Enter')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Noch eine Frage')`, 'vor dem Entfernen läuft ein Gespräch')
+        pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent.includes('Sprachmodell entfernen'))`)), 'im KI-Lotsen gibt es den Knopf „Sprachmodell entfernen“ nicht mehr')
+        await js(`[...document.querySelectorAll('.seitenleiste button, .seitenleiste a')].find((b) => b.textContent.trim() === 'Einstellungen').click()`)
+        await bis(`!!document.getElementById('sprachmodell-entfernen')`, 'die Einstellungen bieten „Sprachmodell entfernen“ an')
+        await klick('#sprachmodell-entfernen')
+        await bis(`!!document.getElementById('sprachmodell-ja')`, 'vor dem Löschen fragen die Einstellungen nach')
+        await bild('einstellungen-entfernen')
+        await klick('#sprachmodell-ja')
+        await bis(`!document.getElementById('sprachmodell-entfernen') && !document.getElementById('sprachmodell-ja')`, 'ohne Modell verschwindet der Knopf aus den Einstellungen')
         pruefe(!fs.existsSync(modellordner), 'das Modell ist vom Rechner gelöscht')
+        await reiter('Zifferneingabe')
+        await bis(`!!document.getElementById('lotse-einrichten')`, 'nach dem Entfernen bietet der Lotse das Laden wieder an')
+        pruefe(!(await lotse()).includes('Noch eine Frage'), 'das Gespräch ist nach dem Entfernen leer')
       }
     } catch (e) {
       if (e !== null) pruefe(false, `Ablauf ohne Ausnahme (${e instanceof Error ? e.message : e})`)
