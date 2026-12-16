@@ -3,7 +3,7 @@ import { rechneHoch, restwochen } from './hochrechnung'
 import { leseKvdt } from './kvdt'
 import { baueBestand, pruefe } from './pruefung'
 import { baueTestdatei, type Testschein } from './testhilfe'
-import { bewerteVorhaltepauschale, einstufung, giltKriterienregel, istSchutzimpfung, kennzahlenVon, leseKennzahlen, praxisgroesse, qualitaetszirkelVermerkt } from './vorhaltepauschale'
+import { bewerteVorhaltepauschale, einstufung, faelleBisNaechsterGroesse, giltKriterienregel, istSchutzimpfung, kennzahlenVon, leseKennzahlen, praxisgroesse, qualitaetszirkelVermerkt } from './vorhaltepauschale'
 import { prueftermine, quartalswoche, terminTitel } from './prueftermine'
 import { verschiebeQuartal } from './quartal'
 import { differenzAlsText, vergleiche, wertAlsText } from './vergleich'
@@ -153,6 +153,15 @@ describe('Vorhaltepauschale', () => {
     expect(stand('2026-4')).toMatchObject({ noetig: 25, erfuellt: false })
   })
 
+  it('nennt je Kriterium, was bis zum Ziel fehlt oder darüber hinaus erbracht ist', () => {
+    const stand = (quartal: string) => bewerteVorhaltepauschale(k({ impfungen: 10, besuche: 2 }), quartal, ohne).kriterien
+    expect(stand('2026-3')[3]).toMatchObject({ noetig: 7, fehlt: 0, ueber: 3, einheit: ['Impfung', 'Impfungen'] })
+    expect(stand('2026-4')[3]).toMatchObject({ noetig: 25, fehlt: 15, ueber: 0 })
+    expect(stand('2026-3')[0]).toMatchObject({ noetig: 5, fehlt: 3, ueber: 0, einheit: ['Besuch', 'Besuche'] })
+    // Genau am Ziel: nichts fehlt, nichts darüber.
+    expect(bewerteVorhaltepauschale(k({ video: 1 }), '2026-3', ohne).kriterien[7]).toMatchObject({ erfuellt: true, fehlt: 0, ueber: 0 })
+  })
+
   it('gibt ab zwei Kriterien die 03041 und ab acht die 03042', () => {
     expect(bewerteVorhaltepauschale(k({ besuche: 5 }), '2026-1', ohne)).toMatchObject({ erfuellt: 1, zuschlag: null, bisNaechsteStufe: 1 })
     expect(bewerteVorhaltepauschale(k({ besuche: 5 }), '2026-1', { zusammenarbeit: true, sprechzeiten: false })).toMatchObject({
@@ -212,6 +221,15 @@ describe('Vorhaltepauschale', () => {
     expect(praxisgroesse(1300, 1)).toEqual({ jeArzt: 1300, punkte: 9 })
     expect(praxisgroesse(1300, 2)).toEqual({ jeArzt: 650, punkte: 0 })
     expect(praxisgroesse(399, 1).punkte).toBe(-13)
+    expect(faelleBisNaechsterGroesse(399, 1)).toEqual({ fehlen: 1, punkte: 0 })
+    expect(faelleBisNaechsterGroesse(300, 2)).toEqual({ fehlen: 499, punkte: 0 })
+    expect(faelleBisNaechsterGroesse(1000, 1)).toEqual({ fehlen: 201, punkte: 9 })
+    expect(faelleBisNaechsterGroesse(1300, 1)).toBeNull()
+    for (const [faelle, aerzte] of [[1000, 1.5], [500, 2.5], [2400, 2]] as const) {
+      const r = faelleBisNaechsterGroesse(faelle, aerzte)!
+      expect(praxisgroesse(faelle + r.fehlen, aerzte).punkte).toBe(r.punkte)
+      expect(praxisgroesse(faelle + r.fehlen - 1, aerzte).punkte).not.toBe(r.punkte)
+    }
     expect(giltKriterienregel('2025-4')).toBe(false)
     expect(giltKriterienregel('2026-1')).toBe(true)
   })

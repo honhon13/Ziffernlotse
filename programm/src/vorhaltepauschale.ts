@@ -9,6 +9,7 @@ import {
   QUALITAETSZIRKEL_KVWL,
   bewerteVorhaltepauschale,
   einstufung,
+  faelleBisNaechsterGroesse,
   giltKriterienregel,
   kennzahlenVon,
   praxisgroesse,
@@ -37,6 +38,9 @@ let gewaehltIn: string | null = null
 
 const prozent = (anteil: number) => `${(anteil * 100).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} %`
 const zahl = (n: number) => n.toLocaleString('de-DE')
+
+/** „1 Impfung", „7 Impfungen". */
+const menge = (n: number, [eins, mehr]: readonly [string, string]) => `${zahl(n)} ${n === 1 ? eins : mehr}`
 
 const EINSTUFUNG_TEXT: Record<Einstufung, string> = { erfuellt: 'erfüllt', knapp: 'knapp', fern: 'weit entfernt' }
 
@@ -177,13 +181,10 @@ export function vorhalteansicht({
   // ── Tabelle ────────────────────────────────────────────────────────────────
   const zeilen = stand.kriterien.map((s) => {
     const stufe = einstufung(s)
-    const fehlt = Math.max(0, s.noetig - s.anzahl)
     const aussicht = hoch?.kriterien.find((x) => x.nummer === s.nummer)
     const hinweise = [
       h('span', { class: 'vp-ziffern' }, `Beinhaltet ${s.ziffern}`),
-      s.erfuellt
-        ? h('span', {}, `${zahl(s.anzahl)} von ${zahl(s.noetig)} nötigen Leistungen erbracht.`)
-        : h('span', { class: 'vp-fehlt' }, `Bei aktueller Behandlungsfallzahl fehlen bis zum Ziel noch ${zahl(fehlt)} ${fehlt === 1 ? 'Leistung' : 'Leistungen'} (${zahl(s.anzahl)} von ${zahl(s.noetig)}).`),
+      h('span', {}, `Erbracht: ${menge(s.anzahl, s.einheit)}; nötig bei ${zahl(k.faelle)} Behandlungsfällen: ${menge(s.noetig, s.einheit)}.`),
       aussicht && hoch && hoch.faelle > k.faelle
         ? h('span', {}, aussicht.fehlt === 0 ? `Reicht auch bei rund ${zahl(hoch.faelle)} Fällen bis Quartalsende.` : `Bei rund ${zahl(hoch.faelle)} Fällen bis Quartalsende (${hoch.basis ? `wie ${quartalAlsText(hoch.basis)}` : 'Stand heute'}) fehlen ${zahl(aussicht.fehlt)}.`)
         : null,
@@ -194,6 +195,14 @@ export function vorhalteansicht({
       h('td', { class: 'vp-name' }, h('b', {}, s.titel), h('small', {}, ...hinweise)),
       h('td', { class: 'zahl' }, prozent(s.anteil)),
       h('td', { class: 'zahl' }, prozent(s.schwelle)),
+      s.erfuellt
+        ? h(
+            'td',
+            { class: 'vp-differenz vp-darueber' },
+            h('b', {}, s.ueber > 0 ? `+${zahl(s.ueber)}` : '±0'),
+            h('small', {}, s.ueber === 0 ? 'genau am Ziel' : `${s.ueber === 1 ? s.einheit[0] : s.einheit[1]} über dem Ziel`)
+          )
+        : h('td', { class: 'vp-differenz vp-fehlt' }, h('b', {}, `−${zahl(s.fehlt)}`), h('small', {}, s.fehlt === 1 ? `${s.einheit[0]} fehlt noch` : `${s.einheit[1]} fehlen noch`)),
       h('td', { class: 'vp-balken' }, balken(s.anteil, s.schwelle, `${s.titel}: ${prozent(s.anteil)} von ${prozent(s.schwelle)}`)),
       h('td', {}, h('span', { class: `vp-marke vp-${stufe}` }, EINSTUFUNG_TEXT[stufe]))
     )
@@ -210,7 +219,7 @@ export function vorhalteansicht({
       { class: `vp-zeile ${zusammenarbeit ? 'vp-erfuellt' : 'vp-offen'}`, 'data-kriterium': String(zusammen.nummer) },
       h(
         'td',
-        { class: 'vp-name', colspan: 4 },
+        { class: 'vp-name', colspan: 5 },
         h('b', {}, 'Zusammenarbeit Hausärzte'),
         h(
           'small',
@@ -227,7 +236,7 @@ export function vorhalteansicht({
       { class: `vp-zeile ${a.sprechzeiten ? 'vp-erfuellt' : 'vp-offen'}`, 'data-kriterium': String(sprech.nummer) },
       h(
         'td',
-        { class: 'vp-name', colspan: 4 },
+        { class: 'vp-name', colspan: 5 },
         h('b', {}, 'Sprechstunden / Praxisöffnungszeiten'),
         h(
           'small',
@@ -245,17 +254,18 @@ export function vorhalteansicht({
     'section',
     { class: 'karte', id: 'vp-kriterien' },
     h('h2', {}, 'Übersicht aller Kriterien'),
-    h('p', { class: 'hinweis' }, 'Anteil = abgerechnete Leistungen geteilt durch die hausärztlichen Behandlungsfälle des Quartals. Gezählt wird jede Leistung, nicht jede Person; je Kriterium genügt eine der genannten Ziffern.'),
+    h('p', { class: 'hinweis' }, 'Anteil = abgerechnete Leistungen geteilt durch die hausärztlichen Behandlungsfälle des Quartals. Gezählt wird jede Leistung, nicht jede Person; je Kriterium genügt eine der genannten Ziffern. „Fehlt / darüber“ nennt die Leistungen, die bei der heutigen Fallzahl bis zum Ziel fehlen oder darüber hinaus erbracht sind.'),
     h(
       'table',
       { class: 'vp-tabelle' },
-      h('thead', {}, h('tr', {}, h('th', { class: 'vp-name' }, 'Kriterium'), h('th', { class: 'zahl' }, 'Aktueller Wert'), h('th', { class: 'zahl' }, 'Benötigt'), h('th', {}, 'Fortschritt'), h('th', { class: 'vp-stand' }, 'Stand'))),
+      h('thead', {}, h('tr', {}, h('th', { class: 'vp-name' }, 'Kriterium'), h('th', { class: 'zahl' }, 'Aktueller Wert'), h('th', { class: 'zahl' }, 'Benötigt'), h('th', { class: 'vp-differenz' }, 'Fehlt / darüber'), h('th', {}, 'Fortschritt'), h('th', { class: 'vp-stand' }, 'Stand'))),
       h('tbody', {}, ...zeilen, ...angabezeilen)
     )
   )
 
   // ── Praxisgröße ────────────────────────────────────────────────────────────
   const groesse = praxisgroesse(k.faelle, a.hausaerzte)
+  const bisGroesse = faelleBisNaechsterGroesse(k.faelle, a.hausaerzte)
   const praxis = h(
     'section',
     { class: 'karte', id: 'vp-praxisgroesse' },
@@ -271,7 +281,16 @@ export function vorhalteansicht({
       'p',
       { class: groesse.punkte < 0 ? 'warnung' : groesse.punkte > 0 ? 'erfolg' : 'fuss oben' },
       `Rund ${zahl(groesse.jeArzt)} Behandlungsfälle je Hausarzt in ${quartalAlsText(quartal)}: ${groesse.punkte > 0 ? '+9 Punkte auf die 03040.' : groesse.punkte < 0 ? '−13 Punkte auf die 03040.' : 'kein Auf- oder Abschlag.'}`
-    )
+    ),
+    bisGroesse
+      ? h(
+          'p',
+          { class: 'fuss', id: 'vp-faelle-fehlen' },
+          bisGroesse.punkte > 0
+            ? `Bis zum Zuschlag von +9 Punkten fehlen noch ${zahl(bisGroesse.fehlen)} Behandlungsfälle (über 1.200 je Hausarzt).`
+            : `Bis der Abschlag von −13 Punkten entfällt, fehlen noch ${zahl(bisGroesse.fehlen)} ${bisGroesse.fehlen === 1 ? 'Behandlungsfall' : 'Behandlungsfälle'} (400 je Hausarzt).`
+        )
+      : null
   )
 
   const fuss = h(
