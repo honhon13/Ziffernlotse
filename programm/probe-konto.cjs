@@ -204,6 +204,20 @@ dienst.listen(0, '127.0.0.1', () => {
       const maske = await js(`(document.querySelector('dialog.willkommen')?.innerText ?? '(keine Maske)').replace(/\\s+/g, ' ').slice(0, 300)`).catch((f) => `(Fenster nicht lesbar: ${f?.message ?? f})`)
       console.log(`FEHLT  ↳ stattdessen im Fenster: ${maske}`)
     }
+    // Nach einem Kontowechsel lädt das Fenster kurz darauf neu (`dienste.cjs`, gewechselt) — unter Windows
+    // spürbar später. Ein Klick davor geht verloren, einer mittendrin scheitert ("Script failed to execute").
+    // Darum zählt die Probe das Laden mit und wartet nach jedem Wechsel, bis das Neuladen wirklich vorbei ist.
+    let geladen = 0
+    fenster.webContents.on('did-finish-load', () => { geladen++ })
+    /** `vorher`: `geladen` vor dem Klick auf „Anmelden“. `bereit`: was danach wieder im Fenster stehen muss. */
+    const nachWechsel = async (vorher, bereit) => {
+      for (let t = 0; t < 15000 && geladen === vorher; t += 100) await warte(100)
+      if (geladen === vorher) console.log('HINWEIS: nach dem Kontowechsel hat das Fenster nicht neu geladen')
+      for (let t = 0; t < 15000; t += 100) {
+        if (!fenster.webContents.isLoading() && (await js(bereit).catch(() => false))) return
+        await warte(100)
+      }
+    }
     const klick = (auswahl) => js(`document.querySelector(${JSON.stringify(auswahl)}).click()`)
     const tippe = (auswahl, text) => js(`(() => { const f = document.querySelector(${JSON.stringify(auswahl)}); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
     const dialogText = () => js(`document.querySelector('dialog.willkommen')?.innerText ?? ''`)
@@ -314,8 +328,10 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`!!document.getElementById('anmeldung-email')`, '„Anderes Konto anmelden“ fragt nach E-Mail und Passwort')
         await tippe('#anmeldung-email', ZWEITE.email)
         await tippe('#anmeldung-passwort', ZWEITE.passwort)
+        let vorWechsel = geladen
         await klick('#anmeldung-los')
         await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, 'die andere Praxis beginnt mit der Einrichtung')
+        await nachWechsel(vorWechsel, `${zu} && !!document.querySelector('dialog.einrichtung[open]')`)
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten)`)) === null, 'und mit leerer Zifferneingabe')
         // Zurück ohne Internet: Jetzt muss das NEUE Passwort den Tresor öffnen — die Hilfe kommt ja nicht.
         // Beim Kontowechsel lädt das Fenster kurz danach neu (`dienste.cjs`, gewechselt) — die Einrichtung kann also
@@ -343,8 +359,10 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#anmeldung-los')
         await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('stimmen nicht')`, 'ohne Internet öffnet das alte Passwort nichts mehr', 25000)
         await tippe('#anmeldung-passwort', VERGESSEN)
+        vorWechsel = geladen
         await klick('#anmeldung-los')
         await bis(`${zu} && !!document.querySelector('.seitenleiste')`, 'ohne Internet öffnet das neue Passwort Konto und Tresor', 25000)
+        await nachWechsel(vorWechsel, `${zu} && !!document.querySelector('.seitenleiste')`)
         pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'neu-gespeichert', 'die Daten der ersten Praxis sind wieder da')
         throw null
       }
@@ -511,8 +529,10 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('stimmen nicht')`, 'ein falsches Passwort wechselt nichts')
       pruefe(kontoordner() === erster && verzeichnis().konten.length === 1, 'der Datenordner bleibt der der ersten Praxis')
       await tippe('#anmeldung-passwort', ZWEITE.passwort)
+      let vorWechsel = geladen
       await klick('#anmeldung-los')
       await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, 'mit dem richtigen Passwort beginnt die zweite Praxis bei der Einrichtung')
+      await nachWechsel(vorWechsel, `${zu} && !!document.getElementById('einrichtung-region')`)
       const zweiter = kontoordner(ZWEITE.email)
       pruefe(verzeichnis().konten.length === 2 && zweiter === kontoordner() && zweiter !== erster, 'sie hat ihren eigenen Datenordner, und der ist jetzt dran')
       // Unter Windows steht die Einrichtung manchmal erst einen Moment später im Fenster (Bau 51 scheiterte hier).
@@ -547,8 +567,10 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('stimmen nicht')`, 'ohne Internet öffnet ein falsches Passwort das bekannte Konto nicht', 25000)
       pruefe(kontoordner() === zweiter, 'und wechselt nichts')
       await tippe('#anmeldung-passwort', VERGESSEN)
+      vorWechsel = geladen
       await klick('#anmeldung-los')
       await bis(`${zu} && !!document.querySelector('.seitenleiste')`, 'ohne Internet öffnet das richtige Passwort die erste Praxis', 25000)
+      await nachWechsel(vorWechsel, `${zu} && !!document.querySelector('.lizenzzeile')`)
       await dienstAn()
       pruefe(kontoordner() === erster, 'ihr Datenordner ist wieder dran')
       pruefe((await js(`window.ziffernlotse.ziffern.lade().then((a) => a.daten?.merkmal)`)) === 'erste-praxis', 'ihre Zifferneingabe ist wieder da')
@@ -562,13 +584,14 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('konto-loeschen-ja')`, '„Daten dieses Kontos löschen“ fragt nach')
       await js(`document.getElementById('lizenz').scrollIntoView()`)
       await bild('daten-loeschen-rueckfrage')
+      vorWechsel = geladen
       await klick('#konto-loeschen-ja')
       await bis(`${offen} && !!document.getElementById('anmeldung-email')`, 'danach kommt die Anmeldung')
       pruefe(!fs.existsSync(erster), 'der Ordner der ersten Praxis ist weg')
       pruefe(dateiIn(zweiter, 'zifferneingabe.json').startsWith('ZT1') && !allesImOrdner().includes('zweite-praxis'), 'die Daten der zweiten Praxis sind unberührt (und verschlüsselt)')
       pruefe(verzeichnis().konten.length === 1 && verzeichnis().konten[0].email === ZWEITE.email && verzeichnis().aktiv === null, 'der Rechner kennt nur noch die zweite Praxis')
       // Das Fenster lädt danach neu (unter Windows dauert das): erst dann ist der Stand endgültig.
-      await warte(1500)
+      await nachWechsel(vorWechsel, `${offen} && !!document.getElementById('anmeldung-email')`)
       await bis(`document.getElementById('anmeldung-email')?.value === ''`, 'die Maske nennt keine Adresse mehr')
     } catch (f) {
       if (f !== null) pruefe(false, `Ausnahme: ${f instanceof Error ? f.message : f}`)

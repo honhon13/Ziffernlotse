@@ -169,6 +169,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(100)
       }
     }
+    let schonAngemeldet = false
     /** Erste Anmeldung eines Kontos: Maske ausfüllen, die Einrichtung durchklicken, Hinweise wegklicken. */
     const melde = async (konto, anderes) => {
       if (anderes) {
@@ -179,8 +180,12 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('anmeldung-email')`, `Anmeldung für ${konto.email}`)
       await tippe('#anmeldung-email', konto.email)
       await tippe('#anmeldung-passwort', konto.passwort)
+      const vorher = geladen
       await klick('#anmeldung-los')
       await bis(`${zu} && !!document.querySelector('dialog.einrichtung[open]')`, `${konto.email}: angemeldet, die Einrichtung beginnt`)
+      // Jede Anmeldung nach der ersten ist ein Kontowechsel: Dann lädt das Fenster sicher neu — darauf warten.
+      if (schonAngemeldet) for (let t = 0; t < 15000 && geladen === vorher; t += 100) await warte(100)
+      schonAngemeldet = true
       // Nach einem Kontowechsel (und nach dem ersten Öffnen des Tresors) lädt das Fenster kurz darauf neu
       // (`dienste.cjs`, gewechselt) — die Einrichtung beginnt dann noch einmal von vorn, und ein Klick mitten
       // im Neuladen geht ins Leere. Darum erst warten, bis das Fenster zur Ruhe gekommen ist, und danach
