@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hatInhalt, offeneStellen, saeubere, sichereAdresse } from './rechtstext'
-import { VORLAGEN, impressumVorlage } from './rechtstext-vorlagen'
+import { LIZENZ, preistext } from '@kern/produkt/tarife'
+import { VORLAGEN, agbVorlage, datenschutzVorlage, impressumVorlage, vorlageFuer } from './rechtstext-vorlagen'
 import { eingebaut, setzeDatenbank } from './admin/db'
 import { juengsteFassung, ladeFassungen, nimmVeroeffentlichungZurueck, speichereFassung, veroeffentlichteFassung, veroeffentlicheErneut } from './admin/rechtstexte'
 
@@ -84,6 +85,25 @@ describe('Vorlagen', () => {
     expect(html).toContain('HRB 1, AG Ort')
     expect(offeneStellen(html)).toBe(2)
     expect(offeneStellen(VORLAGEN.impressum)).toBeGreaterThan(offeneStellen(html))
+  })
+
+  it('setzt in AGB und Datenschutz die Anbieterangaben ein', () => {
+    const a = { name: 'Muster GmbH', anschrift: ['Weg 1', '12345 Ort'], vertretung: null, register: [], email: 'info@example.de' }
+    for (const html of [agbVorlage(a), datenschutzVorlage(a)]) {
+      expect(html).toContain('Muster GmbH, Weg 1, 12345 Ort')
+      expect(html).toContain('<a href="mailto:info@example.de">info@example.de</a>')
+    }
+    expect(offeneStellen(agbVorlage(a))).toBeLessThan(offeneStellen(VORLAGEN.agb))
+    expect(vorlageFuer('datenschutz', a)).toBe(datenschutzVorlage(a))
+  })
+
+  it('beschreiben den heutigen Stand: eine Lizenz, KI-Lotse auf dem Rechner, Hetzner — keine Cloud-KI, kein Vercel', () => {
+    const beide = VORLAGEN.agb + VORLAGEN.datenschutz
+    for (const alt of ['Anthropic', 'Claude', 'KI-Frage', 'Vercel', 'Neon', 'Resend', 'Hugging Face', 'Tarif Pro', 'Basis-Tarif']) expect(beide, alt).not.toContain(alt)
+    expect(VORLAGEN.agb).toContain(`${preistext(LIZENZ.preisMonat)} / Monat`)
+    expect(VORLAGEN.agb).toContain('§ 13 KI-Lotse')
+    expect(VORLAGEN.datenschutz).toContain('Download des Sprachmodells')
+    expect(VORLAGEN.datenschutz).toContain('Helsinki')
   })
 })
 

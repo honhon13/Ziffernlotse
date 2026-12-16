@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   LANR_REITER,
   MAX_AERZTE,
+  arztAusKonto,
+  eigeneLanr,
   arztbezeichnung,
   erzeugeAerztequelle,
   lanrleiste,
@@ -80,32 +82,41 @@ describe('Ärzte der Praxis: prüfen, speichern, laden', () => {
   const anna: Arzt = { name: 'Dr. Anna Beispiel', lanr: '123456601', umfang: 1 }
   const bert: Arzt = { name: 'Bert Muster', lanr: '250000703', umfang: 0.5 }
 
-  it('nimmt mehrere Ärzte an, säubert Namen und LANR', () => {
-    expect(pruefeAerzte([anna, { name: '  Bert   Muster ', lanr: '250000 7 03', umfang: 0.5 }])).toEqual({ ok: true, aerzte: [anna, bert] })
+  it('nimmt genau einen Arzt an, säubert Namen und LANR', () => {
+    expect(pruefeAerzte([{ name: '  Bert   Muster ', lanr: '250000 7 03', umfang: 0.5 }])).toEqual({ ok: true, aerzte: [bert] })
     // Ohne Versorgungsauftrag: voll.
     expect(pruefeAerzte([{ name: 'Dr. Anna Beispiel', lanr: '123456601' }])).toEqual({ ok: true, aerzte: [anna] })
     expect(pruefeAerzte([])).toEqual({ ok: true, aerzte: [] })
   })
 
-  it('lehnt ab und sagt, wo: ungültige LANR, fehlender Name, doppelte LANR', () => {
-    expect(pruefeAerzte([anna, { name: 'X', lanr: '123456101' }])).toMatchObject({ ok: false, stelle: 1, feld: 'lanr' })
+  it('lehnt ab und sagt, wo: ungültige LANR, fehlender Name, ein zweiter Arzt', () => {
+    expect(pruefeAerzte([{ name: 'X', lanr: '123456101' }])).toMatchObject({ ok: false, stelle: 0, feld: 'lanr' })
     expect(pruefeAerzte([{ name: ' ', lanr: '123456601' }])).toEqual({ ok: false, stelle: 0, feld: 'name', meldung: 'Bitte den Namen eintragen.' })
-    expect(pruefeAerzte([anna, { name: 'Zweite', lanr: '123456601' }])).toEqual({ ok: false, stelle: 1, feld: 'lanr', meldung: 'Die LANR 123456601 ist schon bei „Dr. Anna Beispiel“ eingetragen.' })
+    expect(MAX_AERZTE).toBe(1)
+    expect(pruefeAerzte([anna, bert])).toMatchObject({ ok: false, meldung: expect.stringMatching(/eigenes Konto/) })
     expect(pruefeAerzte([{ ...anna, umfang: 0.3 }])).toMatchObject({ ok: false, stelle: 0, feld: 'umfang' })
     expect(pruefeAerzte('nein')).toMatchObject({ ok: false })
-    expect(pruefeAerzte(Array.from({ length: MAX_AERZTE + 1 }, (_, i) => ({ name: `A${i}`, lanr: '123456601' })))).toMatchObject({ ok: false, meldung: `Höchstens ${MAX_AERZTE} Ärzte.` })
+    expect(pruefeAerzte(Array.from({ length: MAX_AERZTE + 1 }, (_, i) => ({ name: `A${i}`, lanr: '123456601' })))).toMatchObject({ ok: false, meldung: expect.stringMatching(/genau einen Arzt/) })
   })
 
   it('übersteht den Weg über die Datei unverändert', () => {
-    const geprueft = pruefeAerzte([anna, bert])
+    const geprueft = pruefeAerzte([bert])
     expect(geprueft.ok).toBe(true)
     const datei = JSON.parse(JSON.stringify({ fassung: 1, aerzte: geprueft.ok ? geprueft.aerzte : [] }))
-    expect(leseAerzte(datei.aerzte)).toEqual([anna, bert])
+    expect(leseAerzte(datei.aerzte)).toEqual([bert])
   })
 
   it('liest tolerant: Ungültiges und Doppeltes fällt weg, nie ein Fehler', () => {
     for (const unsinn of [null, undefined, 3, 'x', {}, [null, 7, 'a']]) expect(leseAerzte(unsinn)).toEqual([])
-    expect(leseAerzte([anna, { name: 'Kaputt', lanr: '123456101' }, { ...anna, name: 'Doppelt' }, { lanr: '250000703' }, { ...bert, umfang: 2 }, bert])).toEqual([anna, bert])
+    expect(leseAerzte([{ name: 'Kaputt', lanr: '123456101' }, { lanr: '250000703' }, { ...bert, umfang: 2 }, bert])).toEqual([])
+    // Eine alte Liste mit mehreren Ärzten (bis Dezember 2026): Es gilt nur der erste.
+    expect(leseAerzte([anna, bert])).toEqual([anna])
+  })
+
+  it('übernimmt den Arzt aus dem Kundenkonto nur, wenn er vollständig und gültig ist', () => {
+    expect(arztAusKonto({ name: 'Dr. Anna Beispiel', lanr: '123456601', umfang: 1 })).toEqual(anna)
+    expect(arztAusKonto({ name: 'Bert Muster', lanr: '250000703', umfang: 0.5 })).toEqual(bert)
+    for (const unsinn of [null, undefined, 'x', [], [anna], { name: '', lanr: '123456601' }, { name: 'X', lanr: '' }, { name: 'X', lanr: '123456101' }]) expect(arztAusKonto(unsinn)).toBeNull()
   })
 })
 
@@ -134,18 +145,22 @@ describe('Die Ärzte gelten in allen Reitern', () => {
     for (const reiter of LANR_REITER) {
       const leiste = lanrleiste([], reiter)
       expect(leiste.fehlt).toBe(true)
-      expect(leiste.text).toBe('Noch keine LANR hinterlegt. Tragen Sie die Ärztinnen und Ärzte der Praxis in den Einstellungen ein.')
+      expect(leiste.text).toBe('Für dieses Login ist noch keine LANR hinterlegt.')
       expect(leiste.link).toBe('Zu den Einstellungen')
     }
   })
 
-  it('nennt LANR aus der Abrechnung, die in den Einstellungen fehlen', () => {
+  it('nennt LANR anderer Ärzte aus der Abrechnung und lässt für Auswertungen je Arzt nur die eigene', () => {
+    expect(eigeneLanr([anna], ['250000703', '123456601'])).toEqual(['123456601'])
+    expect(eigeneLanr([anna], ['250000703'])).toEqual([])
+    // Noch kein Arzt im Login: alles bleibt sichtbar, die Leiste sagt, was fehlt.
+    expect(eigeneLanr([], ['250000703', '123456601'])).toEqual(['250000703', '123456601'])
     const leiste = lanrleiste([anna], 'pruefzeiten', ['123456601', '999999900'])
     expect(leiste.fehlt).toBe(false)
     expect(leiste.unbekannt).toEqual(['999999900'])
     expect(arztbezeichnung([anna], '123456601', 'Name aus der Datei')).toBe('Dr. Anna Beispiel (LANR 123456601)')
-    expect(arztbezeichnung([anna], '999999900', 'Name aus der Datei')).toBe('Name aus der Datei (LANR 999999900, nicht in den Einstellungen)')
-    expect(arztbezeichnung([anna], '999999900')).toBe('LANR 999999900 (nicht in den Einstellungen)')
+    expect(arztbezeichnung([anna], '999999900', 'Name aus der Datei')).toBe('Name aus der Datei (LANR 999999900, anderer Arzt)')
+    expect(arztbezeichnung([anna], '999999900')).toBe('LANR 999999900 (anderer Arzt)')
     expect(versorgungsumfang([anna, bert], '250000703')).toBe(0.5)
     expect(versorgungsumfang([anna], '999999900')).toBeNull()
   })
@@ -161,7 +176,7 @@ describe('Die Ärzte gelten in allen Reitern', () => {
     }
     quelle.abonniere(zeichne)
     zeichne()
-    for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toMatch(/Noch keine LANR/)
+    for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toMatch(/noch keine LANR/)
 
     expect(await quelle.setze([anna])).toEqual({ ok: true })
     expect(speicher.datei()).toEqual([anna])
@@ -183,7 +198,7 @@ describe('Die Ärzte gelten in allen Reitern', () => {
     // Von außen geändert (anderes Fenster, direkter Aufruf): ein Hinweis genügt.
     await speicher.speichere([])
     quelle.uebernimm(speicher.datei())
-    for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toMatch(/Noch keine LANR/)
+    for (const reiter of LANR_REITER) expect(angezeigt.get(reiter)).toMatch(/noch keine LANR/)
 
     // Ein Neustart lädt, was in der Datei steht.
     await speicher.speichere([anna])

@@ -14,7 +14,7 @@ const Zeichen = ({ symbol }: { symbol: Symbol }) => (
 
 /** `zaehler`: Zahl neben einem Reiter, etwa die offenen Meldungen — je Pfad. */
 export function Seitenleiste({ email, eigene, produkt, zaehler = {} }: { email: string; eigene: { id: number; titel: string; adresse: string }[]; produkt: string; zaehler?: Record<string, number> }) {
-  const pfad = usePathname()
+  const pfad = usePathname() ?? ''
   const [offen, setOffen] = useState(false)
   useEffect(() => setOffen(false), [pfad])
   const aktiv = (ziel: string) => (ziel === '/admin' ? pfad === '/admin' : pfad === ziel || pfad.startsWith(`${ziel}/`))

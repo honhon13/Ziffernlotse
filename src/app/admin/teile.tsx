@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { STATUSTEXT, euro, type Lizenzstatus } from '@/lib/admin/kennzahlen'
 import { KUNDENSTATUS, type Kundenstatus } from '@/lib/admin/daten'
+import { ALTE_TARIFE, tarifName } from '@kern/produkt/tarife'
 import { MELDUNGSARTEN, MELDUNGSSTATUS, type Meldungsart, type Meldungsstatus } from '@/lib/meldung'
 
 /** Bausteine der Seiten im Adminbereich. */
@@ -49,13 +50,18 @@ const LIZENZFARBE: Record<Lizenzstatus, string> = { aktiv: 'gut', laeuftAus: 'wa
 export const LizenzMarke = ({ status }: { status: Lizenzstatus }) => <span className={`stand ${LIZENZFARBE[status]}`}>{STATUSTEXT[status]}</span>
 
 const KUNDENFARBE: Record<Kundenstatus, string> = { interessent: 'neutral', test: 'blau', kunde: 'gut', ehemalig: 'neutral' }
-export const KundenMarke = ({ status }: { status: Kundenstatus }) => <span className={`stand ${KUNDENFARBE[status] ?? 'neutral'}`}>{KUNDENSTATUS[status] ?? status}</span>
+export const KundenMarke = ({ status, aktiv = true }: { status: Kundenstatus; aktiv?: boolean }) => (
+  <>
+    <span className={`stand ${aktiv ? (KUNDENFARBE[status] ?? 'neutral') : 'neutral'}`}>{KUNDENSTATUS[status] ?? status}</span>
+    {aktiv ? null : <span className="stand schlecht" style={{ marginLeft: 6 }}>Deaktiviert</span>}
+  </>
+)
 
 const MELDUNGSFARBE: Record<Meldungsstatus, string> = { neu: 'blau', arbeit: 'warn', erledigt: 'gut', abgelehnt: 'neutral' }
 export const MeldungsMarke = ({ status }: { status: Meldungsstatus }) => <span className={`stand ${MELDUNGSFARBE[status] ?? 'neutral'}`}>{MELDUNGSSTATUS[status] ?? status}</span>
 export const ArtMarke = ({ art }: { art: Meldungsart }) => <span className={`stand ${art === 'fehler' ? 'schlecht' : 'lila'}`}>{MELDUNGSARTEN[art] ?? art}</span>
 
-export const TarifMarke = ({ tarif }: { tarif: string }) => <span className={`stand ${tarif === 'pro' ? 'blau' : 'neutral'}`}>{tarif === 'pro' ? 'Pro' : 'Basis'}</span>
+export const TarifMarke = ({ tarif }: { tarif: string }) => <span className={`stand ${tarif in ALTE_TARIFE ? 'neutral' : 'blau'}`}>{tarifName(tarif)}</span>
 
 /** Säulen für eine Reihe von Werten (eine Reihe, darum ohne Legende — der Titel der Karte nennt sie). */
 export function Saeulen({ werte, format = (n) => String(n), beschriftung }: { werte: { name: string; wert: number; titel?: string }[]; format?: (n: number) => string; beschriftung: string }) {

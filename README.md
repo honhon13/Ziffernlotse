@@ -9,7 +9,7 @@ Dieses Repository enthält das ganze Produkt:
 | `kern/` | Leser, Regelwerk, Zifferneingabe — der fachliche Kern, ohne Fenster und ohne Server |
 | `kern/produkt/` | Name, Regionen und Fachgruppen, Lizenz |
 | `programm/` | Das Programm für Windows und Mac (Electron) |
-| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, KI-Frage, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
+| `src/` | Der Produktdienst: Website, Download, Update-Auskunft, Kundenkonto, Fehlermeldungen aus dem Programm, Adminbereich unter `/admin` (Next.js) |
 | `deploy/`, `Dockerfile` | Betrieb des Dienstes auf dem eigenen Server (Hetzner): Prod und Staging mit Caddy und Postgres |
 | `werkzeuge/` | Lizenzen ausstellen, EBM aktualisieren |
 | `docs/` | Betrieb und Erweiterung |
@@ -17,8 +17,8 @@ Dieses Repository enthält das ganze Produkt:
 ## Stand
 
 - Regelwerk für **hausärztliche Praxen im Bezirk der KV Westfalen-Lippe**. Andere Bezirke und Fachgruppen stehen im Programm als „in Vorbereitung" — die Stellen dafür sind angelegt (`docs/erweitern.md`).
-- **30 Tage Test** ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
-- **Zwei Tarife:** Basis (50 €/Monat) und Pro (80 €/Monat, mit KI-Frage über den Produktdienst), jährlich abgerechnet über Paddle — `kern/produkt/tarife.ts`.
+- **7 Tage Test** (Standard, `TESTTAGE` in `kern/produkt/lizenzstand.ts`; im Admin je Praxis änderbar) ohne Lizenz, danach signierter Lizenzschlüssel. Geprüft wird er ohne Verbindung.
+- **Eine Lizenz mit allem:** 99 €/Monat netto je Praxis, jährlich abgerechnet über Paddle (1.188 €/Jahr) — `kern/produkt/tarife.ts`.
 - Updates und neue EBM-Fassungen kommen über den Produktdienst von selbst.
 
 ## Neuerungen je Update
@@ -47,13 +47,13 @@ npm install
 npm start                # baut und startet das Programm
 ```
 
-Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`), `probe-vorhalte.cjs`, `probe-pruefzeiten.cjs`, `probe-neuerungen.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
+Proben im echten Fenster (unter Linux mit `xvfb-run -a` davor): `npx electron probe.cjs`, `probe-ziffern.cjs`, `probe-speicher.cjs`, `probe-meldung.cjs`, `probe-pakete.cjs` (mit `ZL_PROBE_PHASE=1|2|3`), `probe-vorhalte.cjs`, `probe-pruefzeiten.cjs`, `probe-faellig.cjs`, `probe-neuerungen.cjs`. Der Bau bei GitHub lässt sie auf Windows und macOS laufen.
 
 ## Was vor dem Verkauf noch offen ist
 
 Nicht Teil dieses Repositorys und nicht durch Code zu lösen:
 
 - **Rechtliches:** AGB, Datenschutzerklärung und Impressum sind Entwürfe. Haftung, Nutzungsrechte am EBM (KBV) und die Frage einer Zertifizierung sind zu klären.
-- **Signierte Installationsdateien:** Dafür braucht es gekaufte Zertifikate (Windows-Codesignatur, Apple Developer ID). Bis dahin warnen Windows und macOS beim ersten Start.
+- **Signierte Installationsdateien:** Der Bau signiert und notarisiert, sobald Apple Developer ID und Azure Artifact Signing hinterlegt sind (docs/betrieb.md, Abschnitt 8). Bis dahin warnen Windows und macOS beim ersten Start.
 - **Bezahlung:** Paddle ist angeschlossen (jährliches Abo, Lizenz automatisch). Konto bei Paddle und Resend einrichten: `docs/betrieb.md`, Abschnitt 2a.
 - **Fachliche Abnahme** des Regelwerks und Erprobung des Lesers an Dateien anderer Praxissoftware.

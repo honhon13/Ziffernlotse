@@ -12,6 +12,7 @@ import {
   pruefeDateien,
   quartalKurz,
   setzeErledigt,
+  setzeFaelligAus,
   setzeKommentar,
   vergleiche,
   zeitraumText,
@@ -357,5 +358,27 @@ describe('Migration der bisher gespeicherten Probeabrechnungen', () => {
     // Das zweite bekommt sie nicht noch einmal.
     const zwei = hochladen(bestand, '2026-12-06T09:00:00')
     expect(zwei.bestand.erledigt[zwei.paket.id] ?? []).toEqual([])
+  })
+})
+
+describe('Ausgeblendete Vorschläge der Fällig-Liste', () => {
+  it('gelten über alle Versionen und überstehen Upload, Lesen und Schreiben', () => {
+    let b = setzeFaelligAus(leerBestand(), ['IMPFUNG_GRIPPE_MOEGLICH|7|89111', 'VSP_MOEGLICH|8|03100'], true)
+    expect(b.faelligAus).toEqual(['IMPFUNG_GRIPPE_MOEGLICH|7|89111', 'VSP_MOEGLICH|8|03100'])
+    // Doppelt ausblenden zählt einmal.
+    b = setzeFaelligAus(b, ['VSP_MOEGLICH|8|03100'], true)
+    expect(b.faelligAus).toHaveLength(2)
+    expect(leseBestand(JSON.parse(JSON.stringify({ ...b, pakete: [] }))).faelligAus).toEqual(b.faelligAus)
+
+    const datei = { name: 'Z012026Q4.CON', quartal: '2026-4', quartale: ['2026-4'], bsnr: null, groesse: 1, pruefsumme: 'a', geaendert: 1 }
+    const mitPaket = legeAn(b, { dateien: [datei], kommentar: '', hochgeladenVon: 'probe', jetzt: new Date('2026-12-11T08:00:00Z'), aktivieren: true }).bestand
+    expect(mitPaket.faelligAus).toEqual(b.faelligAus)
+
+    b = setzeFaelligAus(mitPaket, ['IMPFUNG_GRIPPE_MOEGLICH|7|89111'], false)
+    expect(b.faelligAus).toEqual(['VSP_MOEGLICH|8|03100'])
+    // Ist nichts mehr ausgeblendet, fällt das Feld weg.
+    expect('faelligAus' in setzeFaelligAus(b, ['VSP_MOEGLICH|8|03100'], false)).toBe(false)
+    // Unsinn in der Datei fällt weg.
+    expect(leseBestand({ pakete: [], faelligAus: [3, 'a|b|c', null, 'a|b|c'] }).faelligAus).toEqual(['a|b|c'])
   })
 })

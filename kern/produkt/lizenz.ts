@@ -16,7 +16,7 @@
  * einen neuen Schlüssel mit dem neuen Datum und trägt ihn ein.
  *
  * ── Zustände ────────────────────────────────────────────────────────────────
- *   test        ohne Lizenz, in den ersten 30 Tagen: alles nutzbar, ohne KI
+ *   test        ohne Lizenz, in den ersten TESTTAGE (7) Tagen: alles nutzbar, ohne KI
  *   testende    ohne Lizenz, danach: Prüfung und Zifferneingabe gesperrt
  *   aktiv       Lizenz gültig
  *   kulanz      Lizenz bis zu 14 Tage abgelaufen: nutzbar, mit Hinweis
@@ -27,8 +27,8 @@
  * ── Grenzen ─────────────────────────────────────────────────────────────────
  * Das hält ehrliche Kunden ehrlich, mehr nicht: Wer die Datei mit dem ersten
  * Start löscht, beginnt den Testzeitraum neu, und ein Schlüssel lässt sich
- * weitergeben. Gegen Weitergabe hilft die Sperrliste des Dienstes — sie wirkt
- * auf die KI-Frage; die lokale Prüfung fragt bewusst nirgends nach.
+ * weitergeben. Gegen Weitergabe hilft das Kundenkonto: Eine gesperrte Lizenz
+ * endet beim nächsten Abgleich; die Prüfung selbst fragt bewusst nirgends nach.
  */
 
 import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto'

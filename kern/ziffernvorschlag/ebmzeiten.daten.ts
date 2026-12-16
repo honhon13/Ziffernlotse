@@ -4,7 +4,7 @@
 
 export const EBM_STAND = "4/2026"
 /** Wann die KBV diese Fassung erzeugt hat — sie gibt ein Quartal gelegentlich berichtigt neu heraus. */
-export const EBM_ERSTELLT = "27.11.2026"
+export const EBM_ERSTELLT = "11.12.2026"
 
 export const EBM_ZEILEN: readonly (readonly [string, string, number, 'T' | 'Q' | 'K'])[] = [
   ["01100", "Unvorhergesehene Inanspruchnahme I", 0, 'K'],

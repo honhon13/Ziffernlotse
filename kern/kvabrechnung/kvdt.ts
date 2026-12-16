@@ -145,7 +145,11 @@ export function leseKvdt(text: string): Dateiinhalt {
     }
     quartale.add(quartal)
 
-    if (s.name || s.vorname) namen.set(s.patientennummer, { name: s.name, vorname: s.vorname })
+    if (s.name || s.vorname) {
+      // Das Geburtsdatum gehört zum Namen: Nur so lassen sich Gleichnamige auseinanderhalten.
+      const geburtsdatum = s.geburtsdatum ?? namen.get(s.patientennummer)?.geburtsdatum ?? null
+      namen.set(s.patientennummer, { name: s.name, vorname: s.vorname, ...(geburtsdatum ? { geburtsdatum } : {}) })
+    }
 
     const schluessel = `${s.patientennummer}|${quartal}`
     const fall = faelle.get(schluessel)

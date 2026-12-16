@@ -2,9 +2,9 @@ import { EBM_STAND, istEbmZiffer } from '../ziffernvorschlag/ebmzeiten'
 import { regionalvarianten, regionalziffer, verzeichnis } from '../ziffernvorschlag/regional'
 import { aktiveRegion, region } from '../produkt/regionen'
 import { hinweistext } from './konfiguration'
-import { quartalVonDatum } from './quartal'
-import { REGELN, type Bestand } from './regeln'
-import type { Fall } from './typen'
+import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from './quartal'
+import { REGELN, hoechstzahl, zaehlzifferVon, type Bestand, type Hoechstzahl } from './regeln'
+import type { Fall, Quartal } from './typen'
 
 /**
  * Ist eine Auswahl in der Zifferneingabe zulässig?
@@ -24,7 +24,11 @@ import type { Fall } from './typen'
  *
  * ── Was hier NICHT geprüft werden kann ──────────────────────────────────────
  * Alles, wofür man die Person kennen müsste: Alter, Geschlecht, Diagnosen,
- * was im Quartal sonst abgerechnet ist und was in den Vorquartalen stand. Ein
+ * was im Quartal sonst abgerechnet ist und was in den Vorquartalen stand —
+ * es sei denn, die Praxis wählt die Person aus der CON-Datei (`Person`): Dann
+ * zählt `pruefeAuswahl` zusätzlich, wie oft Ziffern mit Höchstzahl bei ihr im
+ * Quartal (am Tag, im Krankheitsfall) schon stehen, und sperrt, was darüber
+ * hinausginge. Ausschlüsse über das Quartal prüft weiter die Probeabrechnung. Ein
  * Zuschlag ohne seine Grundleistung wird deshalb nicht gesperrt — die
  * Grundleistung kann an einem anderen Tag stehen. Das prüft die
  * Probeabrechnung.
@@ -134,7 +138,7 @@ const LEER: Bestand = { fall: () => undefined, istGeladen: () => false, faelleIm
  * Altersklasse (`03000`) werden für die Prüfung wie eine mit Altersklasse
  * behandelt — für Ausschlüsse ist die Klasse gleich.
  */
-export function pruefeAuswahl(posten: readonly Auswahlposten[], tag: string): Auswahlurteil {
+export function pruefeAuswahl(posten: readonly Auswahlposten[], tag: string, person: Person | null = null): Auswahlurteil {
   const urteil: Auswahlurteil = { sperren: [], hinweise: [] }
   const quartal = quartalVonDatum(tag)
   const gesehen = new Set<string>()
@@ -171,7 +175,100 @@ export function pruefeAuswahl(posten: readonly Auswahlposten[], tag: string): Au
       merke(urteil.sperren, treffer.gop, `${regel.titel}: ${auswahltext(regel.id, treffer.gop, hinweistext(regel.id, treffer.gop, treffer.angaben ?? {}))}`)
     }
   }
+  if (person) {
+    for (const e of zaehleBeiPerson(fall.leistungen, tag, quartal, person)) {
+      // Was die Auswahl schon für sich überschreitet, ist oben gemeldet.
+      if (e.bisher.length === 0) continue
+      merke(e.danach > e.grenze.hoechstens ? urteil.sperren : urteil.hinweise, e.gop, e.text)
+    }
+  }
   return urteil
+}
+
+/** Die Person, für die eingetragen wird — aus der CON-Datei, ergänzt um eigene Einträge. */
+export interface Person {
+  /** Wie die Meldung sie nennt: „Müller, Anna" oder „Nr. 1234". */
+  bezeichnung: string
+  /** Ihr Fall in einem Quartal: Leistungen der CON-Datei und eigene Einträge, die noch nicht in ihr stehen. */
+  fall(quartal: Quartal): Fall | undefined
+}
+
+/**
+ * Dieselbe Person, aber nur mit den Leistungen dieser Arztnummern — so zählen
+ * die Höchstzahlen je Arzt (ein Login, ein Arzt) statt über die ganze
+ * Praxisdatei. Leistungen ohne Arztnummer (eigene Einträge, Dateien ohne
+ * Feld 5099) bleiben: Sie lassen sich keinem anderen zuordnen.
+ * Ohne Arztnummern bleibt die Person, wie sie ist.
+ */
+export function nurVonArzt(person: Person, lanr: readonly string[]): Person {
+  if (lanr.length === 0) return person
+  const eigene = new Set(lanr)
+  return {
+    bezeichnung: person.bezeichnung,
+    fall: (quartal) => {
+      const fall = person.fall(quartal)
+      return fall && { ...fall, leistungen: fall.leistungen.filter((l) => !l.lanr || eigene.has(l.lanr)) }
+    },
+  }
+}
+
+export interface Zaehlung {
+  gop: string
+  grenze: Hoechstzahl
+  /** Wo die Ziffer bei der Person im maßgeblichen Zeitraum schon steht. */
+  bisher: { tag: string; anzahl: number }[]
+  /** Mit der Auswahl. */
+  danach: number
+  text: string
+}
+
+const ZAHLWORT = ['', 'einmal', 'zweimal', 'dreimal', 'viermal', 'fünfmal', 'sechsmal']
+const mal = (n: number) => ZAHLWORT[n] ?? `${n}-mal`
+const kurzdatum = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
+
+/**
+ * Zählt für jede Ziffer der Auswahl mit Höchstzahl, wie oft sie bei der Person
+ * schon steht: im Quartal (Behandlungsfall), am gewählten Tag oder im
+ * Krankheitsfall (dieses und die drei Quartale davor). Bei einem
+ * Kassenwechsel im Quartal sind es zwei Behandlungsfälle — dann wird nicht im
+ * Quartal gezählt, wie in der Prüfung der Probeabrechnung.
+ */
+export function zaehleBeiPerson(auswahl: readonly { gop: string; anzahl: number }[], tag: string, quartal: Quartal, person: Person): Zaehlung[] {
+  const jetzt = person.fall(quartal)
+  const ergebnis: Zaehlung[] = []
+  const gesehen = new Set<string>()
+  for (const a of auswahl) {
+    const grenze = hoechstzahl(a.gop)
+    if (!grenze || gesehen.has(grenze.zaehlziffer)) continue
+    gesehen.add(grenze.zaehlziffer)
+    if (grenze.bezug !== 't' && (jetzt?.kostentraeger.length ?? 0) > 1) continue
+    const neu = auswahl.filter((x) => zaehlzifferVon(x.gop) === grenze.zaehlziffer).reduce((s, x) => s + x.anzahl, 0)
+
+    const faelle = grenze.bezug === 'k' ? [0, 1, 2, 3].map((z) => person.fall(verschiebeQuartal(quartal, -z))) : [jetzt]
+    const jeTag = new Map<string, number>()
+    for (const f of faelle) {
+      for (const l of f?.leistungen ?? []) {
+        if (zaehlzifferVon(l.gop) !== grenze.zaehlziffer) continue
+        if (grenze.bezug === 't' && l.datum !== tag) continue
+        jeTag.set(l.datum, (jeTag.get(l.datum) ?? 0) + l.anzahl)
+      }
+    }
+    const bisher = [...jeTag].map(([t, anzahl]) => ({ tag: t, anzahl })).sort((x, y) => x.tag.localeCompare(y.tag))
+    const schon = bisher.reduce((s, b) => s + b.anzahl, 0)
+    const danach = schon + neu
+
+    const wo = grenze.bezug === 'f' ? `im Quartal ${quartalAlsText(quartal)}` : grenze.bezug === 't' ? `am ${kurzdatum(tag)}` : `im Krankheitsfall (${quartalAlsText(verschiebeQuartal(quartal, -3))} bis ${quartalAlsText(quartal)})`
+    const regel = `höchstens ${mal(grenze.hoechstens)} ${grenze.bezug === 'f' ? 'im Behandlungsfall' : grenze.bezug === 't' ? 'am Behandlungstag' : 'im Krankheitsfall'}`
+    const tage = bisher.map((b) => (b.anzahl > 1 ? `${kurzdatum(b.tag)} ${b.anzahl}×` : kurzdatum(b.tag))).join(', ')
+    const ziffer = grenze.zaehlziffer === '03000' || grenze.zaehlziffer === '04000' ? `Versichertenpauschale ${grenze.zaehlziffer}` : zaehlzifferVon(a.gop)
+    const stand = `Bei ${person.bezeichnung} steht die ${ziffer} ${wo} schon ${schon}-mal${tage ? ` (${tage})` : ''}`
+    const text =
+      danach > grenze.hoechstens
+        ? `Höchstzahl erreicht: ${stand}. Sie ist ${regel} berechnungsfähig — mit dieser Auswahl wären es ${danach}.`
+        : `${stand}; mit dieser Auswahl ${danach} von ${grenze.hoechstens} (${regel}).`
+    ergebnis.push({ gop: grenze.zaehlziffer, grenze, bisher, danach, text })
+  }
+  return ergebnis
 }
 
 /**

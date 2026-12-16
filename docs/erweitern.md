@@ -7,7 +7,7 @@ Verfügbar sind alle 17 KVen; was je KV hinterlegt ist und was fehlt, steht in `
 1. `kern/produkt/regionen.ts`: beim Bezirk `verfuegbar: true`. `kontaktkennzeichen` (Nummer für einen Arzt-Patienten-Kontakt ohne abrechenbare Leistung) und `chronikerkennzeichen` (Buchstaben über das bundesweite „H“ hinaus) nur mit Fundstelle der KV eintragen.
 2. Regionale Ziffern (Impfungen) als `kern/ziffernvorschlag/regional.<bezirk>.ts` anlegen (gemeinsamer Katalog und Bausteine in `regional.impfung.ts`: `ausKatalog` mit den Beträgen der KV je Preisgruppe) und in `regional.ts` eintragen. DMP-Ziffern mit eigener Quelle hängen am Verzeichnis (so die KVWL: `regional.dmp.ts`). Gibt es kein verlässliches, aktuelles Verzeichnis, bleibt es leer — dann bietet die Suche keine Impfziffern an, und die KI nennt keine.
 3. Regeln, die nur dort gelten, in `kern/kvabrechnung/regeln.ts` schreiben und in `REGIONSREGELN` dem Bezirk zuordnen. Die Regeln der KVWL (Impfungen nach ihrem Verzeichnis, DMP-Dokumentation 90241 ff.) gelten nirgends sonst.
-4. Der aktive Bezirk: Das Programm setzt ihn nach dem Profil (`setzeRegion`), die Prüfung für ihre Dauer (`mitRegion`). Auf dem Server (KI-Frage) wird er aus der Lizenz gelesen und ausdrücklich übergeben.
+4. Der aktive Bezirk: Das Programm setzt ihn nach dem Profil (`setzeRegion`), die Prüfung für ihre Dauer (`mitRegion`). Der KI-Lotse bekommt ihn mit dem Kontext der Zifferneingabe.
 5. Lizenzen gelten je Bezirk: im Adminbereich und im Werkzeug (`--region`) ist der Bezirk Pflicht, beim Kauf auf der Website wird er vor dem Öffnen der Kasse gewählt.
 6. `programm/probe-ziffern.cjs` prüft, welche Bezirke wählbar sind, und zählt die als „nur …“ markierten Regeln.
 
@@ -54,4 +54,4 @@ Paddle ist angeschlossen (`docs/betrieb.md`, Abschnitt 2a). Der Kauf wird zur Li
 
 ## Name und Farben
 
-Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`).
+Name: `kern/produkt/marke.ts` und `programm/package.json`. Farben: die Variablen am Anfang von `programm/app/stil.css` und `src/app/globals.css`. Symbol: `programm/build/icon.svg` (daraus `icon.png` in `programm/build`, `programm/app`, `public`) und die helle Fassung `programm/build/icon-hell.svg` (daraus `programm/app/icon-hell.png`, für ultramarine Flächen: Seitenleiste, Willkommensmaske).

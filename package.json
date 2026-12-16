@@ -11,11 +11,13 @@
     "test": "vitest run",
     "lizenz": "tsx werkzeuge/lizenz.ts",
     "admin": "tsx werkzeuge/admin.ts",
-    "ebm": "tsx werkzeuge/ebm-aktualisieren.ts"
+    "ebm": "tsx werkzeuge/ebm-aktualisieren.ts",
+    "rechtstexte": "tsx werkzeuge/rechtstexte.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "next": "^15.3.2",
+    "nodemailer": "^10.6.6",
     "postgres": "^3.4.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.17.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tsx": "^4.23.4",

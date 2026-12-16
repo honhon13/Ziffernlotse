@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { bewerte, pruefeSchluessel, stelleAus } from '@kern/produkt/lizenz'
 import { ladeKasse, leseKauf, lizenzAusKauf, lizenznummer, pruefeSignatur } from './paddle'
 
-const PREISE = { basis: 'pri_01basisbasisbasis', pro: 'pri_01proproproprop' }
+const PREISE = { lizenz: 'pri_01lizenzlizenzliz', basis: 'pri_01basisbasisbasis', pro: 'pri_01proproproprop' }
 const GEHEIM = 'pdl_ntfset_geheim'
 const signiere = (roh: string, ts: number, geheim = GEHEIM) => `ts=${ts};h1=${createHmac('sha256', geheim).update(`${ts}:${roh}`).digest('hex')}`
 
@@ -15,7 +15,7 @@ const TRANSAKTION = {
   subscription_id: 'sub_01hv8x29kz0t586xy6zn1a62ny',
   billed_at: '2026-12-01T09:15:00Z',
   billing_period: { starts_at: '2026-12-01T09:15:00Z', ends_at: '2027-12-01T09:15:00Z' },
-  items: [{ price: { id: PREISE.pro }, quantity: 1 }],
+  items: [{ price: { id: PREISE.lizenz }, quantity: 1 }],
   custom_data: { region: 'kvwl' },
 }
 
@@ -39,11 +39,11 @@ describe('Webhook-Unterschrift von Paddle', () => {
 })
 
 describe('Kauf aus einer Transaktion', () => {
-  it('eine bezahlte Pro-Transaktion wird zum Kauf bis zum Ende des Jahres', () => {
+  it('eine bezahlte Transaktion der Lizenz wird zum Kauf bis zum Ende des Jahres', () => {
     expect(leseKauf(TRANSAKTION, PREISE)).toEqual({
       transaktion: TRANSAKTION.id,
       abo: TRANSAKTION.subscription_id,
-      tarif: 'pro',
+      tarif: 'lizenz',
       bis: '2027-12-01',
       ausgestellt: '2026-12-01',
       region: 'kvwl',
@@ -52,12 +52,17 @@ describe('Kauf aus einer Transaktion', () => {
     })
   })
 
-  it('Basis über die Preisnummer, auch in der Form price_id', () => {
+  it('alte Abos (Basis, Pro) werden zu ihrem alten Preis erkannt, auch in der Form price_id', () => {
     expect(leseKauf({ ...TRANSAKTION, items: [{ price_id: PREISE.basis }] }, PREISE)?.tarif).toBe('basis')
+    expect(leseKauf({ ...TRANSAKTION, items: [{ price_id: PREISE.pro }] }, PREISE)?.tarif).toBe('pro')
   })
 
-  it('bei einem Wechsel stehen beide Preise drin: Pro gewinnt', () => {
-    expect(leseKauf({ ...TRANSAKTION, items: [{ price: { id: PREISE.basis } }, { price: { id: PREISE.pro } }] }, PREISE)?.tarif).toBe('pro')
+  it('ohne eingerichtete alte Preise zählt nur die Lizenz', () => {
+    expect(leseKauf({ ...TRANSAKTION, items: [{ price_id: PREISE.basis }] }, { lizenz: PREISE.lizenz })).toBeNull()
+  })
+
+  it('bei einem Wechsel stehen alter und neuer Preis drin: die Lizenz gewinnt', () => {
+    expect(leseKauf({ ...TRANSAKTION, items: [{ price: { id: PREISE.pro } }, { price: { id: PREISE.lizenz } }] }, PREISE)?.tarif).toBe('lizenz')
   })
 
   it('unbezahlt, fremder Preis oder ohne Abo: kein Kauf', () => {
@@ -79,11 +84,11 @@ describe('Lizenz aus einem Kauf', () => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const oeffentlich = [publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')]
 
-  it('Nummer aus dem Abo, Pro enthält die KI, gilt bis zum Ende des bezahlten Jahres', () => {
+  it('Nummer aus dem Abo, die Lizenz enthält alles, gilt bis zum Ende des bezahlten Jahres', () => {
     const lizenz = lizenzAusKauf(kauf, 'Praxis Dr. Beispiel')
     expect(lizenz).toEqual({ nr: 'ZL-01HV8X29KZ0T586XY6ZN1A62NY', kunde: 'Praxis Dr. Beispiel', bis: '2027-12-01', merkmale: ['ki'], regionen: ['kvwl'], ausgestellt: '2026-12-01' })
     const stand = bewerte({ lizenz, ersterStart: '2026-12-01', heute: '2027-06-01', region: 'kvwl' })
-    expect(stand).toMatchObject({ zustand: 'aktiv', ki: true, tarif: 'pro' })
+    expect(stand).toMatchObject({ zustand: 'aktiv', ki: true, tarif: 'lizenz' })
   })
 
   it('derselbe Kauf ergibt denselben Schlüssel — Abholen und E-Mail stimmen überein', () => {
@@ -99,9 +104,10 @@ describe('Lizenz aus einem Kauf', () => {
 })
 
 describe('Kasse', () => {
-  it('erst mit Token und beiden Preisen eingerichtet', () => {
+  it('erst mit Token und dem Preis der Lizenz eingerichtet; alte Preise sind optional', () => {
     expect(ladeKasse({})).toBeNull()
-    expect(ladeKasse({ PADDLE_CLIENT_TOKEN: 'live_x', PADDLE_PREIS_BASIS: 'pri_a' })).toBeNull()
-    expect(ladeKasse({ PADDLE_CLIENT_TOKEN: 'test_x', PADDLE_PREIS_BASIS: 'pri_a', PADDLE_PREIS_PRO: 'pri_b', PADDLE_UMGEBUNG: 'sandbox' })).toEqual({ clientToken: 'test_x', sandbox: true, preise: { basis: 'pri_a', pro: 'pri_b' } })
+    expect(ladeKasse({ PADDLE_CLIENT_TOKEN: 'live_x', PADDLE_PREIS_BASIS: 'pri_a', PADDLE_PREIS_PRO: 'pri_b' })).toBeNull()
+    expect(ladeKasse({ PADDLE_CLIENT_TOKEN: 'live_x', PADDLE_PREIS: 'pri_l' })).toEqual({ clientToken: 'live_x', sandbox: false, preise: { lizenz: 'pri_l' } })
+    expect(ladeKasse({ PADDLE_CLIENT_TOKEN: 'test_x', PADDLE_PREIS: 'pri_l', PADDLE_PREIS_BASIS: 'pri_a', PADDLE_PREIS_PRO: 'pri_b', PADDLE_UMGEBUNG: 'sandbox' })).toEqual({ clientToken: 'test_x', sandbox: true, preise: { lizenz: 'pri_l', basis: 'pri_a', pro: 'pri_b' } })
   })
 })

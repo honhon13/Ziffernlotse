@@ -1,32 +1,37 @@
 import type { Metadata } from 'next'
 import { alsTag } from '@kern/produkt/lizenzstand'
 import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
-import { TARIFE, preistext } from '@kern/produkt/tarife'
+import { LIZENZ, preistext } from '@kern/produkt/tarife'
 import { kundenAuswahl, naechsteNummer } from '@/lib/admin/daten'
 import { brauchtAdmin } from '@/lib/admin/zugang'
-import { schluesselStand } from '@/lib/lizenzdienst'
+import { kontenAuswahl } from '@/lib/admin/konten'
+import { zufallsPasswort } from '@/lib/admin/passwort'
+import { emailEingerichtet, schluesselStand } from '@/lib/lizenzdienst'
 import { lizenzAnlegen } from '../../../aktionen'
 import { Meldung, Seitenkopf, eins, type Suche } from '../../../teile'
+import { KontoFelder } from '../../../werkzeuge'
 
 export const metadata: Metadata = { title: 'Lizenz ausstellen' }
 
 export default async function LizenzNeu({ searchParams }: { searchParams: Suche }) {
   await brauchtAdmin()
   const suche = await searchParams
-  const [kunden, nr] = await Promise.all([kundenAuswahl(), naechsteNummer(new Date().getFullYear())])
+  const [kunden, nr, konten] = await Promise.all([kundenAuswahl(), naechsteNummer(new Date().getFullYear()), kontenAuswahl()])
   const vorgewaehlt = eins(suche.kunde)
   const inEinemJahr = alsTag(Date.now() + 365 * 86_400_000)
   const schluessel = schluesselStand()
 
   return (
     <>
-      <Seitenkopf titel="Lizenz ausstellen" text="Für Lizenzen außerhalb von Paddle: Pilotpraxen, Rechnung, Ersatz. Der Schlüssel entsteht sofort." zurueck={{ href: '/admin/lizenzen', titel: 'Lizenzen' }} />
+      <Seitenkopf titel="Lizenz ausstellen" text="Für Lizenzen außerhalb von Paddle: Pilotpraxen, Rechnung, Ersatz. Der Schlüssel entsteht sofort; mit E-Mail und Startpasswort meldet sich die Praxis im Programm an." zurueck={{ href: '/admin/lizenzen', titel: 'Lizenzen' }} />
       <Meldung suche={suche} />
       {schluessel !== 'passt' ? (
         <p className="meldung hinweis">
           {schluessel === 'fehlt'
             ? 'LIZENZ_PRIVAT ist nicht gesetzt: Die Lizenz wird eingetragen, aber ohne Schlüssel. Den Schlüssel dann mit „npm run lizenz -- ausstellen" erzeugen.'
-            : 'LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel im Programm — so ausgestellte Schlüssel würde das Programm ablehnen.'}
+            : schluessel === 'unlesbar'
+              ? 'LIZENZ_PRIVAT ist gesetzt, lässt sich aber nicht als privater Schlüssel lesen. Inhalt der Datei lizenz-privat.pem komplett einfügen.'
+              : 'LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel im Programm — so ausgestellte Schlüssel würde das Programm ablehnen.'}
         </p>
       ) : null}
       <div className="karte">
@@ -69,16 +74,6 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
             </div>
             <div className="reihe">
               <label className="feld">
-                Tarif
-                <select name="tarif" defaultValue="basis">
-                  {TARIFE.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} — {preistext(t.preisMonat)} / Monat
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="feld">
                 Gültig bis
                 <input type="date" name="bis" defaultValue={inEinemJahr} required />
               </label>
@@ -86,8 +81,8 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
             <div className="reihe">
               <label className="feld">
                 Preis je Monat (€, netto)
-                <small>Leer = Preis des Tarifs. 0 für kostenlose Pilotlizenzen — zählt dann nicht in den Umsatz.</small>
-                <input type="text" name="preis" inputMode="decimal" placeholder="Preis des Tarifs" />
+                <small>Leer = Preis der Lizenz ({preistext(LIZENZ.preisMonat)}). 0 für kostenlose Pilotlizenzen — zählt dann nicht in den Umsatz.</small>
+                <input type="text" name="preis" inputMode="decimal" placeholder={String(LIZENZ.preisMonat)} />
               </label>
               <label className="feld">
                 Notiz
@@ -95,6 +90,7 @@ export default async function LizenzNeu({ searchParams }: { searchParams: Suche 
                 <input type="text" name="notiz" maxLength={2000} />
               </label>
             </div>
+            <KontoFelder kunden={konten} startpasswort={zufallsPasswort()} versand={emailEingerichtet()} />
             <div className="knoepfe">
               <button type="submit" className="knopf haupt">
                 Lizenz ausstellen

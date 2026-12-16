@@ -22,9 +22,11 @@ import { STANDARDPROFIL, leseProfil, type Profil } from '../produkt/regionen'
 export const PROGRAMMREITER = [
   { id: 'dateiupload', titel: 'Dateiupload', hinweis: 'CON-Pakete hochladen, Versionen aktivieren und vergleichen' },
   { id: 'pruefung', titel: 'Prüfung', hinweis: 'Die aktive Version gegen das Regelwerk prüfen' },
+  { id: 'faellig', titel: 'Fällig-Liste', hinweis: 'Was bei welchem Patienten beim nächsten Besuch ansteht: Impfung, Vorsorge, Pauschalen' },
   { id: 'vorhaltepauschale', titel: 'Vorhaltepauschale', hinweis: 'Die zehn Kriterien der Vorhaltepauschale je Quartal der aktiven Version' },
   { id: 'pruefzeiten', titel: 'Prüfzeiten GKV', hinweis: 'Tages- und Quartalsprofil der Plausibilitätsprüfung je Arzt und Quartal' },
-  { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Frage' },
+  { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Lotse' },
+  { id: 'bilanz', titel: 'Bilanz', hinweis: 'Was die Hinweise im Quartal gebracht haben — in Euro, neben dem Preis der Lizenz' },
   { id: 'regelwerk', titel: 'Regelwerk', hinweis: 'Alle Regeln der Prüfung zum Nachlesen' },
 ] as const
 
@@ -86,7 +88,14 @@ export interface Programmeinstellungen {
   praxisangaben: Praxisangaben
   /** Die Einrichtung beim ersten Start ist abgeschlossen (samt Bestätigung des Hinweises zur Verantwortung). */
   eingerichtet: boolean
+  /** Nach so vielen Minuten ohne Eingabe sperrt das Programm (Willkommensmaske, Passwort). */
+  sperreMinuten: Sperrminuten
 }
+
+/** Wählbare Zeiten bis zur automatischen Abmeldung (Minuten). */
+export const SPERRMINUTEN = [1, 2, 5, 10, 15, 30, 60] as const
+export type Sperrminuten = (typeof SPERRMINUTEN)[number]
+export const STANDARD_SPERRMINUTEN: Sperrminuten = 5
 
 export const standardeinstellungen = (): Programmeinstellungen => ({
   fassung: 1,
@@ -103,6 +112,7 @@ export const standardeinstellungen = (): Programmeinstellungen => ({
   praxisname: '',
   praxisangaben: standardpraxisangaben(),
   eingerichtet: false,
+  sperreMinuten: STANDARD_SPERRMINUTEN,
 })
 
 export function leseEinstellungen(roh: unknown): Programmeinstellungen {
@@ -136,6 +146,7 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
     praxisangaben: lesePraxisangaben(r.praxisangaben),
     eingerichtet: r.eingerichtet === true,
+    sperreMinuten: SPERRMINUTEN.includes(r.sperreMinuten as Sperrminuten) ? (r.sperreMinuten as Sperrminuten) : STANDARD_SPERRMINUTEN,
   }
 }
 

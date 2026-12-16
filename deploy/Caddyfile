@@ -21,33 +21,56 @@
 	header -Server
 }
 
+# Das Sprachmodell des KI-Lotsen (rund 3,1 GB) liefert Caddy selbst aus dem
+# Ordner /opt/ziffernlotse/modelle aus (deploy/modell-holen.sh legt es dorthin) —
+# so lädt das Programm es aus der EU statt von Hugging Face. Range-Anfragen
+# (fortgesetzter Download) kann file_server von selbst. Kein Zugriffsprotokoll.
+(modelle) {
+	handle_path /modelle/* {
+		root * /srv/modelle
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+}
+
 (koepfe) {
 	header_up -X-Land
-	header_up -X-Vercel-Ip-Country
 	header_up -Cf-Ipcountry
 }
 
 {$DOMAIN_PROD} {
 	import dienst
 	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy prod:3000 {
-		import koepfe
+	import modelle
+	handle {
+		reverse_proxy prod:3000 {
+			import koepfe
+		}
 	}
 }
 
-# Staging: hinter einem Passwort — bis auf /api/*, denn dorthin fragen das
-# Staging-Programm (Update, KI, Meldung) und die Paddle-Sandbox (Webhook).
-# Die Routen dort prüfen selbst, was sie annehmen.
+# www.<name>.<endung> → <name>.<endung>, Pfad und Anfrage bleiben erhalten.
+{$DOMAIN_WWW} {
+	redir https://{labels.1}.{labels.0}{uri} permanent
+}
+
+# Staging: hinter einem Passwort — bis auf /api/* und /modelle/*, denn dorthin
+# fragen das Staging-Programm (Update, Anmeldung, Meldung, Sprachmodell) und die
+# Paddle-Sandbox (Webhook). Die Routen dort prüfen selbst, was sie annehmen.
 {$DOMAIN_STAGING} {
 	import dienst
 	header X-Robots-Tag "noindex, nofollow"
 
-	@geschuetzt not path /api/*
+	@geschuetzt not path /api/* /modelle/*
 	basic_auth @geschuetzt {
 		{$STAGING_BENUTZER} {$STAGING_PASSWORT_HASH}
 	}
 
-	reverse_proxy staging:3000 {
-		import koepfe
+	import modelle
+	handle {
+		reverse_proxy staging:3000 {
+			import koepfe
+		}
 	}
 }

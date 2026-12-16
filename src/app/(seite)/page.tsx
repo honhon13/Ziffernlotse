@@ -1,18 +1,28 @@
 import { REGELN } from '@kern/kvabrechnung/regeln'
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
-import { TARIFE, preisJahr, preistext, tarif } from '@kern/produkt/tarife'
+import { LIZENZ, TARIFE, preistext } from '@kern/produkt/tarife'
 import { REGIONSREGELN, STANDARDPROFIL, VERFUEGBARE_REGIONEN, giltFuer } from '@kern/produkt/regionen'
 import { EBM_STAND } from '@kern/ziffernvorschlag/ebmzeiten'
 import { NEUERUNGEN } from '@kern/produkt/neuerungen'
-import { anbieter } from '@/lib/anbieter'
 import { ladeKasse } from '@/lib/paddle'
 import { Bezirkswahl, Kaufknopf } from './kaufknopf'
 import { Testfehler } from './testfehler'
 import { TEST_AUFBEWAHRUNG_TAGE } from '@/lib/admin/erfassung'
 import { PLATTFORMEN, ladeProgrammstandGemerkt, type Plattform } from '@/lib/programmstand'
+import { aktivesVideo } from '@/lib/admin/medien'
+import { bildAdresse, dauertext, videoAdresse } from '@/lib/video'
+import { SEITE_ADRESSE } from '@/lib/seite'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = { alternates: { canonical: '/' } }
 
 // Der Stand des Programms kommt von GitHub — zehn Minuten gemerkt (`ladeProgrammstandGemerkt`).
+// Das Erklärvideo kommt aus der Datenbank (Adminbereich → Erklärvideo); darum wird die Seite je Aufruf gebaut.
+export const dynamic = 'force-dynamic'
+
+/** Adresse für Lizenzanfragen und Fragen zur Lizenz (Johannes, 2026-12-15). */
+const LIZENZ_EMAIL = 'info@ziffernlotse.de'
 
 const ARTEN = [
   { farbe: 'var(--rot)', titel: 'Streichen', text: 'Ziffern, die sich ausschließen, zu oft stehen oder deren Voraussetzung fehlt.' },
@@ -53,16 +63,27 @@ const REITER = [
     bild: 'pruefzeiten',
     titel: 'Prüfzeiten GKV',
     text: 'Tages- und Quartalsprofil je Arzt, gerechnet wie bei der Plausibilitätsprüfung der KV mit den Prüfzeiten aus Anhang 3 des EBM. So sehen Sie früh, ob Tage über 12 Stunden oder das Quartal über 780 Stunden liegt.',
-    punkte: ['Je LANR, für die ganze Praxis oder einen einzelnen Monat', 'Vergleich mit Vorquartal und Vorjahr', 'Auffällige Tage rot, mit den Leistungen, die die Zeit ausmachen'],
+    punkte: ['Für Ihre LANR, je Quartal oder für einen einzelnen Monat', 'Vergleich mit Vorquartal und Vorjahr', 'Auffällige Tage rot, mit den Leistungen, die die Zeit ausmachen'],
   },
   {
     id: 'reiter-ziffern',
     bild: 'ziffern',
     titel: 'Zifferneingabe mit Tagesprofil',
     text: 'Für jeden gewählten Tag zeigt die Zifferneingabe die Leistungen aus den CON-Dateien der aktiven Version. Was Sie von Hand eintragen, kommt hinzu, ohne dass eine Leistung doppelt zählt.',
-    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Hochrechnung bis Quartalsende', 'Im Tarif Pro: die KI-Frage für unklare Fälle'],
+    punkte: ['Unzulässige Kombinationen werden gleich abgewiesen, mit Begründung', 'Vorschläge aus den letzten Quartalen des Patienten: fällige Impfungen, Vorsorge, Pauschalen', 'Hochrechnung bis Quartalsende', 'Der KI-Lotse erklärt Vorschläge und beantwortet Fragen — direkt auf Ihrem Rechner'],
   },
-] as const
+  {
+    id: 'ki-lotse',
+    bild: 'ki-lotse',
+    // Standbild aus dem Erklärvideo (echtes Programm, erfundene Praxis, echte Antwort des Sprachmodells).
+    breite: 1920,
+    hoehe: 883,
+    titel: 'KI-Lotse: erklärt jeden Vorschlag, offline',
+    alt: 'Der KI-Lotse in der Zifferneingabe erklärt die Chronikerpauschale 03220, mit einer erfundenen Praxis',
+    text: 'Bei jedem Vorschlag in der Zifferneingabe steht „Erklären“. Ein Klick, etwa bei der Chronikerpauschale 03220, und der KI-Lotse erklärt in Klartext, warum die Ziffer bei diesem Patienten in Frage kommt, mit Fundstelle im EBM. Rückfragen zum gewählten Patienten und Tag stellen Sie in eigenen Worten. Die Antwort schreibt ein Sprachmodell, das auf Ihrem Rechner läuft, ohne Cloud.',
+    punkte: ['Welche Ziffern in Frage kommen, rechnet die Regelprüfung — der KI-Lotse erklärt nur', 'Keine Patientendaten verlassen den Rechner; das Sprachmodell laden Sie einmal auf Knopfdruck', 'Eingetragen wird nichts ohne Ihren Klick, und nur, was heute erbracht und in der Akte dokumentiert ist', 'Im Preis enthalten, ohne Zusatzkosten je Frage'],
+  },
+] as const satisfies readonly { id: string; bild: string; titel: string; text: string; punkte: readonly string[]; breite?: number; hoehe?: number; alt?: string }[]
 
 const ALLTAG = [
   { titel: 'Ärzte und LANR an einer Stelle', text: 'Ärztinnen und Ärzte mit LANR und Versorgungsauftrag tragen Sie einmal in den Einstellungen ein. Die Prüfziffer wird geprüft, und alle Reiter übernehmen jede Änderung sofort.' },
@@ -74,22 +95,40 @@ const ALLTAG = [
 const tagesdatum = (iso: string) => iso.split('-').reverse().join('.')
 
 export default async function Startseite() {
-  const a = anbieter()
   const kasse = ladeKasse()
-  const auskunft = await ladeProgrammstandGemerkt()
+  const [auskunft, video] = await Promise.all([ladeProgrammstandGemerkt(), aktivesVideo()])
   const stand = auskunft.ok ? auskunft.stand : null
   const bundesweit = REGELN.filter((r) => !REGIONSREGELN[r.id] && giltFuer(r.id, STANDARDPROFIL)).length
   const bezirke = VERFUEGBARE_REGIONEN.map((r) => ({ ...r, eigene: REGELN.filter((x) => REGIONSREGELN[x.id] === r.id).length }))
   const bezirksnamen = new Intl.ListFormat('de', { type: 'conjunction' }).format(bezirke.map((r) => r.name))
-  const bestellen = (name: string) =>
-    a.email ? `mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME} ${name}: Lizenz anfragen`)}` : '#preise'
+  const bestellen = () => `mailto:${LIZENZ_EMAIL}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz anfragen`)}`
   // Nur, was die herunterladbare Fassung schon kann: Einträge bis zu ihrem Tag.
   const fassungstag = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
   const neu = fassungstag ? NEUERUNGEN.filter((n) => n.art !== 'fehlerbehebung' && n.datum <= fassungstag).slice(-4).reverse() : []
   const datum = stand?.veroeffentlichtAm ? new Date(stand.veroeffentlichtAm).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }) : null
 
+  // Strukturierte Daten für Suchmaschinen: was das Programm ist, worauf es läuft, was es kostet.
+  const strukturiert = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: PRODUKTNAME,
+    url: SEITE_ADRESSE,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: Object.values(PLATTFORMEN).map((p) => p.system).join(', '),
+    inLanguage: 'de',
+    description: `${PRODUKTNAME} prüft die Probeabrechnung einer hausärztlichen Praxis auf dem eigenen Rechner: was zu streichen, nachzutragen oder zu prüfen ist.`,
+    image: `${SEITE_ADRESSE}/bilder/pruefung.webp`,
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'EUR',
+      price: LIZENZ.preisMonat,
+      priceSpecification: { '@type': 'UnitPriceSpecification', price: LIZENZ.preisMonat, priceCurrency: 'EUR', unitText: 'Monat', valueAddedTaxIncluded: false },
+    },
+  }
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(strukturiert).replace(/</g, '\\u003c') }} />
       <section className="buehne">
         <div className="breite">
           <div>
@@ -101,12 +140,18 @@ export default async function Startseite() {
               <a className="knopf haupt" href="#laden">
                 {TESTTAGE} Tage kostenlos testen
               </a>
-              <a className="knopf leise" href="#funktionen">
-                Was es prüft
-              </a>
+              {video ? (
+                <a className="knopf leise" href="#video">
+                  {"▶\uFE0E"} Video ansehen{dauertext(video.dauer) ? ` (${dauertext(video.dauer)})` : ''}
+                </a>
+              ) : (
+                <a className="knopf leise" href="#funktionen">
+                  Was es prüft
+                </a>
+              )}
             </div>
             <p className="klein">
-              Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach ab {preistext(tarif('basis').preisMonat)} im Monat
+              Für hausärztliche Praxen in allen {bezirke.length} KV-Bezirken · Windows und Mac · danach {preistext(LIZENZ.preisMonat)} im Monat
             </p>
           </div>
           <div className="muster" aria-hidden="true">
@@ -138,6 +183,30 @@ export default async function Startseite() {
         </div>
       </section>
 
+      {video ? (
+        <section className="block grau" id="video">
+          <div className="breite">
+            <h2>{PRODUKTNAME} in {video.dauer && video.dauer < 90 ? `${Math.round(video.dauer)} Sekunden` : 'einem kurzen Video'}</h2>
+            <p className="einleitung">Ein kurzer Rundgang durch das Programm.</p>
+            <figure className="erklaervideo">
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                poster={video.hatBild ? bildAdresse(video.id) : undefined}
+                width={video.breite ?? 1920}
+                height={video.hoehe ?? 1080}
+                aria-label={`Erklärvideo zu ${PRODUKTNAME}`}
+              >
+                {/* Ohne Vorschaubild zeigt #t=0.1 auf dem iPhone das erste Bild statt einer schwarzen Fläche. */}
+                <source src={video.hatBild ? videoAdresse(video.id) : `${videoAdresse(video.id)}#t=0.1`} type="video/mp4" />
+                Ihr Browser kann das Video nicht abspielen. <a href={videoAdresse(video.id)}>Video herunterladen</a>
+              </video>
+            </figure>
+          </div>
+        </section>
+      ) : null}
+
       <section className="block" id="funktionen">
         <div className="breite">
           <h2>Was {PRODUKTNAME} für Sie tut</h2>
@@ -167,7 +236,7 @@ export default async function Startseite() {
                 <figure className="fenster">
                   <a href={`/bilder/${r.bild}.webp`} target="_blank" rel="noopener" aria-label={`Bild „${r.titel}“ groß öffnen`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/bilder/${r.bild}.webp`} width={2560} height={1746} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" alt={`Reiter „${r.titel}“ im Programm, mit einer erfundenen Praxis`} />
+                    <img src={`/bilder/${r.bild}.webp`} width={'breite' in r ? r.breite : 2560} height={'hoehe' in r ? r.hoehe : 1746} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" alt={'alt' in r ? r.alt : `Reiter „${r.titel}“ im Programm, mit einer erfundenen Praxis`} />
                   </a>
                 </figure>
               </article>
@@ -210,8 +279,8 @@ export default async function Startseite() {
               🔒
             </span>
             <div>
-              <strong>Kein Upload, kein Konto, kein Server mit Patientendaten</strong>
-              Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Auch die Lizenz wird auf Ihrem Rechner geprüft — das Programm meldet sich dafür nirgends.
+              <strong>Kein Upload, keine Cloud-KI, kein Server mit Patientendaten</strong>
+              Das Fenster, das die Datei liest, hat technisch keine Verbindung nach außen. Auch der KI-Lotse rechnet auf Ihrem Rechner. Für die Lizenz meldet sich das Programm nur mit Ihrem Kundenkonto an.
             </div>
           </div>
           <div className="spalten zwei">
@@ -219,7 +288,8 @@ export default async function Startseite() {
               <h3>Was den Rechner verlässt</h3>
               <ul>
                 <li>Die Frage, ob es ein Update gibt — ohne Kennung, ohne Lizenz, ohne Daten.</li>
-                <li>Nur im Tarif Pro und nur auf Knopfdruck: der Text, den Sie selbst in das Fragefeld der KI-Frage tippen. Nichts aus einer Probeabrechnung.</li>
+                <li>Die Anmeldung mit Ihrem Kundenkonto und der Abgleich der Lizenz — E-Mail-Adresse, Passwort und KV-Bezirk, keine Daten aus dem Programm.</li>
+                <li>Einmal auf Knopfdruck: das Laden des Sprachmodells für den KI-Lotsen (rund 3 GB von unserem Server in der EU). Fragen und Antworten bleiben danach auf dem Rechner.</li>
                 <li>Nur wenn Sie einen Fehler oder Wunsch senden: Ihre Beschreibung und, wenn Sie es nicht abwählen, ein Bild des Programmfensters, auf dem Namen, Patientennummern und Geburtsdaten abgedeckt sind. Sie sehen es vor dem Senden.</li>
               </ul>
             </div>
@@ -228,6 +298,7 @@ export default async function Startseite() {
               <ul>
                 <li>Die Probeabrechnungen als CON-Pakete mit allen Versionen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
                 <li>Ärzte mit LANR, die Angaben der Praxis für die Vorhaltepauschale, Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
+                <li>Alles, was Sie den KI-Lotsen fragen, und seine Antworten. Das Gespräch wird nicht gespeichert.</li>
               </ul>
             </div>
           </div>
@@ -238,7 +309,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Herunterladen und {TESTTAGE} Tage testen</h2>
           <p className="einleitung">
-            Ohne Zahlungsdaten und ohne Abo — nur Praxis und E-Mail-Adresse, damit wir Ihnen im Test helfen können. Beim ersten Start wählen Sie KV-Bezirk und Fachgruppe — dann laden Sie die Probeabrechnung aus Ihrer Praxissoftware.
+            Ohne Zahlungsdaten und ohne Abo — nur Praxis, Ihr Name mit LANR, E-Mail-Adresse und KV-Bezirk. Jede Ärztin und jeder Arzt bekommt ein eigenes Login. Sie bekommen gleich Ihre Zugangsdaten (auf der nächsten Seite und per E-Mail), melden sich beim ersten Start an und laden dann die Probeabrechnung aus Ihrer Praxissoftware.
             {stand ? ` Aktuell ist die Fassung ${stand.version}${datum ? ` vom ${datum}` : ''}${stand.ebm ? ` mit dem EBM ${stand.ebm.stand}` : ''}.` : ''}
           </p>
           <form className="testformular" method="post" action="/api/programm/test">
@@ -253,8 +324,22 @@ export default async function Startseite() {
               <input type="email" name="email" required maxLength={200} autoComplete="email" placeholder="praxis@beispiel.de" />
             </label>
             <label>
-              Ihr Name (freiwillig)
-              <input type="text" name="name" maxLength={120} autoComplete="name" />
+              KV-Bezirk
+              <select name="region" defaultValue="kvwl" required>
+                {VERFUEGBARE_REGIONEN.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Ihr Name (Ärztin oder Arzt)
+              <input type="text" name="name" required minLength={2} maxLength={120} autoComplete="name" placeholder="Dr. Anna Muster" />
+            </label>
+            <label>
+              Ihre LANR
+              <input type="text" name="lanr" required inputMode="numeric" pattern="[0-9 ]{9,13}" maxLength={13} autoComplete="off" placeholder="9 Ziffern" />
             </label>
             <label className="falle" aria-hidden="true">
               Webseite
@@ -265,8 +350,8 @@ export default async function Startseite() {
               <span>Ja, Sie dürfen mich während des Tests per E-Mail zu Fragen und kurz vor Testende ansprechen (jederzeit widerrufbar).</span>
             </label>
             <p className="klein">
-              Wir speichern Praxis, E-Mail-Adresse und Zeitpunkt, um Ihren Test zuzuordnen und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
-              <a href="/datenschutz#test">Datenschutzerklärung</a>.
+              Wir speichern Praxis, Ihren Namen, Ihre LANR, E-Mail-Adresse, KV-Bezirk und Zeitpunkt, um Ihr Testkonto einzurichten und Fragen zu beantworten. Ohne Kauf löschen wir die Angaben nach {TEST_AUFBEWAHRUNG_TAGE} Tagen. Mehr in der{' '}
+              <a href="/datenschutz">Datenschutzerklärung</a>.
             </p>
           </div>
           <div className="laden">
@@ -296,23 +381,23 @@ export default async function Startseite() {
 
       <section className="block grau" id="preise">
         <div className="breite">
-          <h2>Preise: Basis und Pro</h2>
+          <h2>Preis: eine Lizenz mit allem</h2>
           <p className="einleitung">
-            Eine Lizenz gilt für eine Praxis und ihren KV-Bezirk, jeweils für ein Jahr. Beide Tarife prüfen gleich gründlich — Pro bringt zusätzlich die KI-Frage mit. Nach dem Kauf erhalten Sie sofort Ihren Lizenzschlüssel und tragen ihn in den Einstellungen ein; fertig.
+            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk und ist monatlich kündbar. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
-            <div className="tarife">
+            <div className="tarife eine">
               {TARIFE.map((t) => (
-                <div className={t.id === 'pro' ? 'tarif empfohlen' : 'tarif'} key={t.id}>
+                <div className="tarif empfohlen" key={t.id}>
                   <div className="tarifkopf">
-                    <h3>{t.name}</h3>
-                    {t.id === 'pro' ? <span className="marke-klein">mit KI</span> : null}
+                    <h3>Lizenz {t.name}</h3>
+                    <span className="marke-klein">alles enthalten</span>
                   </div>
                   <p className="preis">
                     <b>{preistext(t.preisMonat)}</b> je Monat
                   </p>
                   <p className="netto">
-                    je Praxis, jährlich abgerechnet: {preistext(preisJahr(t))} im Jahr zzgl. USt.
+                    je Ärztin oder Arzt (ein Login) zzgl. USt., monatlich kündbar
                   </p>
                   <p className="fuer">{t.fuer}</p>
                   <ul>
@@ -321,12 +406,12 @@ export default async function Startseite() {
                     ))}
                   </ul>
                   {kasse ? (
-                    <Kaufknopf preis={kasse.preise[t.id]} token={kasse.clientToken} sandbox={kasse.sandbox} klasse={t.id === 'pro' ? 'knopf haupt' : 'knopf'}>
-                      {t.name} kaufen
+                    <Kaufknopf preis={kasse.preise.lizenz} token={kasse.clientToken} sandbox={kasse.sandbox} klasse="knopf haupt">
+                      Lizenz kaufen
                     </Kaufknopf>
                   ) : (
-                    <a className={t.id === 'pro' ? 'knopf haupt' : 'knopf'} href={bestellen(t.name)}>
-                      {t.name} anfragen
+                    <a className="knopf haupt" href={bestellen()}>
+                      Lizenz anfragen
                     </a>
                   )}
                 </div>
@@ -335,33 +420,24 @@ export default async function Startseite() {
           </Bezirkswahl>
           <div className="spalten zwei">
             <div className="kachel">
-              <h3>So funktioniert die KI-Frage in Pro</h3>
+              <h3>So funktioniert der KI-Lotse</h3>
               <p>
-                Sie beschreiben einen Fall in eigenen Worten — ohne Namen, Geburtsdaten oder Nummern — und erhalten Ziffernvorschläge mit Fundstelle im EBM. Nur der getippte Text geht hinaus, und nur auf Knopfdruck; die Probeabrechnung bleibt auch in Pro auf Ihrem Rechner. Beantwortet wird die Frage von einem Sprachmodell (Claude von Anthropic). Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
+                In der Zifferneingabe erklärt der KI-Lotse, warum eine Ziffer vorgeschlagen wird, und beantwortet Fragen zum gewählten Patienten und Tag. Er stützt sich auf die Ergebnisse der Regelprüfung und den EBM und läuft mit einem Sprachmodell auf Ihrem Rechner, ohne Cloud. Das Modell laden Sie einmal auf Knopfdruck. Antworten können falsch sein; maßgeblich ist der Wortlaut des EBM.
               </p>
             </div>
             <div className="kachel">
               <h3>Gut zu wissen</h3>
               <ul>
-                <li>{TESTTAGE} Tage kostenlos testen — mit allem aus Basis, ohne Anmeldung und ohne Zahlungsdaten.</li>
-                <li>Jährliche Abrechnung, Laufzeit ein Jahr. Das Abo verlängert sich um ein weiteres Jahr, wenn Sie es nicht vorher kündigen; zur Verlängerung kommt der neue Schlüssel per E-Mail.</li>
-                <li>Wechsel von Basis zu Pro jederzeit — eine kurze E-Mail genügt, der Rest des Jahres wird anteilig berechnet. Sie erhalten einen neuen Schlüssel, Ihre Daten im Programm bleiben.</li>
+                <li>{TESTTAGE} Tage kostenlos testen — mit allem, ohne Zahlungsdaten.</li>
+                <li>Das Abo kann monatlich gekündigt werden. Ohne Kündigung verlängert es sich jeweils um einen Monat; die Verlängerung übernimmt das Programm von selbst.</li>
                 <li>Bezahlung über Paddle, unseren Zahlungsanbieter — etwa per Karte oder PayPal. Paddle stellt die Rechnung mit ausgewiesener Umsatzsteuer.</li>
                 <li>Regeln für alle {bezirke.length} KV-Bezirke: {bezirksnamen}.</li>
-                <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar; die KI-Frage endet mit dem Datum.</li>
+                <li>Läuft eine Lizenz aus, bleibt das Programm noch {KULANZTAGE} Tage nutzbar.</li>
               </ul>
             </div>
           </div>
           <p className="hinweis">
-            {a.email ? (
-              <>
-                Fragen zur Lizenz: <a href={`mailto:${a.email}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{a.email}</a>. Es gelten die <a href="/agb">AGB</a>.
-              </>
-            ) : (
-              <>
-                Der Bestellweg folgt in Kürze. Es gelten die <a href="/agb">AGB</a>.
-              </>
-            )}
+            Fragen zur Lizenz: <a href={`mailto:${LIZENZ_EMAIL}?subject=${encodeURIComponent(`${PRODUKTNAME}: Lizenz`)}`}>{LIZENZ_EMAIL}</a>. Es gelten die <a href="/agb">AGB</a>.
           </p>
         </div>
       </section>

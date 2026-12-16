@@ -18,6 +18,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const phase = Number(process.env.ZL_PROBE_PHASE || 1)
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-speicher-'))
 app.setPath('userData', ordner)
@@ -79,7 +82,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`document.getElementById('paket-hochladen').click()`)
       await bis(`!!document.getElementById('upload-erfolg')`, `${paket} ist hochgeladen`)
     }
-    const zeilen = () => js(`[...document.querySelectorAll('.karte.dateien tbody tr')].map((z) => z.innerText.replace(/\\s+/g, ' ')).join(' || ')`)
+    const zeilen = () => js(`document.getElementById('aktive-version')?.innerText ?? ''`)
     const bestand = () => {
       try {
         return JSON.parse(fs.readFileSync(path.join(ordner, 'pakete', 'bestand.json'), 'utf8'))
@@ -144,13 +147,16 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(250)
         pruefe(await js(`!document.querySelector('.trefferknopf') && /Kapitel 13/.test(document.querySelector('.karte.eintragen').innerText)`), 'die Suche bietet eine gesperrte Ziffer nicht an und nennt den Grund')
         await tippe('#ziffernsuche', '')
+        // Ohne Patient wird nichts eingetragen: ein neuer, anonymer.
+        await knopf('+ Neuer Patient')
+        await bis(`document.getElementById('wurzel').innerText.includes('Neuer Patient 1')`, 'ein neuer Patient ist gewählt')
         await knopf('3 Ziffern eintragen')
         await bis(`document.getElementById('wurzel').innerText.includes('3 Ziffern für')`, 'die zulässige Auswahl lässt sich eintragen')
       }
 
       if (phase === 2) {
-        await bis(`document.querySelectorAll('.karte.dateien tbody tr').length === 4 && /_v02_/.test(document.getElementById('aktive-version')?.innerText ?? '')`, 'die gespeicherten Versionen sind nach dem Neustart wieder da, v02 aktiv')
-        pruefe(/3\/2026 .*wird geprüft/.test(await zeilen()), 'geprüft wird wieder das jüngste Quartal')
+        await bis(`document.getElementById('aktive-version')?.dataset.quartale === '4' && /_v02_/.test(document.getElementById('aktive-version')?.innerText ?? '')`, 'die gespeicherten Versionen sind nach dem Neustart wieder da, v02 aktiv')
+        pruefe(/geprüft wird 3\/2026/.test(await zeilen()), 'geprüft wird wieder das jüngste Quartal')
         pruefe(!(await text()).includes('Neuer EBM 1/2099'), 'ohne Angebot gibt es keine Update-Leiste')
         await bis(`/Neuer EBM geladen/.test(document.querySelector('.aktualisierung.ebm')?.innerText ?? '')`, 'nach dem Wechsel meldet das Programm den neuen EBM')
         await js(`document.getElementById('ebm-verstanden').click()`)
@@ -164,7 +170,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(500)
         pruefe(!fs.existsSync(path.join(ordner, 'pakete')), 'Abschalten löscht die gespeicherten Dateien')
         await knopf('Prüfung')
-        await bis(`document.querySelectorAll('.karte.dateien tbody tr').length === 4 && document.getElementById('wurzel').innerText.includes('werden nicht gespeichert')`, 'die Versionen bleiben bis zum Schließen — und das Programm sagt es')
+        await bis(`document.getElementById('aktive-version')?.dataset.quartale === '4' && document.getElementById('wurzel').innerText.includes('werden nicht gespeichert')`, 'die Versionen bleiben bis zum Schließen — und das Programm sagt es')
         // Wieder einschalten: Was nur im Arbeitsspeicher lag, kommt zurück auf die Platte — dann für Phase 3 wieder aus.
         await knopf('Einstellungen')
         await bis(`!!document.getElementById('abrechnungen-speichern')`, 'die Einstellungen sind wieder offen')
@@ -178,7 +184,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
       if (phase === 3) {
         await warte(600)
-        pruefe((await js(`document.querySelectorAll('.karte.dateien tbody tr').length`)) === 0 && (await js(`!!document.getElementById('keine-version')`)), 'nach dem Abschalten ist beim nächsten Start nichts geladen')
+        pruefe((await js(`!document.getElementById('aktive-version')`)) && (await js(`!!document.getElementById('keine-version')`)), 'nach dem Abschalten ist beim nächsten Start nichts geladen')
         pruefe(!(await js(`!!document.querySelector('.aktualisierung.ebm')`)), 'der EBM-Hinweis kommt nicht wieder')
       }
     } catch (e) {

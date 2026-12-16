@@ -50,7 +50,8 @@ paket('paket-v1', ['2025-4', '2026-1', '2026-2', '2026-3'], '1', '01.12.2026_09.
 paket('paket-v2', ['2025-4', '2026-1', '2026-2', '2026-3'], '3', '05.12.2026_10.15')
 paket('paket-v3', ['2026-1', '2026-2', '2026-3', '2026-4'], '2', '05.12.2026_11.30')
 
-// paket-tag/  die letzten 4 Quartale bis heute; am Ersten des laufenden Quartals je Patient 2 × 03230 (Tagesprofil der Zifferneingabe)
+// paket-tag/  die letzten 4 Quartale bis heute; am Ersten des laufenden Quartals je Patient 2 × 03230 (Tagesprofil der Zifferneingabe);
+//             dazu zwei gleichnamige Patienten „Gleichname, Probe“ (Nr. 6 und 7, verschiedene Geburtsdaten) nur in den Vorquartalen
 const heute = new Date()
 const quartale = [3, 2, 1, 0].map((zurueck) => {
   const n = heute.getUTCFullYear() * 4 + Math.floor(heute.getUTCMonth() / 3) - zurueck
@@ -68,7 +69,14 @@ for (const q of quartale) {
       geburtsdatum: '1950-01-01',
       leistungen: ['03000', '03230', '03230'].map((gop) => ({ datum: ersterTag(q), gop })),
       diagnosen: [['E11.9', 'G']],
-    }))
+    })).concat(
+      q === quartale[3]
+        ? []
+        : [
+            ['6', '1960-02-01'],
+            ['7', '1985-07-01'],
+          ].map(([nr, geburtsdatum]) => ({ patientennummer: nr, name: 'Gleichname', vorname: 'Probe', quartal: q, geburtsdatum, leistungen: [{ datum: ersterTag(q), gop: '03000' }], diagnosen: [['J06.9', 'G']] }))
+    )
   )
   writeFileSync(join(ziel, 'paket-tag', `Z0100_${q}.CON`), inhalt, 'latin1')
 }

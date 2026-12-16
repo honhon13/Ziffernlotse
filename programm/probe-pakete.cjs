@@ -25,6 +25,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow, session } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const phase = Number(process.env.ZL_PROBE_PHASE || 1)
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-pakete-'))
 app.setPath('userData', ordner)
@@ -87,12 +90,12 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`(() => { const feld = document.getElementById('con-dateien'); const dt = new DataTransfer(); for (const d of ${JSON.stringify(dateien)}) dt.items.add(new File([new Uint8Array(d.bytes)], d.name)); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
       await warte(200)
     }
-    const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label="${gop} bei ${person} erledigt"]`)})?.checked ?? null`)
+    const haken = (gop, person) => js(`document.querySelector(${JSON.stringify(`input[aria-label^="${gop} bei ${person}"][aria-label$=" erledigt"]`)})?.checked ?? null`)
     const genauEineAktive = (stand) => stand.pakete.filter((p) => p.status === 'aktiv').length === 1 && stand.pakete.find((p) => p.status === 'aktiv').id === stand.aktiv
     // Die Einrichtung beim ersten Start überspringen.
     if (await js(`!!document.querySelector('dialog.einrichtung[open]')`)) {
       await js(`document.getElementById('einrichtung-verstanden').click()`)
-      await js(`document.getElementById('einrichtung-fertig').click()`)
+      await js(`(() => { for (let i = 0; i < 3 && document.getElementById('einrichtung-weiter'); i++) document.getElementById('einrichtung-weiter').click(); document.getElementById('einrichtung-fertig').click() })()`)
       await warte(300)
     }
 
@@ -127,8 +130,9 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(geladen.ok && geladen.erledigt.includes(VP1) && geladen.erledigt.includes(IMPF2), 'Migration: die bisherigen Haken gehören jetzt zu v01')
         pruefe(!fs.existsSync(path.join(ordner, 'abrechnungen')), 'Migration: der alte Ordner ist weg')
         pruefe((await js(`localStorage.getItem('ziffernlotse.erledigt')`)) === null, 'Migration: die alten Haken im Fenster sind weg')
-        await bis(`document.getElementById('aktive-version')?.innerText.includes('CON_2025Q4-2026Q3_v01_2026-12-01')`, 'Prüfung: die feste Infozeile nennt die aktive Version')
-        pruefe(/Quartalszeitraum 4\/2025 – 3\/2026/.test(await js(`document.getElementById('aktive-version').innerText`)), 'Prüfung: die Infozeile nennt den Quartalszeitraum')
+        await bis(`document.getElementById('aktive-version')?.innerText.includes('CON_2025Q4-2026Q3_v01_2026-12-01')`, 'Prüfung: die Infozeile unter dem Titel nennt die aktive Version')
+        pruefe(/geprüft wird 3\/2026, davor 3 Quartale Vorgeschichte/.test(await js(`document.getElementById('aktive-version').innerText`)), 'Prüfung: die Infozeile nennt das geprüfte Quartal und die Vorgeschichte')
+        pruefe(await js(`!document.querySelector('.karte.dateien table') && !!document.getElementById('version-wechseln')`), 'Prüfung: keine Dateiliste, nur der Link zum Dateiupload')
         pruefe((await text()).includes('jetzt die Version CON_2025Q4-2026Q3_v01'), 'Prüfung: ein Hinweis sagt, was aus den bisherigen Dateien wurde')
         pruefe((await haken('03000', '1 · Erfunden1, Probe')) === true, 'Prüfung: der übernommene Haken ist gesetzt')
 
@@ -168,7 +172,7 @@ dienst.listen(0, '127.0.0.1', () => {
         // ── Prüfung zeigt aktive Version ──
         await reiter('Prüfung')
         await bis(`document.getElementById('aktive-version')?.innerText.includes(${JSON.stringify(v02.bezeichnung)})`, 'Prüfung: die Infozeile zeigt jetzt v02')
-        await bis(`!!document.querySelector('input[aria-label="03000 bei 3 · Erfunden3, Probe erledigt"]') && !document.querySelector('input[aria-label="03000 bei 1 · Erfunden1, Probe erledigt"]')`, 'Prüfung: die Befunde stammen aus v02')
+        await bis(`!!document.querySelector('input[aria-label^="03000 bei 3 · Erfunden3, Probe"]') && !document.querySelector('input[aria-label^="03000 bei 1 · Erfunden1, Probe"]')`, 'Prüfung: die Befunde stammen aus v02')
         pruefe((await haken('89119', '2 · Erfunden2, Probe')) === false, 'Prüfung: v02 hat noch keine Haken')
         await bild('2-pruefung-aktive-version')
 
@@ -179,7 +183,7 @@ dienst.listen(0, '127.0.0.1', () => {
         pruefe(v.ok && v.uebernommen === 1 && v.zeilen.find((z) => z.schluessel === IMPF2)?.erledigt === true, 'Vergleich: der Haken für „weiterhin offen" wird aus der Basis übernommen')
         pruefe((await api('lade', v02.id)).erledigt.includes(IMPF2), 'Vergleich: der übernommene Haken ist bei v02 gespeichert')
         await reiter('Prüfung')
-        await bis(`document.querySelector('input[aria-label="89119 bei 2 · Erfunden2, Probe erledigt"]')?.checked === true`, 'Prüfung: der übernommene Haken erscheint in der aktiven Version')
+        await bis(`document.querySelector('input[aria-label^="89119 bei 2 · Erfunden2, Probe"]')?.checked === true`, 'Prüfung: der übernommene Haken erscheint in der aktiven Version')
 
         // ── Vergleich (Oberfläche) ──
         await reiter('Dateiupload')

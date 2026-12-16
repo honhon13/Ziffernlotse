@@ -41,7 +41,7 @@ export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
   for (const datei of dateien) {
     uebersprungen += datei.uebersprungen
     warnungen.push(...datei.warnungen)
-    for (const [nummer, name] of datei.namen) namen.set(nummer, name)
+    for (const [nummer, name] of datei.namen) namen.set(nummer, name.geburtsdatum || !namen.get(nummer)?.geburtsdatum ? name : { ...name, geburtsdatum: namen.get(nummer)!.geburtsdatum })
     for (const [lanr, name] of datei.aerzte ?? []) if (name || !aerzte.has(lanr)) aerzte.set(lanr, name)
 
     // Erst leeren, dann füllen: Die spätere Datei ERSETZT das Quartal.

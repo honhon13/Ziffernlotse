@@ -3,21 +3,27 @@ import { createHash, randomBytes } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { zeile, zeilen } from './db'
+import { leseAdminAdressen } from './adressen'
 import { ADMIN_KEKS } from './keks'
 import { hashePasswort, passwortMangel, pruefePasswort } from './passwort'
 
 /**
  * Anmeldung am Adminbereich.
  *
- *   ADMIN_EMAIL           Wer sich anmelden darf. Ohne diese Variable bleibt
- *                         der Adminbereich zu.
+ *   ADMIN_EMAIL           Wer sich anmelden darf: eine oder mehrere Adressen,
+ *                         durch Komma getrennt. Ohne diese Variable bleibt der
+ *                         Adminbereich zu. Wer aus der Liste fällt, ist sofort
+ *                         draußen — auch mit laufender Sitzung.
  *   ADMIN_PASSWORT_HASH   Optional: Hash eines anderen Startpassworts
  *                         (`npm run admin -- hash`). Standard: START_HASH.
  *
- * Beim ersten Anmelden wird der Hash in die Datenbank übernommen; ab dann
- * gilt das dort gespeicherte Passwort, das sich unter Einstellungen ändern
- * lässt. Passwort vergessen: `npm run admin -- zuruecksetzen` — dann gilt
- * wieder das Startpasswort.
+ * Jeder Admin meldet sich beim ersten Mal mit dem Startpasswort an; dabei wird
+ * der Hash für ihn in die Datenbank übernommen. Ab dann gilt sein eigenes
+ * Passwort, das er unter Einstellungen ändert. Solange ein Admin das nicht
+ * getan hat, kann sich jeder mit dem Startpasswort als er anmelden — darum
+ * zeigen die Einstellungen, wer es noch hat. Passwort vergessen:
+ * `npm run admin -- zuruecksetzen [adresse]` — dann gilt für ihn (ohne Adresse:
+ * für alle) wieder das Startpasswort.
  *
  * Sitzungen: ein Zufallswert im Cookie (httpOnly, Secure, SameSite=Strict),
  * in der Datenbank nur sein SHA-256. Gültig 14 Tage, verfällt nach 3 Tagen
@@ -34,8 +40,9 @@ const SPERRE_MS = 15 * 60 * 1000
 const VERSUCHE = 5
 const ATTRAPPE = 'scrypt$65536$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 
-/** Die Adresse, mit der man sich anmeldet — `null`, solange ADMIN_EMAIL fehlt. */
-export const adminEmail = (): string | null => process.env.ADMIN_EMAIL?.trim().toLowerCase() || null
+/** Die Adressen, die sich anmelden dürfen — leer, solange ADMIN_EMAIL fehlt. */
+export const adminAdressen = (): string[] => leseAdminAdressen(process.env.ADMIN_EMAIL)
+const istAdmin = (email: string) => adminAdressen().includes(email)
 const startHash = () => process.env.ADMIN_PASSWORT_HASH?.trim() || START_HASH
 
 const sha = (wert: string) => createHash('sha256').update(wert).digest('hex')
@@ -46,7 +53,7 @@ async function absender(): Promise<{ ip: string; geraet: string }> {
 }
 
 async function gespeicherterHash(email: string): Promise<string | null> {
-  if (email !== adminEmail()) return null
+  if (!istAdmin(email)) return null
   const z = await zeile<{ passwort: string }>('SELECT passwort FROM admin_benutzer WHERE email = $1', [email])
   return z ? z.passwort : startHash()
 }
@@ -93,7 +100,7 @@ export async function angemeldet(): Promise<Admin | null> {
   const token = (await cookies()).get(ADMIN_KEKS)?.value
   if (!token || token.length > 100) return null
   const s = await zeile<{ email: string; zuletzt: Date }>('SELECT email, zuletzt FROM admin_sitzungen WHERE token_hash = $1 AND ablauf > now()', [sha(token)])
-  if (!s || s.email !== adminEmail()) return null
+  if (!s || !istAdmin(s.email)) return null
   const ruhe = Date.now() - new Date(s.zuletzt).getTime()
   if (ruhe > LEERLAUF_MS) {
     await zeilen('DELETE FROM admin_sitzungen WHERE token_hash = $1', [sha(token)])
@@ -150,6 +157,19 @@ export async function sitzungen(admin: Admin) {
 export async function passwortGeaendertAm(email: string): Promise<Date | null> {
   const z = await zeile<{ geaendert: Date; passwort: string }>('SELECT geaendert, passwort FROM admin_benutzer WHERE email = $1', [email])
   return z && z.passwort !== startHash() ? z.geaendert : null
+}
+
+/** Alle Admins aus ADMIN_EMAIL mit dem Stand ihres Passworts — für die Einstellungen. */
+export async function adminUebersicht(): Promise<{ email: string; stand: 'eigenes' | 'start' | 'nie'; geaendert: Date | null }[]> {
+  const adressen = adminAdressen()
+  if (adressen.length === 0) return []
+  // Die Tabelle hat nur eine Handvoll Zeilen — gefiltert wird hier, nicht in SQL.
+  const gespeichert = await zeilen<{ email: string; passwort: string; geaendert: Date }>('SELECT email, passwort, geaendert FROM admin_benutzer')
+  return adressen.map((email) => {
+    const z = gespeichert.find((g) => g.email === email)
+    if (!z) return { email, stand: 'nie' as const, geaendert: null }
+    return z.passwort === startHash() ? { email, stand: 'start' as const, geaendert: null } : { email, stand: 'eigenes' as const, geaendert: z.geaendert }
+  })
 }
 
 /** Ein Eintrag im Protokoll. Scheitert nie laut. */

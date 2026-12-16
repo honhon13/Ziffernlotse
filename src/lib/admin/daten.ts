@@ -1,6 +1,7 @@
 import 'server-only'
 import type { Meldungsart, Meldungsstatus } from '@/lib/meldung'
 import { zeile, zeilen } from './db'
+import type { GespeicherterTarif } from '@kern/produkt/tarife'
 
 /** Lesen für die Seiten des Adminbereichs. Schreiben steht in `app/admin/aktionen.ts`. */
 
@@ -30,17 +31,26 @@ export interface Kunde {
   test_plattform: string | null
   test_downloads: number
   kontakt_erlaubt: boolean
+  /** Deaktivierte Kunden bleiben gespeichert, zählen aber nirgends mit. */
+  aktiv: boolean
+  /** Monatliche Gebühr in Cent (9900 die Lizenz; 5000/8000 frühere Tarife Basis/Pro); zählt nur bei Status „kunde" und aktiv. */
+  gebuehr_monat_cent: number | null
+  /** Ein Login, ein Arzt: Name und LANR am Konto (`null` ohne Konto, leer = noch nicht eingetragen). */
+  arzt_name: string | null
+  arzt_lanr: string | null
 }
 
 export interface LizenzZeile {
   nr: string
   kunde_id: number | null
   praxis: string | null
-  tarif: 'basis' | 'pro'
+  /** `lizenz`; ältere Lizenzen `basis` oder `pro` (vor der Umstellung auf eine Lizenz). */
+  tarif: GespeicherterTarif
   bis: string
   ausgestellt: string
   region: string
-  quelle: 'paddle' | 'manuell'
+  /** `test`: Testlizenz von der Website (Formular zur Testversion). */
+  quelle: 'paddle' | 'manuell' | 'test'
   abo: string | null
   abo_status: string | null
   kuendigung_zum: string | null
@@ -95,7 +105,9 @@ export const lizenzenVon = (kundeId: number) => zeilen<LizenzZeile>(`${LIZENZ_SQ
 
 const KUNDE_SQL = `
   SELECT k.*, (SELECT count(*)::int FROM lizenzen l WHERE l.kunde_id = k.id) AS lizenzen,
-         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis
+         (SELECT max(l.bis) FROM lizenzen l WHERE l.kunde_id = k.id AND NOT l.gesperrt) AS laufend_bis,
+         (SELECT ko.arzt_name FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_name,
+         (SELECT ko.arzt_lanr FROM konten ko WHERE ko.kunde_id = k.id) AS arzt_lanr
   FROM kunden k`
 
 export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
@@ -104,7 +116,7 @@ export function ladeKunden(suche = '', status = ''): Promise<Kunde[]> {
   if (suche) {
     werte.push(`%${suche.replace(/[%_\\]/g, (z) => `\\${z}`)}%`)
     const n = werte.length
-    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n})`)
+    bedingungen.push(`(k.praxis ILIKE $${n} OR k.email ILIKE $${n} OR k.ansprechpartner ILIKE $${n} OR k.ort ILIKE $${n} OR EXISTS (SELECT 1 FROM konten ko WHERE ko.kunde_id = k.id AND (ko.arzt_name ILIKE $${n} OR ko.arzt_lanr ILIKE $${n})))`)
   }
   if (status) {
     werte.push(status)

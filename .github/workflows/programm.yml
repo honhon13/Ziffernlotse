@@ -19,18 +19,27 @@
 #     Änderungen auf `main` (auch ein neuer EBM) starten ihn nicht von selbst,
 #     damit nur dann Minuten der Windows- und Mac-Rechner verbraucht werden.
 #
-# ── Ohne Signatur ───────────────────────────────────────────────────────────
-# Die Dateien sind nicht mit einem gekauften Zertifikat signiert. Windows
-# zeigt beim ersten Start „Der Computer wurde durch Windows geschützt", macOS
-# verlangt einmal „Dennoch öffnen". Die Website erklärt beides. Die macOS-App
-# wird „ad hoc" signiert — ohne das startet auf Apple Silicon gar nichts.
+# ── Signatur ────────────────────────────────────────────────────────────────
+# Signiert wird, sobald die Zugangsdaten hinterlegt sind (docs/betrieb.md,
+# Abschnitt 8). Fehlen sie, baut der Lauf wie bisher unsigniert: Windows zeigt
+# dann „Der Computer wurde durch Windows geschützt", macOS verlangt einmal
+# „Dennoch öffnen", und die macOS-App wird nur „ad hoc" signiert (ohne das
+# startet auf Apple Silicon gar nichts).
+#   · macOS: Apple „Developer ID Application"-Zertifikat, dann Notarisierung
+#     bei Apple. Secrets MAC_ZERTIFIKAT_P12, MAC_ZERTIFIKAT_PASSWORT,
+#     APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER.
+#   · Windows: Azure Artifact Signing (früher „Trusted Signing").
+#     Secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+#     Variablen AZURE_SIGNATUR_ENDPUNKT, AZURE_SIGNATUR_KONTO, AZURE_SIGNATUR_PROFIL.
 #
 # ── Kanal: stabil oder beta (Staging) ───────────────────────────────────────
 # Beim Start wählbar. „stabil" baut mit `ZIFFERNLOTSE_DIENST` und veröffentlicht
 # `programm-v…` — das bekommen die Praxen. „beta" baut mit
 # `ZIFFERNLOTSE_DIENST_STAGING` und veröffentlicht `programm-beta-v…` als
 # Vorabversion: Nur der Staging-Dienst (PROGRAMM_KANAL=beta) bietet sie an,
-# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7).
+# der Prod-Dienst sieht sie nie (docs/betrieb.md, Abschnitt 7). Nur „beta"
+# baut zusätzlich den öffentlichen Lizenzschlüssel von Staging ein
+# (Repository-Variable `LIZENZ_OEFFENTLICH_STAGING`).
 #
 # Es gehen keine Daten der Praxis irgendwohin: Der Lauf baut aus dem Quelltext.
 
@@ -60,6 +69,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       ebm: ${{ steps.version.outputs.ebm }}
       dienst: ${{ steps.version.outputs.dienst }}
+      lizenz_zusatz: ${{ steps.version.outputs.lizenz_zusatz }}
       vorsatz: ${{ steps.version.outputs.vorsatz }}
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +87,7 @@ jobs:
           KANAL: ${{ inputs.kanal || 'stabil' }}
           DIENST_PROD: ${{ vars.ZIFFERNLOTSE_DIENST }}
           DIENST_STAGING: ${{ vars.ZIFFERNLOTSE_DIENST_STAGING }}
+          LIZENZ_STAGING: ${{ vars.LIZENZ_OEFFENTLICH_STAGING }}
         # Jahr und Monat, dann die laufende Nummer des Laufs: 1.2611.7
         run: |
           echo "version=1.$(date -u +%y%m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
@@ -84,6 +95,9 @@ jobs:
           if [ "$KANAL" = "beta" ]; then
             if [ -z "$DIENST_STAGING" ]; then echo "Für den Kanal beta fehlt die Repository-Variable ZIFFERNLOTSE_DIENST_STAGING."; exit 1; fi
             echo "dienst=$DIENST_STAGING" >> "$GITHUB_OUTPUT"
+            # Der öffentliche Schlüssel von Staging: nur in Beta-Bauten, nie in einem Programm für die Praxen.
+            if [ -z "$LIZENZ_STAGING" ]; then echo "::warning::Repository-Variable LIZENZ_OEFFENTLICH_STAGING fehlt — das Beta-Programm nimmt keine Staging-Lizenzen an."; fi
+            echo "lizenz_zusatz=$LIZENZ_STAGING" >> "$GITHUB_OUTPUT"
             echo "vorsatz=programm-beta-v" >> "$GITHUB_OUTPUT"
           else
             echo "dienst=$DIENST_PROD" >> "$GITHUB_OUTPUT"
@@ -95,6 +109,29 @@ jobs:
           erstellt="$(sed -n 's/^export const EBM_ERSTELLT = "\(.*\)"$/\1/p' kern/ziffernvorschlag/ebmzeiten.daten.ts)"
           test -n "$stand" && test -n "$erstellt"
           echo "ebm=$stand (erstellt $erstellt)" >> "$GITHUB_OUTPUT"
+      - name: Entwurf der Veröffentlichung anlegen
+        # Die Bau-Rechner laden ihre Installer direkt in diesen Entwurf — ohne den Umweg über
+        # Artefakte, deren Speicherkontingent (500 MB, alle 6 bis 12 Stunden neu berechnet) schon
+        # zwei Bauten am Tag füllen. Dateien an einem Release zählen nicht dagegen. Ein Entwurf
+        # ist nicht öffentlich; der Dienst und das Programm sehen ihn nicht.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.vorsatz }}${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          KANAL: ${{ inputs.kanal || 'stabil' }}
+        run: |
+          # Entwürfe früherer, gescheiterter Läufe wegräumen; den eigenen (Wiederholung des Laufs) behalten.
+          vorhanden=""
+          while read -r id tag; do
+            [ -n "$id" ] || continue
+            if [ "$tag" = "$TAG" ]; then vorhanden=1; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id" && echo "Alter Entwurf $tag gelöscht."
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("programm-"))) | "\(.id) \(.tag_name)"')
+          if [ -z "$vorhanden" ]; then
+            # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
+            if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab --title "$titel" --notes "Im Bau."
+          fi
 
   bauen:
     needs: pruefen
@@ -111,6 +148,7 @@ jobs:
     env:
       PROGRAMM_VERSION: ${{ needs.pruefen.outputs.version }}
       ZIFFERNLOTSE_DIENST: ${{ needs.pruefen.outputs.dienst }}
+      ZIFFERNLOTSE_LIZENZ_ZUSATZ: ${{ needs.pruefen.outputs.lizenz_zusatz }}
       # Nichts signieren und nichts veröffentlichen, was electron-builder von selbst versuchen würde.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
@@ -127,18 +165,115 @@ jobs:
       - name: Version eintragen
         run: npm pkg set version="$PROGRAMM_VERSION"
 
-      - name: Windows-Installationsdatei bauen
+      - name: Windows-Installationsdatei bauen (signiert, wenn Azure eingerichtet ist)
         if: matrix.ziel == 'win'
-        run: npm run paket:win
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ENDPUNKT: ${{ vars.AZURE_SIGNATUR_ENDPUNKT }}
+          KONTO: ${{ vars.AZURE_SIGNATUR_KONTO }}
+          PROFIL: ${{ vars.AZURE_SIGNATUR_PROFIL }}
+        run: |
+          if [ -z "$AZURE_CLIENT_SECRET" ]; then
+            echo "::warning::Keine Windows-Signatur eingerichtet — die Installationsdatei bleibt unsigniert."
+            npm run paket:win
+            exit 0
+          fi
+          for feld in AZURE_TENANT_ID AZURE_CLIENT_ID ENDPUNKT KONTO PROFIL; do
+            if [ -z "${!feld}" ]; then echo "::error::Für die Windows-Signatur fehlt $feld (docs/betrieb.md, Abschnitt 8)."; exit 1; fi
+          done
+          # electron-builder signiert damit das Programm, die Einrichtung und die Deinstallation.
+          npm run paket:win -- \
+            -c.win.azureSignOptions.endpoint="$ENDPUNKT" \
+            -c.win.azureSignOptions.codeSigningAccountName="$KONTO" \
+            -c.win.azureSignOptions.certificateProfileName="$PROFIL"
+          echo "WIN_SIGNIERT=1" >> "$GITHUB_ENV"
 
-      - name: macOS-App bauen, signieren (ad hoc) und als Abbild verpacken
+      - name: Windows-Signatur prüfen
+        if: matrix.ziel == 'win' && env.WIN_SIGNIERT == '1'
+        shell: pwsh
+        run: |
+          foreach ($datei in @('ausgabe\Ziffernlotse-Setup.exe', 'ausgabe\win-unpacked\Ziffernlotse.exe')) {
+            $sig = Get-AuthenticodeSignature -FilePath $datei
+            Write-Host "$datei : $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { Write-Error "$datei ist nicht gültig signiert."; exit 1 }
+          }
+
+      - name: Apple-Zertifikat einrichten (macOS)
+        if: matrix.ziel == 'mac'
+        env:
+          MAC_ZERTIFIKAT_P12: ${{ secrets.MAC_ZERTIFIKAT_P12 }}
+          MAC_ZERTIFIKAT_PASSWORT: ${{ secrets.MAC_ZERTIFIKAT_PASSWORT }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$MAC_ZERTIFIKAT_P12" ]; then
+            echo "::warning::Keine Apple-Signatur eingerichtet — die App wird nur ad hoc signiert und nicht notarisiert."
+            exit 0
+          fi
+          for feld in MAC_ZERTIFIKAT_PASSWORT APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!feld}" ]; then echo "::error::Für die Apple-Signatur fehlt das Secret $feld (docs/betrieb.md, Abschnitt 8)."; exit 1; fi
+          done
+          # Ein eigener Schlüsselbund nur für diesen Lauf; der Rechner wird danach verworfen.
+          kc="$RUNNER_TEMP/signieren.keychain-db"
+          kcpw="$(openssl rand -hex 24)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          printf '%s' "$MAC_ZERTIFIKAT_P12" | base64 --decode > "$RUNNER_TEMP/zertifikat.p12"
+          security import "$RUNNER_TEMP/zertifikat.p12" -k "$kc" -P "$MAC_ZERTIFIKAT_PASSWORT" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/zertifikat.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identitaet="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)"
+          if [ -z "$identitaet" ]; then
+            echo "::error::Im Zertifikat steckt keine „Developer ID Application“-Identität."
+            security find-identity -v -p codesigning "$kc"; exit 1
+          fi
+          # Schlüssel für die Notarisierung (App Store Connect API).
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notar.p8"
+          {
+            echo "MAC_SIGNIERT=1"
+            echo "MAC_SCHLUESSELBUND=$kc"
+            echo "MAC_SIGNATUR_IDENTITAET=$identitaet"
+            echo "NOTAR_SCHLUESSEL=$RUNNER_TEMP/notar.p8"
+            echo "NOTAR_SCHLUESSEL_ID=$APPLE_API_KEY_ID"
+            echo "NOTAR_AUSSTELLER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
+          echo "Signiere mit: $identitaet"
+
+      - name: macOS-App bauen, signieren und als Abbild verpacken
         if: matrix.ziel == 'mac'
         run: |
           npm run paket:mac
           test "$(uname -m)" = "arm64"
           app="$(find ausgabe -maxdepth 2 -name '*.app' | head -1)"
           test -n "$app"
-          codesign --force --deep --sign - "$app"
+          # Bei Apple notarisieren und das Ergebnis anheften: notarisieren <Datei>
+          notarisieren() {
+            xcrun notarytool submit "$1" --key "$NOTAR_SCHLUESSEL" --key-id "$NOTAR_SCHLUESSEL_ID" --issuer "$NOTAR_AUSSTELLER" \
+              --wait --timeout 45m --output-format json > notar.json || true
+            cat notar.json
+            if ! grep -q '"status" *: *"Accepted"' notar.json; then
+              id="$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' notar.json | head -1)"
+              test -z "$id" || xcrun notarytool log "$id" --key "$NOTAR_SCHLUESSEL" --key-id "$NOTAR_SCHLUESSEL_ID" --issuer "$NOTAR_AUSSTELLER" || true
+              echo "::error::Apple hat $1 nicht notarisiert."; exit 1
+            fi
+          }
+          if [ "$MAC_SIGNIERT" = "1" ]; then
+            node signieren-mac.cjs "$app"
+            codesign --verify --deep --strict "$app"
+            # Die App selbst notarisieren und den Nachweis anheften — dann startet sie auch ohne Netz.
+            ditto -c -k --keepParent "$app" notar-app.zip
+            notarisieren notar-app.zip
+            rm notar-app.zip
+            xcrun stapler staple "$app"
+            spctl --assess --type execute -vv "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
           codesign --verify --deep --strict "$app"
           # Startprobe: Das Programm muss hochfahren und oben bleiben. Ein Absturz
           # beim Start (wie mit einer zu alten Electron-Fassung) fällt so hier auf
@@ -154,6 +289,12 @@ jobs:
           cp -R "$app" abbild/
           ln -s /Applications abbild/Programme
           hdiutil create -volname "Ziffernlotse" -srcfolder abbild -ov -format UDZO ausgabe/Ziffernlotse-AppleSilicon.dmg
+          if [ "$MAC_SIGNIERT" = "1" ]; then
+            codesign --sign "$MAC_SIGNATUR_IDENTITAET" --keychain "$MAC_SCHLUESSELBUND" --timestamp ausgabe/Ziffernlotse-AppleSilicon.dmg
+            notarisieren ausgabe/Ziffernlotse-AppleSilicon.dmg
+            xcrun stapler staple ausgabe/Ziffernlotse-AppleSilicon.dmg
+            spctl --assess --type open --context context:primary-signature -vv ausgabe/Ziffernlotse-AppleSilicon.dmg
+          fi
           # Für die Selbstaktualisierung: das App-Paket als Archiv (ditto erhält Signatur und Verknüpfungen).
           ditto -c -k --keepParent "$app" ausgabe/Ziffernlotse-AppleSilicon.zip
 
@@ -218,6 +359,16 @@ jobs:
           rm -rf "$ziel"
           echo "Einzug und Übergabe in Ordnung (Info.plist $stempel)."
 
+      - name: Laufzeit des KI-Lotsen im Paket
+        # llama.cpp (node-llama-cpp) muss ausgepackt neben app.asar liegen, für genau diese Plattform —
+        # ohne die CUDA-Fassungen, die die Installationsdatei nur aufblähen würden.
+        run: |
+          ausgepackt="$(find ausgabe -type d -name 'app.asar.unpacked' | head -1)"
+          test -n "$ausgepackt"
+          ls "$ausgepackt/node_modules/@node-llama-cpp/"
+          if [ "${{ matrix.ziel }}" = "mac" ]; then test -d "$ausgepackt/node_modules/@node-llama-cpp/mac-arm64-metal/bins"; else test -d "$ausgepackt/node_modules/@node-llama-cpp/win-x64/bins"; fi
+          if ls "$ausgepackt/node_modules/@node-llama-cpp/" | grep -q cuda; then echo "CUDA-Fassung im Paket"; exit 1; fi
+
       - name: Probe der Aktualisierung im Fenster
         # Das echte Programm gegen einen Nachbau des Produktdienstes: Klick auf
         # „Update installieren", und die Leiste muss jeden Schritt zeigen (programm/probe.cjs).
@@ -226,7 +377,7 @@ jobs:
           grep -q "PROBE: in Ordnung" probe.log
           ZL_PROBE_FEHLER=1 npx electron probe.cjs 2>&1 | tee probe2.log | grep -E "LEISTE|KLICK|PROBE" || true
           grep -q "PROBE: in Ordnung" probe2.log
-          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz eintragen, KI fragen — dann Neustart mit demselben
+          # Einrichtung beim ersten Start, Zifferneingabe, Lizenz vom Dienst — dann Neustart mit demselben
           # Datenordner: Die Einträge müssen noch da sein, und „Werte zurücksetzen" leert sie.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/ziffernprobe"; rm -rf "$ZL_PROBE_ORDNER"
           npx electron probe-ziffern.cjs 2>&1 | tee probe3.log | grep -E "^gut|^FEHLT|PROBE" || true
@@ -257,6 +408,10 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/pruefzeitprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-pruefzeiten.cjs 2>&1 | tee probe10.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE PRUEFZEITEN: in Ordnung" probe10.log
+          # Reiter „Fällig-Liste" und „Bilanz": Liste, Filter, Ausblenden, Weg in die Zifferneingabe; Bilanz über zwei Versionen.
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/faelligprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-faellig.cjs 2>&1 | tee probe13.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE FAELLIG: in Ordnung" probe13.log
           # Ärzte und LANR: direkte Aufrufe der Schnittstelle, Prüfziffer, Leiste in jedem Reiter, Änderung ohne Neustart.
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/lanrprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-lanr.cjs 2>&1 | tee probe12.log | grep -E "^gut|^FEHLT|PROBE" || true
@@ -268,6 +423,22 @@ jobs:
           export ZL_PROBE_ORDNER="$RUNNER_TEMP/neuerungsprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
           npx electron probe-neuerungen.cjs 2>&1 | tee probe11.log | grep -E "^gut|^FEHLT|PROBE" || true
           grep -q "PROBE NEUERUNGEN: in Ordnung" probe11.log
+          # Kundenkonto: Anmeldung beim Start, eigenes Passwort, Hintergrundprüfung, Passwort vergessen, Abmelden, zweite Praxis am selben Rechner (probe-konto.cjs).
+          npx electron probe-konto.cjs 2>&1 | tee probe14.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14.log
+          # Daten je Konto: Ein Bestand von früher zieht in den Ordner des angemeldeten Kontos, eine andere Praxis sieht ihn nicht.
+          ZL_PROBE_PHASE=alt npx electron probe-konto.cjs 2>&1 | tee probe14b.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KONTO: in Ordnung" probe14b.log
+          # Ein Arzt je Login: Arzt aus dem Konto rechts oben, Einstellungen nur Anzeige, Prüfzeiten nur die eigene LANR, zweiter Arzt am selben Rechner.
+          npx electron probe-arzt.cjs 2>&1 | tee probe17.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE ARZT: in Ordnung" probe17.log
+          # KI-Lotse: Sprachmodell laden (fortsetzen, Prüfsumme), Vorschlag erklären, übernehmen, nachfragen, entfernen (probe-ki.cjs).
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          npx electron probe-ki.cjs 2>&1 | tee probe15.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe15.log
+          export ZL_PROBE_ORDNER="$RUNNER_TEMP/kiprobe2"; rm -rf "$ZL_PROBE_ORDNER"; mkdir -p "$ZL_PROBE_ORDNER"
+          ZL_PROBE_PHASE=pruefsumme npx electron probe-ki.cjs 2>&1 | tee probe16.log | grep -E "^gut|^FEHLT|PROBE" || true
+          grep -q "PROBE KI: in Ordnung" probe16.log
 
       - name: Probe der stillen Einrichtung (Windows)
         if: matrix.ziel == 'win'
@@ -302,17 +473,23 @@ jobs:
           Get-Process -Name 'Ziffernlotse' -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host 'Stille Einrichtung und Update in Ordnung.'
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.ziel }}
-          if-no-files-found: error
-          # Nur die Übergabe an „veroeffentlichen“; die Dateien liegen danach im Release.
-          # Ein Tag genügt, sonst ist der Speicher für Artefakte nach wenigen Bauten voll.
-          retention-days: 1
-          path: |
-            programm/ausgabe/Ziffernlotse-Setup.exe
-            programm/ausgabe/Ziffernlotse-AppleSilicon.dmg
-            programm/ausgabe/Ziffernlotse-AppleSilicon.zip
+      - name: Installer in den Entwurf der Veröffentlichung laden
+        # Direkt ins Release statt als Artefakt (siehe „Entwurf der Veröffentlichung anlegen").
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
+        run: |
+          if [ "${{ matrix.ziel }}" = "win" ]; then dateien="Ziffernlotse-Setup.exe"; else dateien="Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip"; fi
+          for name in $dateien; do
+            datei="ausgabe/$name"
+            test -f "$datei" || { echo "$datei fehlt."; exit 1; }
+            for versuch in 1 2 3 4; do
+              if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
+              if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
+              sleep 15
+            done
+          done
 
   veroeffentlichen:
     needs: [pruefen, bauen]
@@ -320,40 +497,34 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.pruefen.outputs.version }}
       EBM: ${{ needs.pruefen.outputs.ebm }}
       TAG: ${{ needs.pruefen.outputs.vorsatz }}${{ needs.pruefen.outputs.version }}
       KANAL: ${{ inputs.kanal || 'stabil' }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dateien
-          merge-multiple: true
-      - name: Veröffentlichung anlegen
+      - name: Veröffentlichen
         run: |
-          ls -la dateien
+          # Beide Bau-Rechner sind fertig: Im Entwurf müssen alle drei Dateien liegen.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > vorhanden.txt
+          cat vorhanden.txt
+          for name in Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.dmg Ziffernlotse-AppleSilicon.zip; do
+            grep -qx "$name" vorhanden.txt || { echo "Im Entwurf fehlt $name."; exit 1; }
+          done
           # Prüfsummen der Dateien, mit denen sich das Programm selbst aktualisiert. Sie
           # stehen im Text der Veröffentlichung; die Webanwendung reicht sie an das Programm weiter.
+          mkdir dateien
+          for versuch in 1 2 3 4; do
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dateien --clobber -p Ziffernlotse-Setup.exe -p Ziffernlotse-AppleSilicon.zip; then break; fi
+            if [ "$versuch" = 4 ]; then echo "Herunterladen der Dateien ist viermal gescheitert."; exit 1; fi
+            sleep 15
+          done
           cd dateien
           summen="$(sha256sum Ziffernlotse-Setup.exe Ziffernlotse-AppleSilicon.zip | awk '{printf "%s\"%s\":\"%s\"", (NR>1?",":""), $2, $1}')"
           cd ..
           printf 'Programm zur lokalen Prüfung der Probeabrechnung. Gebaut aus %s.\nHerunterladen über die Website des Produkts.\n\nEBM-Stand: %s\nPrüfsummen: {%s}\n' "$GITHUB_SHA" "$EBM" "$summen" > notiz.md
           cat notiz.md
-          # Erst als Entwurf, dann die Dateien (mit Wiederholung), zuletzt veröffentlichen:
-          # So ist nie eine Fassung sichtbar, der eine Datei fehlt.
-          # Staging-Bauten: eigener Vorsatz, als Vorabversion, nie „Latest" (Kopf dieser Datei).
-          if [ "$KANAL" = "beta" ]; then titel="Ziffernlotse $VERSION (Staging)"; vorab="--prerelease"; else titel="Ziffernlotse $VERSION"; vorab=""; fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft $vorab \
-            --title "$titel" --notes-file notiz.md
-          for datei in dateien/Ziffernlotse-Setup.exe dateien/Ziffernlotse-AppleSilicon.dmg dateien/Ziffernlotse-AppleSilicon.zip; do
-            for versuch in 1 2 3 4; do
-              if gh release upload "$TAG" "$datei" --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
-              if [ "$versuch" = 4 ]; then echo "Hochladen von $datei ist viermal gescheitert."; exit 1; fi
-              sleep 15
-            done
-          done
+          # Erst jetzt wird aus dem Entwurf eine Veröffentlichung: So ist nie eine Fassung sichtbar, der eine Datei fehlt.
           if [ "$KANAL" = "beta" ]; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --prerelease
           else
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notiz.md --draft=false --latest
           fi

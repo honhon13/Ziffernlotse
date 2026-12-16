@@ -1,17 +1,30 @@
-import { UMFANG_TITEL, VERSORGUNGSUMFAENGE, erzeugeAerztequelle, lanrleiste, pruefeLanr, type Arztfeld } from '../../kern/kvabrechnung/arztnummer'
+import { MAX_AERZTE, UMFANG_TITEL, VERSORGUNGSUMFAENGE, erzeugeAerztequelle, lanrleiste, pruefeLanr, type Arztfeld } from '../../kern/kvabrechnung/arztnummer'
 import type { Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
 import './bruecke'
 import { h } from './dom'
+import { k as konto } from './konto'
 
 /**
- * Die Ärzte der Praxis mit LANR im Fenster.
+ * Der Arzt mit LANR im Fenster — ein Login, ein Arzt.
  *
- * Eingetragen werden sie NUR in den Einstellungen (Karte „Ärztinnen und Ärzte“).
- * Gespeichert sind sie in `einstellungen.json` über `window.ziffernlotse.aerzte`
- * — der Hauptprozess prüft jede LANR und meldet jede Änderung an alle Fenster.
+ * Mit Kundenkonto kommen Name, LANR und Versorgungsauftrag aus dem Konto
+ * (eingetragen im Admin-Bereich, `programm/konto.cjs`); die Einstellungen
+ * zeigen sie nur an. Jede weitere Ärztin und jeder weitere Arzt der Praxis
+ * meldet sich mit einem eigenen Konto an — mit eigenen, getrennten Daten.
+ * Nur ein Bau ohne Dienst (Entwicklung, Proben) trägt den einen Arzt in den
+ * Einstellungen ein (`einstellungen.json` über `window.ziffernlotse.aerzte`).
  * Jeder Reiter, der eine LANR zeigt, liest sie aus `quelle` und zeichnet bei
  * einer Änderung sofort neu; oben steht dort die Leiste `lanrleisteElement`.
  */
+
+/** Kommt der Arzt aus dem Kundenkonto (statt aus den Einstellungen)? */
+export const arztAusKonto = (): boolean => konto.stand?.dienst === true
+
+/** Der angemeldete Arzt — für die Zeile rechts oben. `null` ohne Anmeldung oder ohne Eintrag. */
+export function angemeldeterArzt(): { name: string; lanr: string } | null {
+  const a = quelle.aerzte()[0]
+  return a ? { name: a.name, lanr: a.lanr } : null
+}
 
 const ERSATZSPEICHER = 'ziffernlotse.aerzte'
 
@@ -57,7 +70,62 @@ function livepruefung(feld: HTMLInputElement, ausgabe: HTMLElement): void {
   else feld.setAttribute('aria-invalid', 'true')
 }
 
+/** Mit Kundenkonto: der Arzt dieses Logins — nur zum Ansehen. */
+function kontoarztkarte(zeichne: (fokus?: string) => void): HTMLElement {
+  const a = quelle.aerzte()[0] ?? null
+  const p = a ? pruefeLanr(a.lanr) : null
+  const email = konto.stand?.email ?? ''
+  const abgleich = h(
+    'button',
+    {
+      class: 'knopf klein',
+      id: 'arzt-abgleichen',
+      click: async () => {
+        k.gespeichert = 'Frage beim Anbieter nach …'
+        zeichne('arzt-abgleichen')
+        const r = await window.ziffernlotse?.konto.abgleichen().catch(() => ({ erreicht: false }))
+        await ladeAerzteNeu()
+        k.gespeichert = r?.erreicht ? (quelle.aerzte().length ? 'Abgeglichen.' : 'Abgeglichen — im Konto ist noch kein Arzt eingetragen.') : 'Der Anbieter ist gerade nicht erreichbar.'
+        zeichne('arzt-abgleichen')
+      },
+    },
+    'Jetzt abgleichen'
+  )
+  return h(
+    'section',
+    { class: 'karte aerzte', id: 'aerzte' },
+    h('h2', {}, 'Arzt dieses Logins'),
+    a
+      ? h(
+          'dl',
+          { class: 'kontoarzt', id: 'kontoarzt' },
+          h('dt', {}, 'Name'),
+          h('dd', { id: 'kontoarzt-name' }, a.name),
+          h('dt', {}, 'LANR'),
+          h('dd', { id: 'kontoarzt-lanr', class: 'mono' }, a.lanr, p?.ok ? h('small', {}, ` · Fachgruppe ${p.fachgruppe}`) : null),
+          h('dt', {}, 'Versorgungsauftrag'),
+          h('dd', { id: 'kontoarzt-umfang' }, UMFANG_TITEL[String(a.umfang)])
+        )
+      : h('p', { class: 'lanr-leer', id: 'aerzte-leer', role: 'alert' }, 'Für dieses Konto ist noch kein Arzt mit LANR hinterlegt. Bitte wenden Sie sich an den Anbieter — sobald er eingetragen ist, übernimmt das Programm ihn beim nächsten Abgleich.'),
+    h(
+      'p',
+      { class: 'hinweis' },
+      `Jedes Login gehört genau einer Ärztin oder einem Arzt${email ? ` (hier: ${email})` : ''}. Name, LANR und Versorgungsauftrag kommen aus dem Kundenkonto und gelten in allen Reitern; ändern kann sie der Anbieter. Weitere Ärztinnen und Ärzte der Praxis melden sich mit einem eigenen Konto an — ihre Daten bleiben getrennt.`
+    ),
+    h('div', { class: 'knoepfe' }, abgleich),
+    k.gespeichert ? h('p', { class: 'fuss', role: 'status', id: 'aerzte-gespeichert' }, k.gespeichert) : null
+  )
+}
+
+/** Den Arzt noch einmal vom Hauptprozess holen (nach einem Abgleich). */
+async function ladeAerzteNeu(): Promise<void> {
+  const vorher = JSON.stringify(quelle.aerzte())
+  const roh = await window.ziffernlotse?.aerzte.lade().catch(() => null)
+  if (JSON.stringify(roh ?? []) !== vorher) quelle.uebernimm(roh ?? [])
+}
+
 export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
+  if (arztAusKonto()) return kontoarztkarte(zeichne)
   const aerzte = quelle.aerzte()
   const setze = async (liste: unknown[], stelle: number | 'neu', fokus?: string) => {
     const antwort = await quelle.setze(liste)
@@ -109,6 +177,7 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
     )
   })
 
+  // Ein Login, ein Arzt: Ist er eingetragen, gibt es kein Feld für einen zweiten.
   const neuFehler = k.fehler?.stelle === 'neu' ? k.fehler : null
   const neuLive = h('small', { class: 'lanr-live', id: 'arzt-neu-pruefung', 'aria-live': 'polite' })
   const hinzufuegen = () => void setze([...aerzte, { ...k.neu, umfang: Number(k.neu.umfang) }], 'neu', 'arzt-neu-name')
@@ -116,10 +185,10 @@ export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
   return h(
     'section',
     { class: 'karte aerzte', id: 'aerzte' },
-    h('h2', {}, 'Ärztinnen und Ärzte'),
-    h('p', { class: 'hinweis' }, 'Name und lebenslange Arztnummer (LANR) jeder Ärztin und jedes Arztes der Praxis. Nur hier eingetragen — alle Reiter lesen sie von hier und übernehmen eine Änderung sofort. Die LANR hat 9 Ziffern: Arztnummer (Stellen 1–6), Prüfziffer (7), Fachgruppe (8–9). Der Versorgungsauftrag bestimmt die Quartalsgrenze der Prüfzeiten.'),
+    h('h2', {}, 'Arzt'),
+    h('p', { class: 'hinweis' }, 'Name und lebenslange Arztnummer (LANR) der Ärztin oder des Arztes, der mit diesem Programm arbeitet — genau einer. Nur hier eingetragen — alle Reiter lesen sie von hier und übernehmen eine Änderung sofort. Die LANR hat 9 Ziffern: Arztnummer (Stellen 1–6), Prüfziffer (7), Fachgruppe (8–9). Der Versorgungsauftrag bestimmt die Quartalsgrenze der Prüfzeiten.'),
     aerzte.length ? h('ol', { class: 'aerzteliste', id: 'aerzteliste' }, ...zeilen) : h('p', { class: 'lanr-leer', id: 'aerzte-leer' }, 'Noch niemand eingetragen.'),
-    h(
+    aerzte.length >= MAX_AERZTE ? null : h(
       'form',
       {
         class: neuFehler ? 'arzt neu falsch' : 'arzt neu',
@@ -176,21 +245,36 @@ export function vergissEntwuerfe(): void {
 
 // ── Leiste in den Reitern ───────────────────────────────────────────────────
 
+/**
+ * Der Arzt dieses Logins, oben im Reiter. Ist er eingetragen, ist es
+ * eine schlichte Zeile in der Bezugsleiste (`oberflaeche.ts`); fehlt er,
+ * ein gut sichtbarer Hinweis mit Knopf. Wozu der Reiter die LANR braucht, steht
+ * im Tooltip — sichtbar nur, wenn etwas zu tun ist.
+ */
 export function lanrleisteElement(reiter: Reiterkennung, inDatei: Iterable<string>, zuDenEinstellungen: () => void): HTMLElement {
   const l = lanrleiste(quelle.aerzte(), reiter, inDatei)
+  // Andere Ärzte der Praxis in derselben Datei: Die Prüfung sieht sie (Regeln je Behandlungsfall der Praxis), Auswertungen je Arzt nicht.
+  const unbekannt =
+    l.unbekannt.length && !l.fehlt
+      ? h(
+          'small',
+          { class: 'unbekannt', id: 'lanr-unbekannt' },
+          `In der aktiven Version ${l.unbekannt.length === 1 ? 'steht auch eine andere LANR' : `stehen auch ${l.unbekannt.length} andere LANR`} (${l.unbekannt.join(', ')}). Prüfzeiten und Zifferneingabe zählen nur die LANR dieses Logins.`
+        )
+      : null
+  if (!l.fehlt) {
+    return h(
+      'div',
+      { class: 'bezug-zeile lanrleiste', id: 'lanr-leiste', role: 'status', 'data-reiter': reiter, title: l.zweck },
+      h('span', { class: 'was' }, h('span', { id: 'lanr-text' }, l.text), unbekannt),
+      h('button', { class: 'textknopf', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
+    )
+  }
   return h(
     'div',
-    { class: l.fehlt ? 'lanrleiste fehlt' : 'lanrleiste', id: 'lanr-leiste', role: l.fehlt ? 'alert' : 'status', 'data-reiter': reiter },
-    h('span', { class: 'zeichen', 'aria-hidden': 'true' }, l.fehlt ? '!' : 'LANR'),
-    h(
-      'div',
-      { class: 'was' },
-      h(l.fehlt ? 'strong' : 'span', { id: 'lanr-text' }, l.text),
-      h('small', {}, l.zweck),
-      l.unbekannt.length
-        ? h('small', { class: 'unbekannt', id: 'lanr-unbekannt' }, `In der aktiven Version ${l.unbekannt.length === 1 ? 'steht eine LANR' : `stehen ${l.unbekannt.length} LANR`}, die in den Einstellungen fehlt: ${l.unbekannt.join(', ')}.`)
-        : null
-    ),
-    h('button', { class: l.fehlt ? 'knopf haupt' : 'textknopf', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
+    { class: 'lanrleiste fehlt', id: 'lanr-leiste', role: 'alert', 'data-reiter': reiter },
+    h('span', { class: 'zeichen', 'aria-hidden': 'true' }, '!'),
+    h('div', { class: 'was' }, h('strong', { id: 'lanr-text' }, l.text), h('small', {}, l.zweck), unbekannt),
+    h('button', { class: 'knopf haupt', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
   )
 }

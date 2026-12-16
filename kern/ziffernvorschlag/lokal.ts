@@ -1,6 +1,7 @@
 import { quartalsbeginn, quartalVonDatum, verschiebeQuartal, istQuartal } from '../kvabrechnung/quartal'
 import type { Quartal } from '../kvabrechnung/typen'
-import { verbinde, type Tagesziffer, type Verbund } from './abrechnung'
+import type { Fall } from '../kvabrechnung/typen'
+import { verbinde, zaehltObendrauf, type Tagesziffer, type Verbund } from './abrechnung'
 import { ebmZeit, istEbmZiffer } from './ebmzeiten'
 import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignung, type Uebernahmeposten, type Vorschaubasis, type Zeitstand } from './zeitprofil'
 
@@ -14,7 +15,13 @@ import { EIGNUNGEN, bewerte, quartalsminuten, tagesminuten, werktage, type Eignu
  *   zeiten      Prüfzeiten der Praxis für Ziffern außerhalb des EBM
  *   abrechnung  je Quartal die Zählwerte einer geladenen Probeabrechnung:
  *               wie oft jede Ziffer an jedem Tag steht
- * Nirgends ein Patient, ein Name oder eine Diagnose.
+ * Kein Name und keine Diagnose. Wählt die Praxis beim Eintragen eine Person
+ * aus der CON-Datei, steht an den Einträgen ihre Patientennummer aus dem
+ * Praxisprogramm (`patient`) — nur in dieser Datei auf diesem Rechner, damit
+ * die Höchstzahlen im Quartal auch Einträge zählen, die noch in keiner
+ * CON-Datei stehen. Wer noch in keiner CON-Datei steht, wird als „Neuer
+ * Patient" angelegt: anonym, nur eine laufende Kennung (`neu-1`, `neu-2` …),
+ * kein Name, kein Geburtsdatum.
  *
  * ── Tolerant lesen, streng schreiben ────────────────────────────────────────
  * `leseLokalenStand` wirft nie: Was an einer Datei nicht passt, fällt weg, der
@@ -39,6 +46,14 @@ export interface LokalerEintrag {
    * Einträgen älterer Fassungen.
    */
   eingetragenAm?: string
+  /** Patientennummer aus der CON-Datei, wenn beim Eintragen eine Person gewählt war. */
+  patient?: string
+  /**
+   * Lebenslange Arztnummer der Ärztin, für die eingetragen wurde — die
+   * Prüfzeiten gelten je Arzt. Fehlt bei Einträgen älterer Fassungen; die
+   * zählen bei jedem Arzt mit (lieber zu früh warnen als zu spät).
+   */
+  lanr?: string
 }
 
 export interface LokaleZeit {
@@ -65,6 +80,8 @@ export const leererStand = (): LokalerStand => ({ fassung: 1, eintraege: [], zei
 const istTag = (wert: unknown): wert is string => typeof wert === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(wert) && !Number.isNaN(Date.parse(wert))
 const ganz = (wert: unknown, von: number, bis: number): wert is number => typeof wert === 'number' && Number.isInteger(wert) && wert >= von && wert <= bis
 const istEignung = (wert: unknown): wert is Eignung => EIGNUNGEN.includes(wert as Eignung)
+const istPatientennummer = (wert: unknown): wert is string => typeof wert === 'string' && /^[\w.\/-]{1,40}$/.test(wert)
+const istLanr = (wert: unknown): wert is string => typeof wert === 'string' && /^\d{9}$/.test(wert)
 const text = (wert: unknown, laenge: number) => (typeof wert === 'string' ? wert.trim().slice(0, laenge) : '')
 
 function leseZeit(roh: unknown): LokaleZeit | null {
@@ -85,7 +102,9 @@ export function leseLokalenStand(roh: unknown): LokalerStand {
     if (!istTag(e.tag) || typeof e.gop !== 'string' || !/^\d{5}[A-Z]?$/.test(e.gop) || !ganz(e.anzahl, 1, 200) || !zeit) continue
     gesehen.add(e.id)
     const eingetragenAm = typeof e.eingetragenAm === 'string' && !Number.isNaN(Date.parse(e.eingetragenAm)) ? { eingetragenAm: e.eingetragenAm } : {}
-    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit, ...eingetragenAm })
+    const patient = istPatientennummer(e.patient) ? { patient: e.patient } : {}
+    const lanr = istLanr(e.lanr) ? { lanr: e.lanr } : {}
+    stand.eintraege.push({ id: e.id, tag: e.tag, gop: e.gop, anzahl: e.anzahl, ...zeit, ...eingetragenAm, ...patient, ...lanr })
   }
 
   for (const [gop, roheZeit] of Object.entries(r.zeiten && typeof r.zeiten === 'object' ? (r.zeiten as Record<string, unknown>) : {})) {
@@ -138,6 +157,19 @@ export interface Grundlage {
   ziffern: readonly Tagesziffer[]
 }
 
+/**
+ * Für wen das Profil gerechnet wird. Die Prüfzeiten gelten je lebenslanger
+ * Arztnummer; `quartalsgrenze` ist die Grenze dieses Arztes in Minuten
+ * (anteilig nach Versorgungsauftrag). Ohne Angabe: alle Einträge, 780 Stunden.
+ */
+export interface Arztbezug {
+  lanr?: string | null
+  quartalsgrenze?: number
+}
+
+/** Zählt ein eigener Eintrag für diesen Arzt? Einträge ohne Arztnummer (ältere Fassungen) zählen überall. */
+export const zaehltFuer = (e: { lanr?: string }, lanr: string | null): boolean => !lanr || !e.lanr || e.lanr === lanr
+
 export interface Quartalsbild {
   quartal: Quartal
   beginn: string
@@ -159,14 +191,15 @@ export function grundlageVon(stand: LokalerStand, quartal: Quartal, ausPaket: Gr
  * Ein Quartal, wie die Seite es zeigt. `ausPaket`: die Zählwerte des aktiven
  * CON-Pakets für dieses Quartal, falls es sie hat.
  */
-export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: string, ausPaket: Grundlage | null = null): Quartalsbild {
+export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: string, ausPaket: Grundlage | null = null, arzt: Arztbezug = {}): Quartalsbild {
   const { beginn, ende } = quartalsgrenzen(quartal)
-  const grundlage = grundlageVon(stand, quartal, ausPaket)
-  const eigene = stand.eintraege.filter((e) => e.tag >= beginn && e.tag <= ende)
+  // Früher übernommene Zählwerte gelten für die ganze Praxis — für einen einzelnen Arzt passen sie nicht.
+  const grundlage = arzt.lanr ? (ausPaket && ausPaket.ziffern.length > 0 ? ausPaket : null) : grundlageVon(stand, quartal, ausPaket)
+  const eigene = stand.eintraege.filter((e) => e.tag >= beginn && e.tag <= ende && zaehltFuer(e, arzt.lanr ?? null))
   const verbund = verbinde(grundlage?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop) }, eigene, grundlage?.stand ?? null)
   // Vollständig ist das Profil bis zum jüngsten Tag, für den etwas vorliegt.
   const juengster = verbund.posten.reduce<string | null>((max, p) => (max === null || p.tag > max ? p.tag : max), verbund.abgedecktBis)
-  return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute), grundlage }
+  return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute, arzt.quartalsgrenze), grundlage }
 }
 
 export interface Tagesbild {
@@ -200,10 +233,10 @@ export function tagesbild(bild: Quartalsbild, tag: string): Tagesbild {
 }
 
 /** Der Stand, auf den eine Auswahl für `tag` aufsetzt. `ausPaket`: die Zählwerte des Pakets für das Quartal DIESES Tages. */
-export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, ausPaket: Grundlage | null = null): Vorschaubasis | null {
+export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, ausPaket: Grundlage | null = null, arzt: Arztbezug = {}): Vorschaubasis | null {
   const quartal = quartalVonDatum(tag)
   if (!quartal) return null
-  const bild = quartalsbild(stand, quartal, heute, ausPaket)
+  const bild = quartalsbild(stand, quartal, heute, ausPaket, arzt)
   const laufend = heute >= bild.beginn && heute <= bild.ende
   return {
     tag,
@@ -214,16 +247,79 @@ export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, a
     werktageVergangen: laufend ? werktage(bild.beginn, heute) : 0,
     werktageGesamt: werktage(bild.beginn, bild.ende),
     abgedecktBis: bild.verbund.abgedecktBis,
+    ...(arzt.quartalsgrenze ? { quartalsgrenze: arzt.quartalsgrenze } : {}),
   }
 }
 
 /** Trägt die Posten für einen Tag ein; Zeiten für Ziffern außerhalb des EBM merkt sich die Praxis dabei. */
-export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date()): LokalerStand {
+export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date(), patient: string | null = null, lanr: string | null = null): LokalerStand {
   const zeiten = { ...stand.zeiten }
   for (const p of posten) {
     if (!istEbmZiffer(p.gop)) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
   }
-  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p, eingetragenAm: jetzt.toISOString() }))] }
+  const person = patient !== null && istPatientennummer(patient) ? { patient } : {}
+  const arzt = istLanr(lanr) ? { lanr } : {}
+  return { ...stand, zeiten, eintraege: [...stand.eintraege, ...posten.map((p) => ({ id: neueId(), tag, ...p, eingetragenAm: jetzt.toISOString(), ...person, ...arzt }))] }
+}
+
+/**
+ * Der Fall einer Person in einem Quartal, wie ihn die Höchstzahlen zählen:
+ * die Leistungen aus der CON-Datei (`ausDatei`) und die eigenen Einträge für
+ * sie, die noch nicht in der Datei stehen können — nach derselben Regel wie
+ * das Tagesprofil (`zaehltObendrauf`). Ohne Datei für das Quartal zählt jeder
+ * eigene Eintrag, ebenso bei einem anonym angelegten Patienten.
+ * `undefined`: Es steht nichts bei ihr.
+ */
+export function personenfall(
+  stand: LokalerStand,
+  patient: string,
+  quartal: Quartal,
+  ausDatei: Fall | undefined,
+  /** Die Datei des Quartals: letzter Leistungstag und Stand. `null`: keine. */
+  datei: { abgedecktBis: string | null; stand: string | null } | null
+): Fall | undefined {
+  const { beginn, ende } = quartalsgrenzen(quartal)
+  // Einen anonym angelegten Patienten kennt keine CON-Datei: Seine Einträge zählen immer.
+  const anonym = istAnonymerPatient(patient)
+  const eigene = stand.eintraege.filter((e) => e.patient === patient && e.tag >= beginn && e.tag <= ende && (anonym || zaehltObendrauf(e, datei?.abgedecktBis ?? null, datei?.stand ?? null)))
+  if (!ausDatei && eigene.length === 0) return undefined
+  const basis: Fall = ausDatei ?? { patientennummer: patient, quartal, geburtsdatum: null, geschlecht: null, kostentraeger: [], scheine: 0, leistungen: [], diagnosen: [] }
+  return { ...basis, leistungen: [...basis.leistungen, ...eigene.map((e) => ({ datum: e.tag, gop: e.gop, anzahl: e.anzahl }))] }
+}
+
+/** Kennungen anonym angelegter Patienten beginnen so — Nummern aus dem Praxisprogramm nie. */
+const ANONYM = /^neu-(\d{1,6})$/
+
+/** Ist das ein anonym angelegter „Neuer Patient" (statt einer Nummer aus der CON-Datei)? */
+export const istAnonymerPatient = (patient: string): boolean => ANONYM.test(patient)
+
+/** „Neuer Patient 3" — für die Anzeige einer anonymen Kennung. */
+export const anonymerName = (patient: string): string => `Neuer Patient ${ANONYM.exec(patient)?.[1] ?? '?'}`
+
+/**
+ * Die anonym angelegten Patienten mit Einträgen — die jüngste Kennung zuerst.
+ * Mit `quartal` nur die, die in diesem Quartal etwas eingetragen haben.
+ */
+export function anonymePatienten(stand: LokalerStand, quartal: Quartal | null = null): string[] {
+  const grenzen = quartal ? quartalsgrenzen(quartal) : null
+  const kennungen = new Set<string>()
+  for (const e of stand.eintraege) {
+    if (!e.patient || !istAnonymerPatient(e.patient)) continue
+    if (grenzen && (e.tag < grenzen.beginn || e.tag > grenzen.ende)) continue
+    kennungen.add(e.patient)
+  }
+  const nummer = (k: string) => Number(ANONYM.exec(k)![1])
+  return [...kennungen].sort((a, b) => nummer(b) - nummer(a))
+}
+
+/** Die nächste freie anonyme Kennung: eins über der höchsten, die schon vergeben ist. */
+export function neueAnonymeKennung(stand: LokalerStand, auchVergeben: readonly string[] = []): string {
+  let hoechste = 0
+  for (const k of [...stand.eintraege.map((e) => e.patient ?? ''), ...auchVergeben]) {
+    const n = ANONYM.exec(k)
+    if (n) hoechste = Math.max(hoechste, Number(n[1]))
+  }
+  return `neu-${hoechste + 1}`
 }
 
 export function loescheEintrag(stand: LokalerStand, id: string): LokalerStand {

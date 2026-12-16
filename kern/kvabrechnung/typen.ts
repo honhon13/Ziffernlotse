@@ -68,6 +68,8 @@ export interface Personenname {
   vorname: string
   /** Die Patientennummer aus der Datei — für die Anzeige neben dem Pseudonym. */
   nummer?: string
+  /** Geburtsdatum (JJJJ-MM-TT, Feld 3103) — unterscheidet Personen gleichen Namens. */
+  geburtsdatum?: string
 }
 
 export interface Dateiinhalt {

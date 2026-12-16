@@ -138,6 +138,37 @@ export function werktage(von: string, bis: string): number {
   return anzahl
 }
 
+/** Die Hochrechnung eines Quartalsprofils auf das Quartalsende — mit den Werktagen, auf denen sie steht. */
+export interface Hochrechnung {
+  /** Hochgerechnetes Quartalsprofil in Minuten. */
+  minuten: number
+  /** Werktage vom Quartalsbeginn bis zum Stichtag (vollständig bis, höchstens heute). */
+  werktageVergangen: number
+  werktageGesamt: number
+  /** Bis zu diesem Tag liegen die Leistungen vor. */
+  stichtag: string
+}
+
+/**
+ * Hochgerechnet wird über die Werktage: Was bis zum Stichtag zusammenkam,
+ * geteilt durch die vergangenen Werktage, mal alle Werktage des Quartals. Das
+ * unterstellt, dass bis zum Stichtag alles vorliegt und der Rest des Quartals
+ * so läuft wie der Anfang. Stichtag ist `vollstaendigBis`, aber nie vor dem
+ * Quartalsbeginn und nie nach heute.
+ *
+ * `null` außerhalb des laufenden Quartals oder solange nichts gezählt ist.
+ * Dieselbe Rechnung für die Zifferneingabe (`bewerte`) und „Prüfzeiten GKV“.
+ */
+export function rechneQuartalHoch(minuten: number, beginn: string, ende: string, heute: string, vollstaendigBis: string = heute): Hochrechnung | null {
+  const laufend = heute >= beginn && heute <= ende
+  if (!laufend || minuten <= 0) return null
+  const stichtag = vollstaendigBis < beginn ? beginn : vollstaendigBis > heute ? heute : vollstaendigBis
+  const werktageVergangen = werktage(beginn, stichtag)
+  if (werktageVergangen <= 0) return null
+  const werktageGesamt = werktage(beginn, ende)
+  return { minuten: Math.round((minuten / werktageVergangen) * werktageGesamt), werktageVergangen, werktageGesamt, stichtag }
+}
+
 /**
  * Bewertet die Einträge EINES Quartals.
  *
@@ -160,7 +191,9 @@ export function bewerte(
    * Hochrechnung teilte dann durch Tage, für die noch nichts vorliegt, und
    * fiele zu niedrig aus.
    */
-  vollstaendigBis: string = heute
+  vollstaendigBis: string = heute,
+  /** Grenze des Quartalsprofils in Minuten — 780 Stunden bei vollem Versorgungsauftrag, anteilig bei weniger. */
+  quartalsgrenze: number = QUARTALSGRENZE
 ): Zeitstand {
   const jeTag = new Map<string, Tagesstand>()
   for (const e of eintraege) {
@@ -191,9 +224,7 @@ export function bewerte(
   const heuteMinuten = jeTag.get(heute)?.tagesprofil ?? 0
 
   const laufend = heute >= beginn && heute <= ende
-  const stichtag = vollstaendigBis < beginn ? beginn : vollstaendigBis > heute ? heute : vollstaendigBis
-  const vergangen = laufend ? werktage(beginn, stichtag) : 0
-  const hochrechnung = laufend && quartal > 0 && vergangen > 0 ? Math.round((quartal / vergangen) * werktage(beginn, ende)) : null
+  const hochrechnung = rechneQuartalHoch(quartal, beginn, ende, heute, vollstaendigBis)?.minuten ?? null
 
   const warnungen: Warnung[] = []
   if (laufend && heuteMinuten > TAGESGRENZE) {
@@ -216,17 +247,17 @@ export function bewerte(
       text: `${tageUeberGrenze.length === 1 ? '1 Tag liegt' : `${tageUeberGrenze.length} Tage liegen`} im Quartal über 12 Stunden. Auffällig wird es ab ${AUFFAELLIGE_TAGE} — ${frei === 1 ? 'ein weiterer Tag' : `${frei} weitere Tage`} und die Grenze ist erreicht.`,
     })
   }
-  if (quartal > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'ueber', text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — über der Grenze von 780 Stunden.` })
-  } else if (hochrechnung !== null && hochrechnung > QUARTALSGRENZE) {
+  if (quartal > quartalsgrenze) {
+    warnungen.push({ stufe: 'ueber', text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — über der Grenze von ${stunden(quartalsgrenze)}.` })
+  } else if (hochrechnung !== null && hochrechnung > quartalsgrenze) {
     warnungen.push({
       stufe: 'vorwarnung',
-      text: `Hochgerechnet endet das Quartal bei ${stunden(hochrechnung)} — über der Grenze von 780 Stunden.`,
+      text: `Hochgerechnet endet das Quartal bei ${stunden(hochrechnung)} — über der Grenze von ${stunden(quartalsgrenze)}.`,
     })
-  } else if (quartal >= QUARTALSGRENZE * VORWARNUNG) {
+  } else if (quartal >= quartalsgrenze * VORWARNUNG) {
     warnungen.push({
       stufe: 'vorwarnung',
-      text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — bis 780 Stunden bleiben ${stunden(QUARTALSGRENZE - quartal)}.`,
+      text: `Das Quartalsprofil liegt bei ${stunden(quartal)} — bis ${stunden(quartalsgrenze)} bleiben ${stunden(quartalsgrenze - quartal)}.`,
     })
   }
 
@@ -254,6 +285,8 @@ export interface Vorschaubasis {
    * zählt obendrauf (`verbinde`).
    */
   abgedecktBis?: string | null
+  /** Grenze des Quartalsprofils in Minuten; fehlt sie, gelten 780 Stunden. */
+  quartalsgrenze?: number
 }
 
 export interface Vorschau {
@@ -293,12 +326,13 @@ export function vorschau(basis: Vorschaubasis, posten: readonly Omit<Zeiteintrag
   } else if (tagMinuten >= TAGESGRENZE * VORWARNUNG) {
     warnungen.push({ stufe: 'vorwarnung', text: `Der Tag läge bei ${stunden(tagMinuten)} — bis 12 Stunden bleiben ${stunden(TAGESGRENZE - tagMinuten)}.` })
   }
-  if (quartal > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'ueber', text: `Das Quartal läge bei ${stunden(quartal)} — über 780 Stunden.` })
-  } else if (hochrechnung !== null && hochrechnung > QUARTALSGRENZE) {
-    warnungen.push({ stufe: 'vorwarnung', text: `Hochgerechnet endete das Quartal bei ${stunden(hochrechnung)} — über 780 Stunden.` })
-  } else if (quartal >= QUARTALSGRENZE * VORWARNUNG) {
-    warnungen.push({ stufe: 'vorwarnung', text: `Das Quartal läge bei ${stunden(quartal)} — bis 780 Stunden bleiben ${stunden(QUARTALSGRENZE - quartal)}.` })
+  const grenze = basis.quartalsgrenze ?? QUARTALSGRENZE
+  if (quartal > grenze) {
+    warnungen.push({ stufe: 'ueber', text: `Das Quartal läge bei ${stunden(quartal)} — über ${stunden(grenze)}.` })
+  } else if (hochrechnung !== null && hochrechnung > grenze) {
+    warnungen.push({ stufe: 'vorwarnung', text: `Hochgerechnet endete das Quartal bei ${stunden(hochrechnung)} — über ${stunden(grenze)}.` })
+  } else if (quartal >= grenze * VORWARNUNG) {
+    warnungen.push({ stufe: 'vorwarnung', text: `Das Quartal läge bei ${stunden(quartal)} — bis ${stunden(grenze)} bleiben ${stunden(grenze - quartal)}.` })
   }
   return { tagMinuten, quartal, tageUeber, hochrechnung, warnungen }
 }

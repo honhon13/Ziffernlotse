@@ -130,7 +130,7 @@ async function vergleiche(umgebung: Uploadumgebung): Promise<void> {
 
 // ── Upload ───────────────────────────────────────────────────────────────────
 
-function uploadkarte(umgebung: Uploadumgebung): HTMLElement {
+export function uploadkarte(umgebung: Uploadumgebung): HTMLElement {
   const nimm = (liste: FileList | null | undefined) => {
     if (!liste || liste.length === 0) return
     // Dieselbe Datei zweimal gewählt: einmal behalten.

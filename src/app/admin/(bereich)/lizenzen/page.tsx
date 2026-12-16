@@ -14,8 +14,7 @@ const FILTER: { id: string; titel: string; passt: (l: LizenzZeile, heute: string
   { id: 'gekuendigt', titel: 'Gekündigt', passt: (l, h) => lizenzStatus(l, h) === 'gekuendigt' },
   { id: 'abgelaufen', titel: 'Abgelaufen', passt: (l, h) => ['abgelaufen', 'kulanz'].includes(lizenzStatus(l, h)) },
   { id: 'gesperrt', titel: 'Gesperrt', passt: (l) => l.gesperrt },
-  { id: 'pro', titel: 'Pro', passt: (l) => l.tarif === 'pro' },
-  { id: 'basis', titel: 'Basis', passt: (l) => l.tarif === 'basis' },
+  { id: 'frueher', titel: 'Frühere Tarife (Basis/Pro)', passt: (l) => l.tarif === 'basis' || l.tarif === 'pro' },
 ]
 
 export default async function Lizenzen({ searchParams }: { searchParams: Suche }) {

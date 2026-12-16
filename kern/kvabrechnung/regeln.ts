@@ -867,6 +867,35 @@ const inTabelle = (gop: string) => /^\d{5}/.test(gop) && !/^[89]/.test(gop)
  */
 const istKostenziffer = (gop: string) => /^(32|40)/.test(gop)
 
+export interface Hoechstzahl {
+  hoechstens: number
+  /** f: im Behandlungsfall, t: am Behandlungstag, k: im Krankheitsfall (dieses und die drei Quartale davor). */
+  bezug: 'f' | 't' | 'k'
+  /** Unter dieser Ziffer wird gezählt: Die Altersklassen der Versichertenpauschale zählen zusammen. */
+  zaehlziffer: string
+}
+
+/**
+ * Wie oft eine Ziffer höchstens berechnungsfähig ist — dieselbe Quelle wie die
+ * Regeln: die Listen mit eigener Regel (EINMAL_IM_FALL, EINMAL_AM_TAG,
+ * Versichertenpauschale, 33042) und sonst die Tabelle aus dem Wortlaut des EBM.
+ * `null`: Der EBM nennt keine Höchstzahl, die sich sicher lesen ließ.
+ */
+export function hoechstzahl(gop: string): Hoechstzahl | null {
+  const g = tabellenziffer(gop)
+  if (!inTabelle(g)) return null
+  if (g === '03000' || g === '04000') return { hoechstens: 1, bezug: 'f', zaehlziffer: g }
+  if ((EINMAL_IM_FALL as readonly string[]).includes(g)) return { hoechstens: 1, bezug: 'f', zaehlziffer: g }
+  if ((EINMAL_AM_TAG as readonly string[]).includes(g)) return { hoechstens: 1, bezug: 't', zaehlziffer: g }
+  if (g === '33042') return { hoechstens: 2, bezug: 'f', zaehlziffer: g }
+  if (istKostenziffer(g)) return null
+  const h = EBM_TABELLE.get(g)?.haeufigkeit
+  return h ? { ...h, zaehlziffer: g } : null
+}
+
+/** Die Ziffer, unter der `hoechstzahl` zählt — für Leistungen einer Datei. */
+export const zaehlzifferVon = (gop: string) => tabellenziffer(gop)
+
 // ── KVWL: Dokumentation der DMP ──────────────────────────────────────────────
 // DMP-Verträge der KVWL: Erstdokumentation „einmalig pro Patienten, es sei denn,
 // eine erneute Einschreibung ist erforderlich", Folgedokumentation je Quartal
@@ -1985,20 +2014,26 @@ export const REGELN: readonly Regel[] = [
   },
   {
     id: 'IMPFSERIE_OFFEN',
-    fassung: 1,
+    fassung: 2,
     titel: 'Impfserie begonnen — Folgedosis steht an',
     kategorie: 'POTENZIAL',
     fundstelle: 'Symbolnummernverzeichnis der KVWL: Buchstaben A/V (erste Dosen) und B/W (letzte Dosis)',
     beschreibung:
-      'Im Quartal steht eine erste Dosis (Buchstabe A oder V), aber keine abschließende Dosis (B oder W) derselben Impfung. Die Folgedosis ist fällig, sobald der Abstand des Impfschemas erreicht ist — die Person daran erinnern. Der Betrag ist die Vergütung der abschließenden Dosis.',
-    pruefe: (fall) => {
+      'Im Quartal oder in einem der zwei Vorquartale steht eine erste Dosis (Buchstabe A oder V), aber danach keine abschließende Dosis (B oder W) derselben Impfung. Die Folgedosis ist fällig, sobald der Abstand des Impfschemas erreicht ist — die Person daran erinnern. Gesucht wird nur in geladenen Quartalen; eine Dosis andernorts sieht die Datei nicht. Der Betrag ist die Vergütung der abschließenden Dosis.',
+    pruefe: (fall, bestand) => {
       const treffer = new Map<string, Treffer>()
-      for (const l of fall.leistungen) {
-        if (!istImpfziffer(l.gop) || !/[AV]$/.test(l.gop) || l.gop.startsWith('898')) continue
-        const g = grundziffer(l.gop)
-        const schluss = `${g}${l.gop.endsWith('A') ? 'B' : 'W'}`
-        if (!regionalziffer(schluss) || fall.leistungen.some((x) => x.gop === schluss)) continue
-        treffer.set(g, { gop: g, punkte: impfpunkte(schluss, fall.quartal) })
+      // Ältere zuerst: Eine Serie aus dem Vorquartal, die im Quartal abgeschlossen wurde, ist erledigt.
+      const faelle = [2, 1].flatMap((zurueck) => bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck)) ?? [])
+      faelle.push(fall)
+      const alle = faelle.flatMap((f) => f.leistungen)
+      for (const f of faelle) {
+        for (const l of f.leistungen) {
+          if (!istImpfziffer(l.gop) || !/[AV]$/.test(l.gop) || l.gop.startsWith('898')) continue
+          const g = grundziffer(l.gop)
+          const schluss = `${g}${l.gop.endsWith('A') ? 'B' : 'W'}`
+          if (!regionalziffer(schluss) || alle.some((x) => x.gop === schluss && x.datum >= l.datum)) continue
+          treffer.set(g, { gop: g, punkte: impfpunkte(schluss, fall.quartal), ...(f === fall ? {} : { angaben: { bezug: f.quartal } }) })
+        }
       }
       return [...treffer.values()]
     },
