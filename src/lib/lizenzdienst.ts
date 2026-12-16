@@ -1,7 +1,8 @@
 import 'server-only'
 import { createPrivateKey, type KeyObject } from 'node:crypto'
+import { createTransport, type Transporter } from 'nodemailer'
 import { pruefeSchluessel, stelleAus, type Lizenz } from '@kern/produkt/lizenz'
-import { LIZENZ_OEFFENTLICH } from '@kern/produkt/lizenzschluessel'
+import { oeffentlicheSchluessel } from '@/lib/oeffentlich'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { tarif } from '@kern/produkt/tarife'
 import { anbieter } from '@/lib/anbieter'
@@ -10,13 +11,16 @@ import { ladeKasse, leseKauf, lizenzAusKauf, type Kauf } from '@/lib/paddle'
 /**
  * Lizenzen aus Käufen bei Paddle ausstellen und zustellen.
  *
- * Umgebung (alles als „Sensitive" in Vercel, nur Production):
+ * Umgebung (auf dem Server in prod.env bzw. staging.env, docs/betrieb.md):
  *   PADDLE_API_KEY         API-Schlüssel von Paddle (Lesen: Transaktionen, Kunden, Firmen)
  *   PADDLE_WEBHOOK_SECRET  Geheimnis des Webhooks (Paddle → Developer tools → Notifications)
  *   LIZENZ_PRIVAT          der private Lizenzschlüssel (Inhalt der PEM-Datei aus
  *                          `npm run lizenz -- schluesselpaar`; Zeilenumbrüche als \n erlaubt)
- *   RESEND_API_KEY         Versand der E-Mail mit dem Schlüssel (resend.com)
- *   LIZENZ_ABSENDER        Absender, z. B. „Ziffernlotse <lizenz@example.de>" (Domain bei Resend bestätigt)
+ *   SMTP_HOST, SMTP_PORT   der eigene Mailserver für den Versand (Port 587 mit STARTTLS oder 465 mit TLS; Vorgabe 587)
+ *   SMTP_BENUTZER          Anmeldung am Mailserver
+ *   SMTP_PASSWORT
+ *   LIZENZ_ABSENDER        Absender, z. B. „Ziffernlotse <lizenz@ziffernlotse.de>" — ein Postfach, für das
+ *                          SMTP_BENUTZER senden darf
  */
 
 const API = (sandbox: boolean) => (sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com')
@@ -29,15 +33,34 @@ export interface Ausstellung {
   kauf?: Kauf | null
 }
 
+/**
+ * LIZENZ_PRIVAT in Form bringen: der Inhalt der PEM-Datei, mehrzeilig oder
+ * mit \n in einer Zeile. Was beim Einfügen verrutscht, wird geduldet:
+ * Anführungszeichen außen herum, Leerzeichen statt Zeilenumbrüchen, oder nur
+ * der Base64-Teil ohne BEGIN/END-Zeilen.
+ */
+export function lesePem(roh: string | undefined): string | null {
+  const text = roh?.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n').replace(/\r/g, '').trim()
+  if (!text) return null
+  const huelle = /-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/.exec(text)
+  const art = huelle ? huelle[1] : 'PRIVATE KEY'
+  const kern = (huelle ? huelle[2] : text).replace(/\s+/g, '')
+  if (!/^[A-Za-z0-9+/=]+$/.test(kern)) return text
+  return `-----BEGIN ${art}-----\n${kern.match(/.{1,64}/g)!.join('\n')}\n-----END ${art}-----\n`
+}
+
 let privat: KeyObject | null | undefined
+let unlesbar = false
 function privaterSchluessel(): KeyObject | null {
   if (privat !== undefined) return privat
-  const pem = process.env.LIZENZ_PRIVAT?.trim().replace(/\\n/g, '\n')
+  const pem = lesePem(process.env.LIZENZ_PRIVAT)
+  unlesbar = false
   try {
     privat = pem ? createPrivateKey(pem) : null
   } catch {
     console.error('[lizenz] LIZENZ_PRIVAT ist kein lesbarer privater Schlüssel.')
     privat = null
+    unlesbar = true
   }
   return privat
 }
@@ -86,13 +109,13 @@ export function signiere(lizenz: Lizenz): string | null {
   const schluessel = privaterSchluessel()
   if (!schluessel) return null
   const text = stelleAus(lizenz, schluessel)
-  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  if (!pruefeSchluessel(text, oeffentlicheSchluessel())) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts (oder, auf Staging, in LIZENZ_OEFFENTLICH_ZUSATZ).')
   return text
 }
 
 /** Ist LIZENZ_PRIVAT gesetzt und passt zum Programm? */
-export function schluesselStand(): 'fehlt' | 'passt' | 'passt-nicht' {
-  if (!privaterSchluessel()) return 'fehlt'
+export function schluesselStand(): 'fehlt' | 'unlesbar' | 'passt' | 'passt-nicht' {
+  if (!privaterSchluessel()) return unlesbar ? 'unlesbar' : 'fehlt'
   try {
     signiere({ nr: 'ZL-PROBE', kunde: 'Probe', bis: '2000-01-01', merkmale: [], regionen: [], ausgestellt: '2000-01-01' })
     return 'passt'
@@ -117,7 +140,7 @@ export async function stelleKaufAus(transaktion: unknown): Promise<Ausstellung |
   const lizenz = lizenzAusKauf(kauf, praxis)
   const text = stelleAus(lizenz, schluessel)
   // Passt der private Schlüssel nicht zu den öffentlichen im Programm, würde keine Praxis den Schlüssel annehmen.
-  if (!pruefeSchluessel(text, LIZENZ_OEFFENTLICH)) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts.')
+  if (!pruefeSchluessel(text, oeffentlicheSchluessel())) throw new Error('LIZENZ_PRIVAT passt zu keinem öffentlichen Schlüssel in kern/produkt/lizenzschluessel.ts (oder, auf Staging, in LIZENZ_OEFFENTLICH_ZUSATZ).')
   return { lizenz, schluessel: text, email, kauf }
 }
 
@@ -131,40 +154,112 @@ export async function kundenangaben(kauf: Kauf): Promise<{ praxis: string; email
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 
-/** Schickt den Schlüssel per E-Mail. `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
-export async function sendeSchluessel(a: Ausstellung): Promise<boolean> {
-  const api = process.env.RESEND_API_KEY?.trim()
-  const absender = process.env.LIZENZ_ABSENDER?.trim()
-  if (!api || !absender || !a.email) return false
+/**
+ * Bestätigt einen Kauf oder eine Verlängerung per E-Mail — ohne Schlüssel: Das Programm holt die Lizenz
+ * mit den Zugangsdaten selbst. `false`, wenn kein Versand eingerichtet ist oder er scheitert.
+ */
+export async function sendeKaufbestaetigung(a: Ausstellung): Promise<boolean> {
+  if (!a.email) return false
   const kontakt = anbieter().email
-  const name = tarif(a.lizenz.merkmale.includes('ki') ? 'pro' : 'basis').name
   const text = [
     'Guten Tag,',
     '',
-    `vielen Dank für Ihre Lizenz ${PRODUKTNAME} ${name}. Hier ist Ihr Lizenzschlüssel:`,
-    '',
-    a.schluessel,
-    '',
-    `So tragen Sie ihn ein: ${PRODUKTNAME} öffnen → Einstellungen → Lizenz → Schlüssel einfügen → „Eintragen".`,
+    `vielen Dank für Ihre Lizenz für ${PRODUKTNAME}.`,
     '',
     `Praxis: ${a.lizenz.kunde}`,
     `Lizenznummer: ${a.lizenz.nr}`,
     `Gültig bis: ${TT_MM_JJJJ(a.lizenz.bis)}`,
     '',
-    'Verlängert sich Ihr Abo, erhalten Sie rechtzeitig einen neuen Schlüssel per E-Mail. Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
+    `Sie müssen nichts eintragen: Melden Sie sich in ${PRODUKTNAME} wie gewohnt mit Ihrer E-Mail-Adresse und Ihrem Passwort an — das Programm übernimmt die Lizenz beim nächsten Öffnen von selbst.`,
+    '',
+    'Die Rechnung kommt gesondert von Paddle, unserem Zahlungsanbieter.',
     ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
   ].join('\n')
+  return sendeEmail(a.email, `Ihre Lizenz für ${PRODUKTNAME}`, text)
+}
+
+/** Der Mailserver aus der Umgebung — `null`, solange SMTP_HOST, SMTP_BENUTZER, SMTP_PASSWORT oder LIZENZ_ABSENDER fehlt. */
+function mailserver() {
+  const host = process.env.SMTP_HOST?.trim()
+  const benutzer = process.env.SMTP_BENUTZER?.trim()
+  const passwort = process.env.SMTP_PASSWORT
+  const absender = process.env.LIZENZ_ABSENDER?.trim()
+  if (!host || !benutzer || !passwort || !absender) return null
+  const port = Number(process.env.SMTP_PORT?.trim() || 587)
+  return { host, port, benutzer, passwort, absender }
+}
+
+let transport: { schluessel: string; t: Transporter } | null = null
+
+/** Eine E-Mail über den eigenen Mailserver (SMTP). `false`, wenn kein Versand eingerichtet ist oder er scheitert. */
+export async function sendeEmail(an: string, betreff: string, text: string): Promise<boolean> {
+  const m = mailserver()
+  if (!m) return false
+  const schluessel = `${m.host}:${m.port}:${m.benutzer}`
+  if (transport?.schluessel !== schluessel) {
+    transport = {
+      schluessel,
+      t: createTransport({
+        host: m.host,
+        port: m.port,
+        // 465: TLS von Anfang an. Sonst (587, 25) STARTTLS — und zwar Pflicht, nie im Klartext.
+        secure: m.port === 465,
+        requireTLS: m.port !== 465,
+        auth: { user: m.benutzer, pass: m.passwort },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      }),
+    }
+  }
+  const kontakt = anbieter().email
   try {
-    const antwort = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${api}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: absender, to: [a.email], subject: `Ihr Lizenzschlüssel für ${PRODUKTNAME} ${name}`, text, ...(kontakt ? { reply_to: kontakt } : {}) }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!antwort.ok) console.error(`[lizenz] E-Mail-Versand antwortet mit ${antwort.status}`)
-    return antwort.ok
-  } catch {
-    console.error('[lizenz] E-Mail-Versand nicht erreichbar.')
+    await transport.t.sendMail({ from: m.absender, to: an, subject: betreff, text, ...(kontakt ? { replyTo: kontakt } : {}) })
+    return true
+  } catch (fehler) {
+    // Nur die Art des Fehlers protokollieren — keine Adressen, keine Zugangsdaten.
+    const code = (fehler as { code?: string; responseCode?: number })
+    console.error(`[post] E-Mail-Versand gescheitert (${code.code ?? 'unbekannt'}${code.responseCode ? ` ${code.responseCode}` : ''}).`)
     return false
   }
+}
+
+/** Ist der E-Mail-Versand eingerichtet? */
+export const emailEingerichtet = () => mailserver() !== null
+
+/** Die Zugangsdaten des Kundenkontos an die Praxis. */
+export function sendeZugangsdaten(an: string, praxis: string, startpasswort: string): Promise<boolean> {
+  const kontakt = anbieter().email
+  const text = [
+    'Guten Tag,',
+    '',
+    `für ${praxis} ist ein Zugang zu ${PRODUKTNAME} eingerichtet. So melden Sie sich an:`,
+    '',
+    `1. ${PRODUKTNAME} öffnen. Beim Start erscheint die Willkommensmaske.`,
+    `2. E-Mail-Adresse: ${an}`,
+    `3. Startpasswort: ${startpasswort}`,
+    '4. Danach legen Sie Ihr eigenes Passwort fest (mindestens 12 Zeichen).',
+    '',
+    `Die Lizenz holt sich ${PRODUKTNAME} danach selbst — auch jede Verlängerung. Bei jedem Öffnen fragt das Programm nach Ihrem Passwort; ohne Internet funktioniert das ebenfalls.`,
+    '',
+    'Passwort vergessen? In der Anmeldung auf „Passwort vergessen“ klicken; Sie bekommen dann einen Code per E-Mail.',
+    ...(kontakt ? ['', `Fragen? Schreiben Sie an ${kontakt}.`] : []),
+  ].join('\n')
+  return sendeEmail(an, `Ihr Zugang zu ${PRODUKTNAME}`, text)
+}
+
+/** Der Code für „Passwort vergessen“. */
+export function sendeCode(an: string, code: string): Promise<boolean> {
+  const text = [
+    'Guten Tag,',
+    '',
+    `Sie haben für ${PRODUKTNAME} ein neues Passwort angefordert. Ihr Code:`,
+    '',
+    `    ${code}`,
+    '',
+    'Geben Sie ihn im Programm ein und legen Sie ein neues Passwort fest. Der Code gilt 30 Minuten.',
+    '',
+    'Haben Sie nichts angefordert? Dann ignorieren Sie diese E-Mail; Ihr Passwort bleibt, wie es ist.',
+  ].join('\n')
+  return sendeEmail(an, `Ihr Code für ${PRODUKTNAME}`, text)
 }

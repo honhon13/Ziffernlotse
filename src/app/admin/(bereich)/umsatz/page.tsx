@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { alsTag } from '@kern/produkt/lizenzstand'
-import { TARIFE, preisJahr, preistext } from '@kern/produkt/tarife'
-import { ladeKosten, ladeLizenzen, ladeZahlungen } from '@/lib/admin/daten'
-import { PADDLE_FEST_CENT, PADDLE_PROZENT, TT_MM_JJJJ, abstand, euro, laeuft, umsatzJeMonat, umsatzlage, verlaengerungen } from '@/lib/admin/kennzahlen'
+import { ABRECHNUNG_MONATE, preisMonatVon, preistext } from '@kern/produkt/tarife'
+import { ladeKosten, ladeKunden, ladeLizenzen, ladeZahlungen } from '@/lib/admin/daten'
+import { PADDLE_FEST_CENT, PADDLE_PROZENT, TT_MM_JJJJ, abstand, euro, umsatzJeMonat, umsatzlage, verlaengerungen } from '@/lib/admin/kennzahlen'
 import { brauchtAdmin } from '@/lib/admin/zugang'
 import { kostenSpeichern, kostenUmschalten } from '../../aktionen'
 import { Anteile, Meldung, Saeulen, Seitenkopf, TarifMarke, Zahl, type Suche } from '../../teile'
@@ -15,24 +15,19 @@ const MONAT = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('d
 export default async function Umsatz({ searchParams }: { searchParams: Suche }) {
   await brauchtAdmin()
   const heute = alsTag(Date.now())
-  const [lizenzen, zahlungen, kosten] = await Promise.all([ladeLizenzen(), ladeZahlungen(), ladeKosten()])
-  const lage = umsatzlage(lizenzen, heute)
+  const [kunden, lizenzen, zahlungen, kosten] = await Promise.all([ladeKunden(), ladeLizenzen(), ladeZahlungen(), ladeKosten()])
+  const lage = umsatzlage(kunden, lizenzen, heute)
   const kostenMonat = kosten.filter((k) => k.aktiv).reduce((s, k) => s + k.betrag_monat_cent, 0)
   const ergebnis = lage.mrr - lage.gebuehrMonat - kostenMonat
   const monate = umsatzJeMonat(zahlungen, heute, 12)
   const jahr = heute.slice(0, 4)
   const diesesJahr = zahlungen.filter((z) => !z.erstattet && new Date(z.bezahlt_am).toISOString().startsWith(jahr)).reduce((s, z) => s + z.netto_cent, 0)
   const erstattet = zahlungen.filter((z) => z.erstattet).reduce((s, z) => s + z.netto_cent, 0)
-  const v90 = verlaengerungen(lizenzen, heute, 90)
-  const laufende = lizenzen.filter((l) => laeuft(l, heute))
-  const jeTarif = TARIFE.map((t) => {
-    const liste = laufende.filter((l) => l.tarif === t.id)
-    return { t, anzahl: liste.length, mrr: liste.reduce((s, l) => s + l.preis_monat_cent, 0) }
-  })
+  const v90 = verlaengerungen(lizenzen, heute, 90, kunden)
 
   return (
     <>
-      <Seitenkopf titel="Umsatz und Kosten" text="Wiederkehrender Umsatz aus den laufenden Lizenzen, eingegangene Zahlungen und was davon bleibt. Alle Beträge netto.">
+      <Seitenkopf titel="Umsatz und Kosten" text="Wiederkehrender Umsatz aus den zahlenden Kunden (Status „Kunde“, aktiv, Gebühr 50 € oder 80 €), eingegangene Zahlungen und was davon bleibt. Alle Beträge netto.">
         <a className="knopf klein" href="/admin/export/zahlungen">
           Zahlungen als CSV
         </a>
@@ -40,7 +35,7 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
       <Meldung suche={await searchParams} />
 
       <div className="zahlen">
-        <Zahl betont titel="MRR" wert={euro(lage.mrr)} unter={`ARR ${euro(lage.arr)}`} />
+        <Zahl betont titel="MRR" wert={euro(lage.mrr)} unter={`ARR ${euro(lage.arr)} · ${lage.zahlend} zahlende Kunden`} />
         <Zahl titel={`Eingenommen ${jahr}`} wert={euro(diesesJahr)} unter={erstattet ? `${euro(erstattet)} erstattet (nicht enthalten)` : 'ohne Erstattungen'} />
         <Zahl titel="Verlängerungen in 90 Tagen" wert={euro(v90.betrag)} unter={`${v90.lizenzen.length} Lizenzen, nicht gekündigt`} />
         <Zahl titel="Bleibt je Monat" wert={<span style={{ color: ergebnis < 0 ? '#b91c1c' : undefined }}>{euro(ergebnis)}</span>} unter="MRR − Paddle − laufende Kosten" />
@@ -56,27 +51,27 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
 
       <div className="raster">
         <div className="karte">
-          <h2>MRR nach Tarif</h2>
-          <Anteile zeilen={jeTarif.map((j) => ({ name: `${j.t.name} (${j.anzahl})`, wert: j.mrr }))} />
+          <h2>MRR nach Gebühr</h2>
+          <Anteile zeilen={lage.jeGebuehr.map((j) => ({ name: `${j.name} (${j.anzahl})`, wert: j.mrr }))} />
           <div className="tabelle" style={{ marginTop: 16 }}>
             <table>
               <thead>
                 <tr>
                   <th>Tarif</th>
                   <th className="zahl-r">Preis</th>
-                  <th className="zahl-r">Lizenzen</th>
+                  <th className="zahl-r">Kunden</th>
                   <th className="zahl-r">MRR</th>
                 </tr>
               </thead>
               <tbody>
-                {jeTarif.map((j) => (
-                  <tr key={j.t.id}>
+                {lage.jeGebuehr.map((j) => (
+                  <tr key={j.tarif}>
                     <td>
-                      <TarifMarke tarif={j.t.id} />
+                      <TarifMarke tarif={j.tarif} />
                     </td>
                     <td className="zahl-r">
-                      {preistext(j.t.preisMonat)}/Monat
-                      <span className="neben">{preistext(preisJahr(j.t))}/Jahr</span>
+                      {euro(j.cent)}/Monat
+                      <span className="neben">{preistext(preisMonatVon(j.tarif) * ABRECHNUNG_MONATE)}/Jahr</span>
                     </td>
                     <td className="zahl-r">{j.anzahl}</td>
                     <td className="zahl-r">{euro(j.mrr)}</td>
@@ -86,9 +81,9 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
                   <td>
                     <b>Summe</b>
                   </td>
-                  <td className="zahl-r">Ø {euro(lage.jeLizenz)}</td>
+                  <td className="zahl-r">Ø {euro(lage.jeKunde)}</td>
                   <td className="zahl-r">
-                    <b>{lage.laufend}</b>
+                    <b>{lage.zahlend}</b>
                   </td>
                   <td className="zahl-r">
                     <b>{euro(lage.mrr)}</b>
@@ -175,14 +170,14 @@ export default async function Umsatz({ searchParams }: { searchParams: Suche }) 
           </div>
         ) : (
           <p className="leer" style={{ marginBottom: 14 }}>
-            Noch keine Kosten erfasst — etwa Vercel, Domain, Claude API, Neon, Resend, Zertifikate.
+            Noch keine Kosten erfasst — etwa Hetzner, Domain, Zertifikate.
           </p>
         )}
         <form action={kostenSpeichern} className="formular">
           <div className="reihe drei">
             <label className="feld">
               Posten
-              <input type="text" name="bezeichnung" placeholder="z. B. Vercel Pro" required maxLength={120} />
+              <input type="text" name="bezeichnung" placeholder="z. B. Hetzner Server" required maxLength={120} />
             </label>
             <label className="feld">
               Betrag (€)

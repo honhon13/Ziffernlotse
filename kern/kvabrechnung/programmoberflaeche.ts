@@ -7,7 +7,7 @@
  *    und in `programm/src/seitenleiste.ts` sein Symbol hinterlegen.
  * Mehr nicht: Seitenleiste, Einstellungen (Reihenfolge, Ausblenden,
  * Startansicht) und gespeicherte Einstellungen älterer Fassungen nehmen ihn von
- * selbst auf — er erscheint am Ende der Reihenfolge.
+ * selbst auf — er erscheint an seinem Platz in `PROGRAMMREITER`.
  *
  * ── Tolerant lesen ──────────────────────────────────────────────────────────
  * `leseEinstellungen` wirft nie und liefert immer etwas Brauchbares: Was eine
@@ -20,19 +20,48 @@
 import { STANDARDPROFIL, leseProfil, type Profil } from '../produkt/regionen'
 
 export const PROGRAMMREITER = [
-  { id: 'pruefung', titel: 'Prüfung', hinweis: 'Probeabrechnung laden und gegen das Regelwerk prüfen' },
-  { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Frage' },
+  { id: 'dateiupload', titel: 'Dateiupload', hinweis: 'CON-Pakete hochladen, Versionen aktivieren und vergleichen' },
+  { id: 'pruefung', titel: 'Prüfung', hinweis: 'Die aktive Version gegen das Regelwerk prüfen' },
+  { id: 'faellig', titel: 'Fällig-Liste', hinweis: 'Was bei welchem Patienten beim nächsten Besuch ansteht: Impfung, Vorsorge, Pauschalen' },
+  { id: 'vorhaltepauschale', titel: 'Vorhaltepauschale', hinweis: 'Die zehn Kriterien der Vorhaltepauschale je Quartal der aktiven Version' },
+  { id: 'pruefzeiten', titel: 'Prüfzeiten GKV', hinweis: 'Tages- und Quartalsprofil der Plausibilitätsprüfung je Arzt und Quartal' },
+  { id: 'ziffern', titel: 'Zifferneingabe', hinweis: 'Ziffern eintragen, Zeitprofil, KI-Lotse' },
+  { id: 'bilanz', titel: 'Bilanz', hinweis: 'Was die Hinweise im Quartal gebracht haben — in Euro, neben dem Preis der Lizenz' },
   { id: 'regelwerk', titel: 'Regelwerk', hinweis: 'Alle Regeln der Prüfung zum Nachlesen' },
 ] as const
 
 export type Reiterkennung = (typeof PROGRAMMREITER)[number]['id']
 export const REITERKENNUNGEN: readonly Reiterkennung[] = PROGRAMMREITER.map((r) => r.id)
+/** Womit das Programm ohne eigene Wahl öffnet — ohne aktive Version zeigt die Prüfung den Weg zum Dateiupload. */
+const STANDARDSTART: Reiterkennung = 'pruefung'
+const ersatzstart = (sichtbar: readonly Reiterkennung[]) => (sichtbar.includes(STANDARDSTART) ? STANDARDSTART : sichtbar[0])
 const istReiter = (wert: unknown): wert is Reiterkennung => REITERKENNUNGEN.includes(wert as Reiterkennung)
 export const reiter = (id: Reiterkennung) => PROGRAMMREITER.find((r) => r.id === id)!
 
 export const SCHRIFTGROESSEN = ['normal', 'gross', 'sehr-gross'] as const
 export type Schriftgroesse = (typeof SCHRIFTGROESSEN)[number]
 export const SCHRIFT_TITEL: Record<Schriftgroesse, string> = { normal: 'Normal', gross: 'Groß', 'sehr-gross': 'Sehr groß' }
+
+/**
+ * Angaben der Praxis, die nicht in der Abrechnung stehen — für die
+ * Vorhaltepauschale. Eingetragen werden sie nur in den Einstellungen.
+ */
+export interface Praxisangaben {
+  /** Hausärztinnen und Hausärzte in der Praxis (in halben Stellen, 1 bis 50) — für die Fallzahl je Hausarzt. */
+  hausaerzte: number
+  /** Fachgleiche (Teil-)BAG oder angestellte Hausärzte — dann braucht es die 99305 nicht. */
+  bag: boolean
+  /** Die Praxis bietet die geforderten Sprechzeiten an. */
+  sprechzeiten: boolean
+}
+
+export const standardpraxisangaben = (): Praxisangaben => ({ hausaerzte: 1, bag: false, sprechzeiten: false })
+
+export function lesePraxisangaben(roh: unknown): Praxisangaben {
+  const r = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>
+  const zahl = typeof r.hausaerzte === 'number' ? Math.round(r.hausaerzte * 2) / 2 : NaN
+  return { hausaerzte: Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? zahl : 1, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true }
+}
 
 export interface Programmeinstellungen {
   fassung: 1
@@ -49,35 +78,55 @@ export interface Programmeinstellungen {
   abrechnungenSpeichern: boolean
   /** Die EBM-Fassung, die das Programm zuletzt gezeigt hat (`Stand|erstellt`) — für den Hinweis nach einer Aktualisierung. */
   ebmGesehen: string | null
+  /** Kennung der zuletzt gezeigten Neuerung (`kern/produkt/neuerungen.ts`) — für die Karte nach einem Update. */
+  neuerungGesehen: string | null
   /** KV-Bezirk, Fachgruppe und Praxissoftware — danach richtet sich, welche Regeln gelten. */
   profil: Profil
   /** Steht in der Seitenleiste unter dem Programmnamen. Leer ist erlaubt. */
   praxisname: string
+  /** Angaben für die Vorhaltepauschale (Zahl der Hausärzte, Zusammenarbeit, Sprechzeiten). */
+  praxisangaben: Praxisangaben
   /** Die Einrichtung beim ersten Start ist abgeschlossen (samt Bestätigung des Hinweises zur Verantwortung). */
   eingerichtet: boolean
+  /** Nach so vielen Minuten ohne Eingabe sperrt das Programm (Willkommensmaske, Passwort). */
+  sperreMinuten: Sperrminuten
 }
+
+/** Wählbare Zeiten bis zur automatischen Abmeldung (Minuten). */
+export const SPERRMINUTEN = [1, 2, 5, 10, 15, 30, 60] as const
+export type Sperrminuten = (typeof SPERRMINUTEN)[number]
+export const STANDARD_SPERRMINUTEN: Sperrminuten = 5
 
 export const standardeinstellungen = (): Programmeinstellungen => ({
   fassung: 1,
   reihenfolge: [...REITERKENNUNGEN],
   ausgeblendet: [],
-  start: REITERKENNUNGEN[0],
+  start: STANDARDSTART,
   zuletzt: null,
   schmal: false,
   schrift: 'normal',
   abrechnungenSpeichern: true,
   ebmGesehen: null,
+  neuerungGesehen: null,
   profil: { ...STANDARDPROFIL },
   praxisname: '',
+  praxisangaben: standardpraxisangaben(),
   eingerichtet: false,
+  sperreMinuten: STANDARD_SPERRMINUTEN,
 })
 
 export function leseEinstellungen(roh: unknown): Programmeinstellungen {
   const r = (roh ?? {}) as Record<string, unknown>
   const liste = (wert: unknown) => [...new Set((Array.isArray(wert) ? wert : []).filter(istReiter))]
   const gespeichert = liste(r.reihenfolge)
-  // Reiter, die eine ältere Datei noch nicht kennt, kommen ans Ende.
-  const reihenfolge = [...gespeichert, ...REITERKENNUNGEN.filter((id) => !gespeichert.includes(id))]
+  // Reiter, die eine ältere Datei noch nicht kennt, kommen an ihren Platz im
+  // Standard: vor den nächsten Reiter, der dort nach ihnen steht — sonst ans Ende.
+  const reihenfolge = [...gespeichert]
+  REITERKENNUNGEN.forEach((id, stelle) => {
+    if (reihenfolge.includes(id)) return
+    const danach = REITERKENNUNGEN.slice(stelle + 1).find((x) => reihenfolge.includes(x))
+    reihenfolge.splice(danach ? reihenfolge.indexOf(danach) : reihenfolge.length, 0, id)
+  })
   let ausgeblendet = liste(r.ausgeblendet)
   // Mindestens ein Reiter bleibt sichtbar.
   if (ausgeblendet.length >= reihenfolge.length) ausgeblendet = []
@@ -86,15 +135,18 @@ export function leseEinstellungen(roh: unknown): Programmeinstellungen {
     fassung: 1,
     reihenfolge,
     ausgeblendet,
-    start: r.start === 'zuletzt' ? 'zuletzt' : istReiter(r.start) && sichtbar.includes(r.start) ? r.start : sichtbar[0],
+    start: r.start === 'zuletzt' ? 'zuletzt' : istReiter(r.start) && sichtbar.includes(r.start) ? r.start : ersatzstart(sichtbar),
     zuletzt: istReiter(r.zuletzt) ? r.zuletzt : null,
     schmal: r.schmal === true,
     schrift: SCHRIFTGROESSEN.includes(r.schrift as Schriftgroesse) ? (r.schrift as Schriftgroesse) : 'normal',
     abrechnungenSpeichern: r.abrechnungenSpeichern !== false,
     ebmGesehen: typeof r.ebmGesehen === 'string' && r.ebmGesehen.length <= 40 ? r.ebmGesehen : null,
+    neuerungGesehen: typeof r.neuerungGesehen === 'string' && r.neuerungGesehen.length <= 80 ? r.neuerungGesehen : null,
     profil: leseProfil(r.profil),
     praxisname: typeof r.praxisname === 'string' ? r.praxisname.trim().slice(0, 80) : '',
+    praxisangaben: lesePraxisangaben(r.praxisangaben),
     eingerichtet: r.eingerichtet === true,
+    sperreMinuten: SPERRMINUTEN.includes(r.sperreMinuten as Sperrminuten) ? (r.sperreMinuten as Sperrminuten) : STANDARD_SPERRMINUTEN,
   }
 }
 
@@ -107,7 +159,7 @@ export function sichtbareReiter(e: Programmeinstellungen): Reiterkennung[] {
 export function startreiter(e: Programmeinstellungen): Reiterkennung {
   const sichtbar = sichtbareReiter(e)
   const wunsch = e.start === 'zuletzt' ? e.zuletzt : e.start
-  return wunsch && sichtbar.includes(wunsch) ? wunsch : sichtbar[0]
+  return wunsch && sichtbar.includes(wunsch) ? wunsch : ersatzstart(sichtbar)
 }
 
 /** Schiebt einen Reiter um einen Platz nach oben (-1) oder unten (+1). */
@@ -125,7 +177,7 @@ export function setzeSichtbar(e: Programmeinstellungen, id: Reiterkennung, sicht
   const ausgeblendet = sichtbar ? e.ausgeblendet.filter((x) => x !== id) : [...new Set([...e.ausgeblendet, id])]
   if (ausgeblendet.length >= e.reihenfolge.length) return e
   const neu = { ...e, ausgeblendet }
-  return neu.start !== 'zuletzt' && ausgeblendet.includes(neu.start) ? { ...neu, start: sichtbareReiter(neu)[0] } : neu
+  return neu.start !== 'zuletzt' && ausgeblendet.includes(neu.start) ? { ...neu, start: ersatzstart(sichtbareReiter(neu)) } : neu
 }
 
 /**

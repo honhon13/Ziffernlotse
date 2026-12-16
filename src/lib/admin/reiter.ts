@@ -6,11 +6,11 @@
  *      (als Vorlage taugt jede vorhandene Seite; oben `await brauchtAdmin()`).
  *   2. Hier eine Zeile in der passenden Gruppe ergänzen.
  *
- * Links zu anderen Diensten (Paddle, Vercel, Resend …) lassen sich ohne Code
+ * Links zu anderen Diensten (Paddle, Hetzner …) lassen sich ohne Code
  * unter Einstellungen → Eigene Reiter anlegen.
  */
 
-export type Symbol = 'uebersicht' | 'meldungen' | 'kunden' | 'lizenzen' | 'schluessel' | 'tests' | 'umsatz' | 'protokoll' | 'einstellungen' | 'link'
+export type Symbol = 'uebersicht' | 'meldungen' | 'kunden' | 'lizenzen' | 'schluessel' | 'tests' | 'umsatz' | 'protokoll' | 'einstellungen' | 'rechtstexte' | 'video' | 'link'
 
 export interface Reiter {
   pfad: string
@@ -45,6 +45,13 @@ export const GRUPPEN: Gruppe[] = [
     reiter: [{ pfad: '/admin/umsatz', titel: 'Umsatz und Kosten', symbol: 'umsatz' }],
   },
   {
+    titel: 'Website',
+    reiter: [
+      { pfad: '/admin/rechtstexte', titel: 'Rechtstexte', symbol: 'rechtstexte' },
+      { pfad: '/admin/erklaervideo', titel: 'Erklärvideo', symbol: 'video' },
+    ],
+  },
+  {
     titel: 'System',
     reiter: [
       { pfad: '/admin/protokoll', titel: 'Protokoll', symbol: 'protokoll' },
@@ -64,5 +71,7 @@ export const SYMBOLE: Record<Symbol, string> = {
   umsatz: 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6',
   protokoll: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   einstellungen: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  rechtstexte: 'M7 3h7l5 5v13H7zM14 3v5h5M12 11.5a1.8 1.8 0 1 0-1.8 1.8h1.6a1.8 1.8 0 1 1-1.8 1.8M10.2 17.5h3.6',
+  video: 'M3 5h18v14H3zM10 9v6l5-3z',
   link: 'M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7',
 }

@@ -1,11 +1,21 @@
 import type { Metadata } from 'next'
 import { anbieter } from '@/lib/anbieter'
+import { veroeffentlichteFassung } from '@/lib/admin/rechtstexte'
+import { Rechtstextseite } from '../rechtstextseite'
 
-export const metadata: Metadata = { title: 'Impressum' }
+export const metadata: Metadata = { title: 'Impressum', alternates: { canonical: '/impressum' } }
+// Der Text kann sich im Adminbereich ändern — bei jedem Aufruf nachsehen.
+export const dynamic = 'force-dynamic'
 
 const OFFEN = <span className="offen">noch nicht eingetragen</span>
 
-export default function Impressum() {
+/** Im Adminbereich veröffentlichte Fassung — sonst der eingebaute Text aus den Anbieterangaben. */
+export default async function ImpressumSeite() {
+  const fassung = await veroeffentlichteFassung('impressum')
+  return fassung ? <Rechtstextseite art="impressum" fassung={fassung} /> : <Eingebaut />
+}
+
+function Eingebaut() {
   const a = anbieter()
   return (
     <div className="text">

@@ -1,7 +1,7 @@
 import { leistungstage } from './leistungstage'
 import { verschiebeQuartal } from './quartal'
 import { REGELN, giltIm, type Bestand, type Treffer } from './regeln'
-import { STANDARDPROFIL, giltFuer, type Profil } from '../produkt/regionen'
+import { STANDARDPROFIL, giltFuer, mitRegion, type Profil } from '../produkt/regionen'
 import type { Dateiinhalt, Fall, Hinweis, Personenname, Quartal } from './typen'
 
 /**
@@ -17,6 +17,8 @@ export interface Gesamtbestand extends Bestand {
   anzahlFaelle: number
   uebersprungen: number
   warnungen: string[]
+  /** Ärzte aus den Köpfen der Dateien: LANR → Name (leer, wenn die Datei keinen nennt). */
+  aerzte: Map<string, string>
 }
 
 /**
@@ -32,13 +34,15 @@ export interface Gesamtbestand extends Bestand {
 export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
   const jeQuartal = new Map<Quartal, Map<string, Fall>>()
   const namen = new Map<string, Personenname>()
+  const aerzte = new Map<string, string>()
   const warnungen: string[] = []
   let uebersprungen = 0
 
   for (const datei of dateien) {
     uebersprungen += datei.uebersprungen
     warnungen.push(...datei.warnungen)
-    for (const [nummer, name] of datei.namen) namen.set(nummer, name)
+    for (const [nummer, name] of datei.namen) namen.set(nummer, name.geburtsdatum || !namen.get(nummer)?.geburtsdatum ? name : { ...name, geburtsdatum: namen.get(nummer)!.geburtsdatum })
+    for (const [lanr, name] of datei.aerzte ?? []) if (name || !aerzte.has(lanr)) aerzte.set(lanr, name)
 
     // Erst leeren, dann füllen: Die spätere Datei ERSETZT das Quartal.
     for (const quartal of datei.quartale) jeQuartal.set(quartal, new Map())
@@ -51,6 +55,7 @@ export function baueBestand(dateien: readonly Dateiinhalt[]): Gesamtbestand {
   return {
     quartale: [...jeQuartal.keys()].sort(),
     namen,
+    aerzte,
     anzahlFaelle,
     uebersprungen,
     warnungen,
@@ -87,6 +92,11 @@ export function hinweisschluessel(regel: string, patientennummer: string, quarta
  * Hinweise, die niemand mehr umsetzen kann.
  */
 export function pruefe(bestand: Bestand, pruefquartale: readonly Quartal[], profil: Profil = STANDARDPROFIL): Hinweis[] {
+  // Regionale Daten (Impfziffern, Kontaktkennzeichen) gelten für den Bezirk des Profils.
+  return mitRegion(profil.region, () => pruefeImBezirk(bestand, pruefquartale, profil))
+}
+
+function pruefeImBezirk(bestand: Bestand, pruefquartale: readonly Quartal[], profil: Profil): Hinweis[] {
   const hinweise = new Map<string, Hinweis>()
 
   const merke = (regelId: string, patientennummer: string, quartal: Quartal, t: Treffer, fall?: Fall) => {

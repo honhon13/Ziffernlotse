@@ -15,7 +15,7 @@
  *
  * ── Kein Netzwerk im Fenster — technisch erzwungen ──────────────────────────
  * Jede Anfrage des Fensters, die nicht auf eine Datei des Programms selbst
- * zeigt, wird abgebrochen (`onBeforeRequest`). Die einzige Verbindung nach
+ * zeigt, wird abgebrochen (`onBeforeRequest`). Die erste Verbindung nach
  * außen ist die Aktualisierung: die Frage nach einer neueren Fassung beim
  * Start und, auf Knopfdruck, ihr Download (siehe „Aktualisierung" unten und
  * `aktualisierung.cjs`). Sie geht vom Hauptprozess aus und trägt keine Daten.
@@ -23,12 +23,14 @@
  * kein Verlassen der Seite, keine Berechtigungen (Kamera, Standort …). Wer
  * das lockert, hebt den Zweck des Programms auf.
  *
- * ── Zifferneingabe und KI-Frage ─────────────────────────────────────────────
+ * ── Zifferneingabe und KI-Lotse ─────────────────────────────────────────────
  * Die Zifferneingabe speichert ihre Einträge in einer Datei im Datenordner.
- * Ihre KI-Frage ist die zweite Verbindung nach außen: Auf Knopfdruck geht der
- * getippte Text — nur er — vom Hauptprozess an den Produktdienst. Das
- * Fenster bleibt dabei ohne Netz; es erreicht den Hauptprozess über eine
- * schmale Brücke (`preload.cjs`, `dienste.cjs`).
+ * Ihr KI-Lotse ist ein Sprachmodell, das auf diesem Rechner rechnet
+ * (`ki-lokal.cjs`): Fragen und Antworten verlassen den Rechner nicht. Die
+ * zweite Verbindung nach außen ist, einmal auf Knopfdruck, der Download des
+ * Modells vom eigenen Server — ohne Daten. Das Fenster bleibt dabei ohne Netz;
+ * es erreicht den Hauptprozess über eine schmale Brücke (`preload.cjs`,
+ * `dienste.cjs`).
  *
  * ── Fehler melden (Käfer unten rechts) ──────────────────────────────────────
  * Die dritte Verbindung nach außen, nur auf Knopfdruck: Beschreibung und, auf
@@ -78,7 +80,7 @@ app.commandLine.appendSwitch('lang', 'de-DE')
 // Kennung, nichts aus einer Probeabrechnung. Das Fenster, das die Datei liest,
 // bleibt ohne jede Verbindung.
 // Die Adresse steckt im Bau (`bauen.mjs` schreibt sie nach `app/stand.json`).
-// Ein Bau ohne Adresse sucht nicht nach Updates und bietet keine KI-Frage an.
+// Ein Bau ohne Adresse sucht nicht nach Updates.
 const STAND = (() => {
   try {
     return require('./app/stand.json')

@@ -2,7 +2,7 @@
 
 /**
  * Probe im echten Fenster — nur für Entwicklung und Bau:
- *   - gespeicherte Probeabrechnungen: neuere Fassung ersetzt, ältere wird nicht übernommen, Neustart
+ *   - gespeicherte CON-Pakete: zwei Versionen, gleiche Quartalsdateien einmal, Neustart, Speichern abschalten
  *   - Zifferneingabe: unzulässige Auswahlen werden verhindert, mit Grund
  *   - neuer EBM: Leiste, Laden von selbst beim Start (einmal am Tag), Hinweis nach dem Wechsel
  *
@@ -18,6 +18,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
+// Um die Anmeldung geht es hier nicht: ohne Kundenkonto, wie ein Bau ohne Dienst (`probe-konto.cjs` prüft sie).
+process.env.ZL_PROBE_OHNE_KONTO = '1'
+
 const phase = Number(process.env.ZL_PROBE_PHASE || 1)
 const ordner = process.env.ZL_PROBE_ORDNER || fs.mkdtempSync(path.join(os.tmpdir(), 'zl-speicher-'))
 app.setPath('userData', ordner)
@@ -26,7 +29,7 @@ if (phase === 1) process.env.ZL_PROBE_SELBST = '1'
 // Erfundene Probeabrechnungen aus dem Testwerkzeug der Anwendung — in einem eigenen Lauf von Node erzeugt.
 const vorlagen = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-vorlagen-'))
 if (phase === 1) require('node:child_process').execFileSync('node', [path.join(__dirname, 'probe-dateien.mjs'), vorlagen], { stdio: 'inherit' })
-const datei = (name) => [...fs.readFileSync(path.join(vorlagen, name))]
+const paketdateien = (name) => fs.readdirSync(path.join(vorlagen, name)).sort().map((n) => ({ name: n, bytes: [...fs.readFileSync(path.join(vorlagen, name, n))] }))
 
 // In Phase 1 bietet der Dienst eine neuere Version mit neuerem EBM an.
 const dienst = http.createServer((anfrage, antwort) => {
@@ -69,14 +72,27 @@ dienst.listen(0, '127.0.0.1', () => {
     }
     const text = () => js(`document.getElementById('wurzel').innerText`)
     const knopf = (titel) => js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(titel)}).click()`)
-    const lade = async (name, bytes) => {
-      await js(`(() => { const feld = document.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JSON.stringify(bytes)})], ${JSON.stringify(name)})); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
-      await warte(900)
+    /** Ein CON-Paket über den Reiter „Dateiupload" hochladen. */
+    const ladeHoch = async (paket, aktivieren) => {
+      await knopf('Dateiupload')
+      await bis(`!!document.getElementById('con-dateien')`, 'der Reiter „Dateiupload" ist offen')
+      await js(`(() => { const feld = document.getElementById('con-dateien'); const dt = new DataTransfer(); for (const d of ${JSON.stringify(paketdateien(paket))}) dt.items.add(new File([new Uint8Array(d.bytes)], d.name)); feld.files = dt.files; feld.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await warte(200)
+      await js(`(() => { const k = document.getElementById('paket-aktivieren'); if (k.checked !== ${aktivieren}) k.click() })()`)
+      await js(`document.getElementById('paket-hochladen').click()`)
+      await bis(`!!document.getElementById('upload-erfolg')`, `${paket} ist hochgeladen`)
     }
-    const zeilen = () => js(`[...document.querySelectorAll('.karte.dateien tbody tr')].map((z) => z.innerText.replace(/\\s+/g, ' ')).join(' || ')`)
-    const liste = () => {
+    const zeilen = () => js(`document.getElementById('aktive-version')?.innerText ?? ''`)
+    const bestand = () => {
       try {
-        return JSON.parse(fs.readFileSync(path.join(ordner, 'abrechnungen', 'liste.json'), 'utf8')).dateien.map((d) => d.name).sort()
+        return JSON.parse(fs.readFileSync(path.join(ordner, 'pakete', 'bestand.json'), 'utf8'))
+      } catch {
+        return { pakete: [] }
+      }
+    }
+    const abgelegt = () => {
+      try {
+        return fs.readdirSync(path.join(ordner, 'pakete', 'dateien')).filter((n) => n.endsWith('.dat'))
       } catch {
         return []
       }
@@ -97,27 +113,18 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`/wird geladen|wird installiert|nicht von selbst installieren/.test(document.querySelector('.aktualisierung')?.innerText ?? '')`, 'ein neuer EBM wird beim Start von selbst geladen', 12000)
         pruefe(fs.existsSync(path.join(ordner, 'aktualisierung.json')), 'der Versuch ist vermerkt')
 
-        // Probeabrechnungen: neuere Fassung ersetzt, ältere wird nicht übernommen.
-        const alt = datei('alt.CON')
-        const neu = datei('neu.CON')
-        await lade('Z0100_20.11.2026_09.00.CON', alt)
-        pruefe((await zeilen()).includes('20.11.2026, 09:00'), 'die Tabelle zeigt den Stand der Datei aus ihrem Namen')
-        pruefe(liste().join() === 'Z0100_20.11.2026_09.00.CON', 'die Datei ist auf der Platte gespeichert')
-        await lade('Z0100_27.11.2026_13.41.CON', neu)
-        pruefe((await zeilen()).includes('27.11.2026, 13:41') && !(await zeilen()).includes('20.11.2026'), 'die neuere Fassung ersetzt die ältere')
-        pruefe((await text()).includes('ersetzt die vom 20.11.2026, 09:00'), 'das Programm sagt, was ersetzt wurde')
-        await warte(400)
-        pruefe(liste().join() === 'Z0100_27.11.2026_13.41.CON', 'auf der Platte liegt nur noch die neuere')
-        await lade('Z0100_20.11.2026_09.00.CON', alt)
-        pruefe((await text()).includes('ist älter als die vorhandene Fassung') && (await zeilen()).includes('27.11.2026, 13:41'), 'eine ältere Fassung wird nicht übernommen')
-        await lade('Z0100_05.10.2026_08.00.CON', datei('q3.CON'))
-        await warte(400)
-        pruefe(liste().length === 2 && (await zeilen()).includes('Vorgeschichte'), 'ein weiteres Quartal kommt dazu')
-        const abgelegt = fs.readdirSync(path.join(ordner, 'abrechnungen')).filter((n) => n.endsWith('.dat'))
-        pruefe(abgelegt.length === 2 && abgelegt.every((n) => !/Z0100|CON/.test(n)), 'die Dateinamen auf der Platte verraten nichts')
-        const klartext = abgelegt.some((n) => fs.readFileSync(path.join(ordner, 'abrechnungen', n)).includes('Erfundenneu'))
+        // CON-Pakete: zwei Versionen, die zweite gleich aktiv; auf der Platte jede Quartalsdatei nur einmal.
+        await ladeHoch('paket-v1', true)
+        pruefe(bestand().pakete.length === 1, 'die erste Version ist auf der Platte gespeichert')
+        await ladeHoch('paket-v2', true)
+        await warte(300)
+        pruefe(bestand().pakete.map((p) => p.status).join() === 'archiviert,aktiv', 'die zweite Version ist aktiv, die erste archiviert')
+        const dateien = abgelegt()
+        pruefe(dateien.length === 5, `drei gleiche Quartalsdateien liegen nur einmal da (${dateien.length} Dateien)`)
+        pruefe(dateien.every((n) => !/Z0100|CON/.test(n)), 'die Dateinamen auf der Platte verraten nichts')
+        const klartext = dateien.some((n) => fs.readFileSync(path.join(ordner, 'pakete', 'dateien', n)).includes('Erfunden1'))
         pruefe(klartext === (process.platform !== 'win32'), 'unter Windows liegen die Dateien verschlüsselt')
-        if (process.platform !== 'win32') pruefe(abgelegt.every((n) => (fs.statSync(path.join(ordner, 'abrechnungen', n)).mode & 0o077) === 0), 'nur das eigene Konto darf die Dateien lesen')
+        if (process.platform !== 'win32') pruefe(dateien.every((n) => (fs.statSync(path.join(ordner, 'pakete', 'dateien', n)).mode & 0o077) === 0), 'nur das eigene Konto darf die Dateien lesen')
 
         // Zifferneingabe: nur zulässige Auswahlen.
         await knopf('Zifferneingabe')
@@ -140,13 +147,16 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(250)
         pruefe(await js(`!document.querySelector('.trefferknopf') && /Kapitel 13/.test(document.querySelector('.karte.eintragen').innerText)`), 'die Suche bietet eine gesperrte Ziffer nicht an und nennt den Grund')
         await tippe('#ziffernsuche', '')
+        // Ohne Patient wird nichts eingetragen: ein neuer, anonymer.
+        await knopf('+ Neuer Patient')
+        await bis(`document.getElementById('wurzel').innerText.includes('Neuer Patient 1')`, 'ein neuer Patient ist gewählt')
         await knopf('3 Ziffern eintragen')
         await bis(`document.getElementById('wurzel').innerText.includes('3 Ziffern für')`, 'die zulässige Auswahl lässt sich eintragen')
       }
 
       if (phase === 2) {
-        await bis(`document.querySelectorAll('.karte.dateien tbody tr').length === 2`, 'die gespeicherten Probeabrechnungen sind nach dem Neustart wieder da')
-        pruefe(/4\/2026 .*wird geprüft/.test(await zeilen()), 'geprüft wird wieder das jüngste Quartal')
+        await bis(`document.getElementById('aktive-version')?.dataset.quartale === '4' && /_v02_/.test(document.getElementById('aktive-version')?.innerText ?? '')`, 'die gespeicherten Versionen sind nach dem Neustart wieder da, v02 aktiv')
+        pruefe(/geprüft wird 3\/2026/.test(await zeilen()), 'geprüft wird wieder das jüngste Quartal')
         pruefe(!(await text()).includes('Neuer EBM 1/2099'), 'ohne Angebot gibt es keine Update-Leiste')
         await bis(`/Neuer EBM geladen/.test(document.querySelector('.aktualisierung.ebm')?.innerText ?? '')`, 'nach dem Wechsel meldet das Programm den neuen EBM')
         await js(`document.getElementById('ebm-verstanden').click()`)
@@ -158,14 +168,23 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`!!document.getElementById('abrechnungen-speichern')`, 'die Einstellungen zeigen den Schalter für die Probeabrechnungen')
         await js(`document.getElementById('abrechnungen-speichern').click()`)
         await warte(500)
-        pruefe(!fs.existsSync(path.join(ordner, 'abrechnungen')), 'Abschalten löscht die gespeicherten Dateien')
+        pruefe(!fs.existsSync(path.join(ordner, 'pakete')), 'Abschalten löscht die gespeicherten Dateien')
         await knopf('Prüfung')
-        pruefe((await js(`document.querySelectorAll('.karte.dateien tbody tr').length`)) === 2 && (await text()).includes('werden nicht gespeichert'), 'die geladenen bleiben bis zum Schließen — und das Programm sagt es')
+        await bis(`document.getElementById('aktive-version')?.dataset.quartale === '4' && document.getElementById('wurzel').innerText.includes('werden nicht gespeichert')`, 'die Versionen bleiben bis zum Schließen — und das Programm sagt es')
+        // Wieder einschalten: Was nur im Arbeitsspeicher lag, kommt zurück auf die Platte — dann für Phase 3 wieder aus.
+        await knopf('Einstellungen')
+        await bis(`!!document.getElementById('abrechnungen-speichern')`, 'die Einstellungen sind wieder offen')
+        await js(`document.getElementById('abrechnungen-speichern').click()`)
+        await warte(700)
+        pruefe(bestand().pakete.length === 2 && abgelegt().length === 5, 'Einschalten legt die Versionen samt Dateien wieder auf die Platte')
+        await js(`document.getElementById('abrechnungen-speichern').click()`)
+        await warte(500)
+        pruefe(!fs.existsSync(path.join(ordner, 'pakete')), 'und Ausschalten nimmt sie wieder weg')
       }
 
       if (phase === 3) {
         await warte(600)
-        pruefe((await js(`document.querySelectorAll('.karte.dateien tbody tr').length`)) === 0, 'nach dem Abschalten ist beim nächsten Start nichts geladen')
+        pruefe((await js(`!document.getElementById('aktive-version')`)) && (await js(`!!document.getElementById('keine-version')`)), 'nach dem Abschalten ist beim nächsten Start nichts geladen')
         pruefe(!(await js(`!!document.querySelector('.aktualisierung.ebm')`)), 'der EBM-Hinweis kommt nicht wieder')
       }
     } catch (e) {

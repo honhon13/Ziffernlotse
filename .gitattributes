@@ -1,0 +1,5 @@
+# Was auf den Linux-Server kommt, behält LF — auch bei einem Checkout unter Windows.
+*.sh            text eol=lf
+deploy/**       text eol=lf
+Dockerfile      text eol=lf
+.dockerignore   text eol=lf

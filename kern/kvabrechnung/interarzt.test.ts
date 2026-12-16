@@ -29,7 +29,7 @@ describe('Dateiformat von InterARZT', () => {
   it('liest UTF-8 ohne BOM, ISO-8859-15 und UTF-8 mit BOM', () => {
     const text = baueTestdatei([schein(am('2026-10-05', '03003'), { name: 'Müßiggänger', vorname: 'Zoë' })])
     const utf8 = new TextEncoder().encode(text)
-    expect(leseKvdt(dekodiereKvdt(utf8)).namen.get('1')).toEqual({ name: 'Müßiggänger', vorname: 'Zoë' })
+    expect(leseKvdt(dekodiereKvdt(utf8)).namen.get('1')).toEqual({ name: 'Müßiggänger', vorname: 'Zoë', geburtsdatum: '1980-05-05' })
 
     const mitBom = new Uint8Array([0xef, 0xbb, 0xbf, ...utf8])
     expect(leseKvdt(dekodiereKvdt(mitBom)).faelle).toHaveLength(1)

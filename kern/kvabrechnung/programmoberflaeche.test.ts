@@ -11,33 +11,46 @@ describe('Einstellungen des Programms', () => {
 
   it('liest tolerant: Unbekanntes fällt weg, Fehlendes kommt aus dem Standard', () => {
     for (const unsinn of [null, undefined, 3, 'x', [], { reihenfolge: 'nein', ausgeblendet: 7, start: {}, schrift: 'riesig' }]) expect(leseEinstellungen(unsinn)).toEqual(standardeinstellungen())
-    // Eine ältere Datei kennt einen neuen Reiter noch nicht: Er kommt ans Ende. Ein abgeschaffter fällt weg.
+    // Eine ältere Datei kennt einen neuen Reiter noch nicht: Er kommt an seinen Platz im Standard. Ein abgeschaffter fällt weg.
     const alt = leseEinstellungen({ reihenfolge: ['ziffern', 'gibt-es-nicht', 'ziffern', 'pruefung'], ausgeblendet: ['gibt-es-nicht'], start: 'gibt-es-nicht' })
-    expect(alt.reihenfolge).toEqual(['ziffern', 'pruefung', 'regelwerk'])
+    expect(alt.reihenfolge).toEqual(['faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'dateiupload', 'pruefung', 'bilanz', 'regelwerk'])
     expect(alt.ausgeblendet).toEqual([])
-    expect(alt.start).toBe('ziffern')
+    expect(alt.start).toBe('pruefung')
+    // Die Reihenfolge vor diesem Release: Der Dateiupload steht vor der Prüfung.
+    // Die Vorhaltepauschale kommt nach der Prüfung dazu, vor die Zifferneingabe.
+    expect(leseEinstellungen({ reihenfolge: ['pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    // Fällig-Liste und Bilanz kommen in einer Datei von vor ihrem Release an ihren Platz: nach der Prüfung und vor das Regelwerk.
+    expect(leseEinstellungen({ reihenfolge: ['dateiupload', 'pruefung', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'regelwerk'] }).reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
+    expect(leseEinstellungen({ reihenfolge: ['regelwerk', 'ziffern'] }).reihenfolge).toEqual(['bilanz', 'regelwerk', 'dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern'])
     // Alles ausgeblendet gibt es nicht.
-    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['pruefung', 'ziffern', 'regelwerk'] }))).toHaveLength(3)
+    expect(sichtbareReiter(leseEinstellungen({ ausgeblendet: ['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'] }))).toHaveLength(8)
     // Ein ausgeblendeter Reiter kann nicht der feste Start sein.
-    expect(leseEinstellungen({ ausgeblendet: ['pruefung'], start: 'pruefung' }).start).toBe('ziffern')
+    expect(leseEinstellungen({ ausgeblendet: ['pruefung'], start: 'pruefung' }).start).toBe('dateiupload')
   })
 
   it('verschiebt Reiter und bleibt an den Rändern stehen', () => {
     let e = verschiebe(standardeinstellungen(), 'ziffern', -1)
-    expect(e.reihenfolge).toEqual(['ziffern', 'pruefung', 'regelwerk'])
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'ziffern', 'pruefzeiten', 'bilanz', 'regelwerk'])
+    for (let i = 0; i < 4; i++) e = verschiebe(e, 'ziffern', -1)
+    expect(e.reihenfolge).toEqual(['ziffern', 'dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'bilanz', 'regelwerk'])
     expect(verschiebe(e, 'ziffern', -1)).toBe(e)
-    e = verschiebe(e, 'ziffern', 1)
-    e = verschiebe(e, 'ziffern', 1)
-    expect(e.reihenfolge).toEqual(['pruefung', 'regelwerk', 'ziffern'])
+    for (let i = 0; i < 7; i++) e = verschiebe(e, 'ziffern', 1)
+    expect(e.reihenfolge).toEqual(['dateiupload', 'pruefung', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'bilanz', 'regelwerk', 'ziffern'])
     expect(verschiebe(e, 'ziffern', 1)).toBe(e)
   })
 
   it('blendet aus, aber nie den letzten Reiter', () => {
     let e = setzeSichtbar(standardeinstellungen(), 'pruefung', false)
-    expect(sichtbareReiter(e)).toEqual(['ziffern', 'regelwerk'])
+    expect(sichtbareReiter(e)).toEqual(['dateiupload', 'faellig', 'vorhaltepauschale', 'pruefzeiten', 'ziffern', 'bilanz', 'regelwerk'])
     // Der feste Startreiter weicht aus.
-    expect(e.start).toBe('ziffern')
+    expect(e.start).toBe('dateiupload')
     e = setzeSichtbar(e, 'regelwerk', false)
+    e = setzeSichtbar(e, 'dateiupload', false)
+    e = setzeSichtbar(e, 'vorhaltepauschale', false)
+    e = setzeSichtbar(e, 'pruefzeiten', false)
+    e = setzeSichtbar(e, 'faellig', false)
+    e = setzeSichtbar(e, 'bilanz', false)
     expect(setzeSichtbar(e, 'ziffern', false)).toBe(e)
     expect(sichtbareReiter(setzeSichtbar(e, 'pruefung', true))).toEqual(['pruefung', 'ziffern'])
   })
@@ -66,5 +79,18 @@ describe('Einstellungen des Programms', () => {
     expect(ebmWechsel('4/2026|01.10.2026', '4/2026', '15.11.2026')).toEqual({ bisher: '4/2026 (Fassung vom 01.10.2026)', jetzt: '4/2026 (Fassung vom 15.11.2026)' })
     expect(leseEinstellungen({ ebmGesehen: '4/2026|01.10.2026' }).ebmGesehen).toBe('4/2026|01.10.2026')
     expect(leseEinstellungen({ ebmGesehen: 7 }).ebmGesehen).toBeNull()
+    expect(leseEinstellungen({ neuerungGesehen: '2026-12-07-neuerungen' }).neuerungGesehen).toBe('2026-12-07-neuerungen')
+    expect(leseEinstellungen({ neuerungGesehen: ['x'] }).neuerungGesehen).toBeNull()
+  })
+
+  it('führt die Praxisangaben der Vorhaltepauschale — tolerant gelesen, in Grenzen', () => {
+    expect(standardeinstellungen().praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 2.5, bag: true, sprechzeiten: true } }).praxisangaben).toEqual({ hausaerzte: 2.5, bag: true, sprechzeiten: true })
+    // Auf halbe Stellen gerundet; außerhalb von 1 bis 50 gilt 1.
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 2.3 } }).praxisangaben.hausaerzte).toBe(2.5)
+    for (const falsch of [0, 0.5, 51, 'drei', null, -1]) expect(leseEinstellungen({ praxisangaben: { hausaerzte: falsch } }).praxisangaben.hausaerzte).toBe(1)
+    expect(leseEinstellungen({ praxisangaben: { bag: 'ja', sprechzeiten: 1 } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
+    const e = { ...standardeinstellungen(), praxisangaben: { hausaerzte: 3, bag: true, sprechzeiten: false } }
+    expect(leseEinstellungen(JSON.parse(JSON.stringify(e)))).toEqual(e)
   })
 })

@@ -9,12 +9,12 @@
   "scripts": {
     "bauen": "node bauen.mjs",
     "start": "node bauen.mjs && electron .",
-    "paket:win": "node bauen.mjs && electron-builder --win nsis --x64 --publish never",
+    "paket:win": "node bauen.mjs && node nsis-korrektur.mjs && electron-builder --win nsis --x64 --publish never",
     "paket:mac": "node bauen.mjs && electron-builder --mac dir --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.5.0",
-    "electron-builder": "25.1.8",
+    "electron-builder": "26.18.0",
     "esbuild": "0.24.0"
   },
   "build": {
@@ -24,16 +24,34 @@
       "main.cjs",
       "aktualisierung.cjs",
       "dienste.cjs",
+      "datenort.cjs",
+      "tresor.cjs",
+      "konto.cjs",
       "lizenz.cjs",
+      "pakete.cjs",
+      "ki-lokal.cjs",
+      "ki-motor.cjs",
       "preload.cjs",
       "erzeugt/**/*",
-      "app/**/*"
+      "app/**/*",
+      "!node_modules/node-llama-cpp/bins/**/*",
+      "node_modules/node-llama-cpp/bins/${os}-${arch}*/**/*",
+      "!node_modules/node-llama-cpp/llama/localBuilds/**/*",
+      "node_modules/node-llama-cpp/llama/localBuilds/${os}-${arch}*/**/*",
+      "!node_modules/@node-llama-cpp/*/bins/**/*",
+      "node_modules/@node-llama-cpp/${os}-${arch}*/bins/**/*",
+      "!node_modules/@node-llama-cpp/*cuda*/**/*"
     ],
     "directories": {
       "output": "ausgabe",
       "buildResources": "build"
     },
     "asar": true,
+    "asarUnpack": [
+      "node_modules/node-llama-cpp/bins",
+      "node_modules/node-llama-cpp/llama/localBuilds",
+      "node_modules/@node-llama-cpp/*"
+    ],
     "win": {
       "icon": "build/icon.png",
       "artifactName": "Ziffernlotse-Setup.exe"
@@ -43,6 +61,7 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
+      "deleteAppDataOnUninstall": true,
       "shortcutName": "Ziffernlotse",
       "language": "1031"
     },
@@ -52,5 +71,8 @@
       "identity": null,
       "target": "dir"
     }
+  },
+  "dependencies": {
+    "node-llama-cpp": "3.22.4"
   }
 }

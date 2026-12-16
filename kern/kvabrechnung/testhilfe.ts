@@ -17,6 +17,8 @@ export interface Testleistung {
   charge?: boolean
   /** Schreibt Feld 5006 (Uhrzeit, `HHMM`). */
   uhrzeit?: string
+  /** Arztnummer in Feld 5099; ohne Angabe 999999900. */
+  lanr?: string
 }
 
 export interface Testschein {
@@ -45,8 +47,10 @@ function feld(kennung: string, inhalt: string): string {
 const kompakt = (datum: string) => datum.replaceAll('-', '')
 
 /** Baut den Text einer .CON-Datei aus den angegebenen Scheinen. */
-export function baueTestdatei(scheine: readonly Testschein[]): string {
+export function baueTestdatei(scheine: readonly Testschein[], aerzte: readonly (readonly [string, string, string])[] = []): string {
   let text = feld('8000', 'con0') + feld('9103', '20260101') + feld('8000', 'besa') + feld('0201', '999999900')
+  // Ärzte der Betriebsstätte: [LANR, Vorname, Name] in den Feldern 0212, 0220, 0221.
+  for (const [lanr, vorname, name] of aerzte) text += feld('0212', lanr) + feld('0220', vorname) + feld('0221', name)
   text += feld('8000', 'adt0')
 
   for (const s of scheine) {
@@ -72,7 +76,7 @@ export function baueTestdatei(scheine: readonly Testschein[]): string {
       }
       text += feld('5001', l.gop)
       // Wie InterARZT: Betriebsstätte und Arztnummer an jeder Leistung.
-      text += feld('5098', '999999900') + feld('5099', '999999900')
+      text += feld('5098', '999999900') + feld('5099', l.lanr ?? '999999900')
       if (l.vermittelt) text += feld('5003', '999999901')
       if (l.charge) text += feld('5010', 'TEST0001')
       if (l.uhrzeit) text += feld('5006', l.uhrzeit)

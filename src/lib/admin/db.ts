@@ -4,20 +4,22 @@ import { SCHEMA } from './schema'
 /**
  * Die Datenbank des Adminbereichs — Postgres.
  *
- *   DATABASE_URL   Verbindung zu Postgres (bei Vercel: Storage → Neon anlegen
- *                  und mit dem Projekt verbinden; die Variable setzt Vercel
- *                  dann selbst). `POSTGRES_URL` wird ebenso gelesen.
+ *   DATABASE_URL   Verbindung zu Postgres (auf dem Server setzt sie
+ *                  deploy/docker-compose.yml). `POSTGRES_URL` wird ebenso gelesen.
  *
- * Ohne Variable, und nur außerhalb von Vercel, läuft eine eingebaute
- * Postgres (PGlite) mit Dateien unter `.daten/` — zum Entwickeln, ohne etwas
- * einzurichten. Auf Vercel ohne Variable ist die Datenbank „nicht
- * eingerichtet": Der Adminbereich sagt das, und Webhook, Download und
- * KI-Frage laufen weiter wie bisher, nur ohne Erfassung.
+ * Ohne Variable, und nur beim Entwickeln (`npm run dev`, Tests), läuft eine
+ * eingebaute Postgres (PGlite) mit Dateien unter `.daten/` — ohne etwas
+ * einzurichten. Im Betrieb (`NODE_ENV=production`, wie im Container auf dem
+ * Server) ohne Variable ist die Datenbank „nicht
+ * eingerichtet": Der Adminbereich sagt das, `/api/gesund` meldet 503, und
+ * Webhook, Download und KI-Frage laufen weiter, nur ohne Erfassung. So landen
+ * Kundendaten nie still in einem Ordner, den niemand sichert.
+ * `ZL_EINGEBAUTE_DB=1` erlaubt die eingebaute trotzdem (`next start` zum Ausprobieren).
  *
  * Die Tabellen legt der erste Zugriff selbst an (`schema.ts`).
  */
 
-export type Wert = string | number | boolean | null | Date
+export type Wert = string | number | boolean | null | Date | Uint8Array
 export interface Datenbank {
   abfrage<T = Record<string, unknown>>(sql: string, werte?: Wert[]): Promise<T[]>
   ausfuehren(sql: string): Promise<void>
@@ -25,9 +27,15 @@ export interface Datenbank {
 
 const adresse = () => process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim() || ''
 
+/** Darf ohne `DATABASE_URL` die eingebaute Entwicklungsdatenbank laufen? */
+export function eingebauteErlaubt(umgebung: Record<string, string | undefined> = process.env): boolean {
+  if (umgebung.NODE_ENV === 'production') return umgebung.ZL_EINGEBAUTE_DB === '1'
+  return true
+}
+
 /** Ist eine Datenbank verfügbar (eingerichtet oder lokal eingebaut)? */
 export function datenbankEingerichtet(): boolean {
-  return ersatz !== null || adresse() !== '' || !process.env.VERCEL
+  return ersatz !== null || adresse() !== '' || eingebauteErlaubt()
 }
 
 let ersatz: Datenbank | null = null
@@ -53,7 +61,7 @@ async function verbinde(): Promise<Datenbank> {
       },
     }
   }
-  if (process.env.VERCEL) throw new Error('Keine Datenbank eingerichtet (DATABASE_URL).')
+  if (!eingebauteErlaubt()) throw new Error('Keine Datenbank eingerichtet (DATABASE_URL).')
   return eingebaut('.daten/admin')
 }
 

@@ -1,80 +1,100 @@
 /**
- * Die Tarife — Basis und Pro — an EINER Stelle.
+ * Die Lizenz — es gibt seit Dezember 2026 nur noch EINE, die alles enthält.
  *
- * Website, AGB, Programm und das Werkzeug zum Ausstellen lesen von hier. Ein
- * Tarif ist nichts anderes als eine Lizenz mit bestimmten Zusätzen
- * (`MERKMALE` in `lizenzstand.ts`): Pro ist Basis mit dem Zusatz „ki". Darum
- * braucht der Lizenzschlüssel kein eigenes Feld für den Tarif, und Schlüssel,
- * die vor den Tarifen ausgestellt wurden, gelten unverändert weiter.
+ * Website, AGB, Programm und das Werkzeug zum Ausstellen lesen von hier. Was
+ * eine Lizenz freischaltet, steht als Zusätze im Schlüssel (`MERKMALE` in
+ * `lizenzstand.ts`); die eine Lizenz enthält alle Zusätze. Darum braucht der
+ * Lizenzschlüssel kein eigenes Feld für den Tarif, und Schlüssel, die vorher
+ * ausgestellt wurden, gelten unverändert weiter.
  *
- * Preise sind Nettopreise je Praxis und Monat; das Produkt richtet sich an
+ * Früher gab es Basis (50 €) und Pro (80 €, mit KI-Frage). In der Datenbank
+ * des Adminbereichs stehen an alten Lizenzen und Zahlungen noch die Kennungen
+ * `basis` und `pro`; `tarifName` macht daraus einen lesbaren Namen. Neue
+ * Lizenzen tragen `lizenz`.
+ *
+ * Preise sind Nettopreise je Ärztin oder Arzt (ein Login, eine Lizenz) und Monat; das Produkt richtet sich an
  * Praxen, nicht an Verbraucher. Abgerechnet wird JÄHRLICH im Voraus
- * (`preisJahr`): Eine Lizenz gilt ein Jahr, ein Schlüssel je Jahr. So muss
- * die Praxis nur einmal im Jahr einen neuen Schlüssel eintragen, und das
- * Programm braucht für die Lizenz weiterhin keine Verbindung.
+ * (`preisJahr`): Eine Lizenz gilt ein Jahr, ein Schlüssel je Jahr.
  */
 
 import type { Merkmal } from './lizenzstand'
 
-export type TarifId = 'basis' | 'pro'
+export type TarifId = 'lizenz'
 
 export interface Tarif {
   id: TarifId
   name: string
-  /** Euro je Praxis und Monat, netto. */
+  /** Euro je Ärztin oder Arzt (Login) und Monat, netto. */
   preisMonat: number
-  /** Zusätze, die eine Lizenz dieses Tarifs enthält. */
+  /** Zusätze, die die Lizenz enthält. */
   merkmale: readonly Merkmal[]
-  /** Ein Satz, für wen der Tarif gedacht ist. */
+  /** Ein Satz, für wen die Lizenz gedacht ist. */
   fuer: string
   leistungen: readonly string[]
 }
 
-const GEMEINSAM = [
-  'Prüfung der Probeabrechnung (.CON) mit allen Regeln',
-  'Zifferneingabe mit Zeitprofil nach den Prüfzeiten des EBM',
-  'Alle Updates — neue EBM-Fassungen und neue Regeln',
-  'Arbeitet ohne Verbindung: Abrechnungsdaten bleiben auf dem Rechner',
-] as const
+export const LIZENZ: Tarif = {
+  id: 'lizenz',
+  name: 'Ziffernlotse',
+  preisMonat: 99,
+  merkmale: ['ki'],
+  fuer: 'Eine Lizenz mit allem je Ärztin oder Arzt — jedes Login mit eigenen, getrennten Daten, ohne Zusatzpakete.',
+  leistungen: [
+    'Prüfung der Probeabrechnung (.CON) mit allen Regeln',
+    'CON-Pakete in Versionen: hochladen, aktivieren und vergleichen',
+    'Vorhaltepauschale: die zehn Kriterien je Quartal (KV Westfalen-Lippe)',
+    'Prüfzeiten GKV: Tages- und Quartalsprofil je Arzt',
+    'Zifferneingabe mit Tagesprofil aus den CON-Dateien',
+    'Fällig-Liste: was bei welchem Patienten beim nächsten Besuch ansteht',
+    'Bilanz: was die Hinweise im Quartal gebracht haben, in Euro',
+    'KI-Lotse in der Zifferneingabe: erklärt Vorschläge und beantwortet Fragen — läuft auf dem Rechner, ohne Cloud',
+    'Alle Updates — neue EBM-Fassungen und neue Regeln',
+    'Arbeitet ohne Verbindung: Abrechnungsdaten bleiben auf dem Rechner',
+  ],
+}
 
-export const TARIFE: readonly Tarif[] = [
-  {
-    id: 'basis',
-    name: 'Basis',
-    preisMonat: 50,
-    merkmale: [],
-    fuer: 'Die Prüfung der Probeabrechnung — vollständig auf dem Rechner der Praxis.',
-    leistungen: GEMEINSAM,
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    preisMonat: 80,
-    merkmale: ['ki'],
-    fuer: 'Alles aus Basis, dazu die KI-Frage für Fälle, bei denen die passende Ziffer nicht auf der Hand liegt.',
-    leistungen: [
-      'Alles aus Basis',
-      'KI-Frage: einen Fall in eigenen Worten beschreiben, Ziffernvorschläge mit Fundstelle im EBM erhalten',
-      'Auf Wunsch eine gründlichere Antwort für knifflige Fälle',
-      'Nur der getippte Text geht hinaus, nur auf Knopfdruck — nie die Probeabrechnung',
-    ],
-  },
-]
+/** Alle Tarife, die man heute kaufen kann — genau einer. */
+export const TARIFE: readonly Tarif[] = [LIZENZ]
 
 /** Abrechnungszeitraum in Monaten — ein Jahr. */
 export const ABRECHNUNG_MONATE = 12
 
 /** Euro je Jahr, netto — so viel wird je Abrechnung fällig. */
-export const preisJahr = (t: Tarif): number => t.preisMonat * ABRECHNUNG_MONATE
+export const preisJahr = (t: Tarif = LIZENZ): number => t.preisMonat * ABRECHNUNG_MONATE
 
-export const tarif = (id: TarifId): Tarif => TARIFE.find((t) => t.id === id)!
+/**
+ * Der Tarif zu einer gespeicherten Kennung. Es gibt nur noch die eine Lizenz;
+ * alte Kennungen (`basis`, `pro`) ergeben ebenfalls sie.
+ */
+export const tarif = (_id?: string | null): Tarif => LIZENZ
 
-/** Welcher Tarif zu den Zusätzen einer Lizenz gehört: Pro, sobald die KI enthalten ist. */
-export function tarifVon(merkmale: readonly string[]): Tarif {
-  return merkmale.includes('ki') ? tarif('pro') : tarif('basis')
+/**
+ * Die Merkmale im Schlüssel einer gespeicherten Lizenz: die des Tarifs, bei einer
+ * Testlizenz (Quelle `test`) dazu `test` — dann endet sie ohne Kulanzfrist.
+ */
+export const merkmaleVon = (l: { tarif: string; quelle: string }): Merkmal[] => [...tarif(l.tarif).merkmale, ...(l.quelle === 'test' ? (['test'] as const) : [])]
+
+/** Welcher Tarif zu den Zusätzen einer Lizenz gehört — immer die eine Lizenz. */
+export function tarifVon(_merkmale: readonly string[]): Tarif {
+  return LIZENZ
 }
 
-/** „50 €" — ohne Nachkommastellen, wenn es keine gibt. */
+/** Kennung, wie sie an Lizenzen und Zahlungen gespeichert wird — auch die alten. */
+export type GespeicherterTarif = TarifId | 'basis' | 'pro'
+
+/** Kennungen aus der Zeit vor der Umstellung, wie sie in der Datenbank stehen. */
+export const ALTE_TARIFE: Readonly<Record<string, { name: string; preisMonat: number }>> = {
+  basis: { name: 'Basis (bis 12/2026)', preisMonat: 50 },
+  pro: { name: 'Pro (bis 12/2026)', preisMonat: 80 },
+}
+
+/** Lesbarer Name zu einer gespeicherten Kennung, auch für alte Lizenzen. */
+export const tarifName = (id: string | null | undefined): string => (id && ALTE_TARIFE[id] ? ALTE_TARIFE[id].name : LIZENZ.name)
+
+/** Monatspreis (netto, Euro) zu einer gespeicherten Kennung: alte Abos laufen zu ihrem alten Preis weiter. */
+export const preisMonatVon = (id: string | null | undefined): number => (id && ALTE_TARIFE[id] ? ALTE_TARIFE[id].preisMonat : LIZENZ.preisMonat)
+
+/** „99 €" — ohne Nachkommastellen, wenn es keine gibt. */
 export function preistext(euro: number): string {
   return `${euro.toLocaleString('de-DE', { minimumFractionDigits: Number.isInteger(euro) ? 0 : 2, maximumFractionDigits: 2 })} €`
 }

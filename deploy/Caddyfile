@@ -1,0 +1,76 @@
+# Caddy vor Prod und Staging. Zertifikate (Let's Encrypt) holt und erneuert Caddy selbst.
+# Die Werte in {$…} kommen aus /opt/ziffernlotse/.env (über docker-compose.yml).
+#
+# ── Was Caddy an den Dienst weitergibt ──────────────────────────────────────
+# X-Forwarded-For setzt Caddy selbst auf die Adresse des Besuchers und
+# verwirft, was ein Besucher mitschickt (kein „trusted_proxies" eingestellt).
+# Darauf zählen die Bremsen des Dienstes (Anmeldung, Meldungen, Testanmeldung).
+# Steht später Cloudflare davor, muss Caddy dessen Adressen vertrauen — sonst
+# zählt alles unter der Adresse von Cloudflare (docs/betrieb.md, Abschnitt 2).
+#
+# X-Land: das Land für die Download-Zählung. Ohne Cloudflare gibt es keine
+# Quelle dafür; die Köpfe werden entfernt, damit niemand die Zählung verfälscht.
+# Mit Cloudflare: `header_up X-Land {http.request.header.Cf-Ipcountry}`.
+
+{
+	email {$ACME_EMAIL}
+}
+
+(dienst) {
+	encode zstd gzip
+	header -Server
+}
+
+# Das Sprachmodell des KI-Lotsen (rund 3,1 GB) liefert Caddy selbst aus dem
+# Ordner /opt/ziffernlotse/modelle aus (deploy/modell-holen.sh legt es dorthin) —
+# so lädt das Programm es aus der EU statt von Hugging Face. Range-Anfragen
+# (fortgesetzter Download) kann file_server von selbst. Kein Zugriffsprotokoll.
+(modelle) {
+	handle_path /modelle/* {
+		root * /srv/modelle
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+}
+
+(koepfe) {
+	header_up -X-Land
+	header_up -Cf-Ipcountry
+}
+
+{$DOMAIN_PROD} {
+	import dienst
+	header Strict-Transport-Security "max-age=31536000"
+	import modelle
+	handle {
+		reverse_proxy prod:3000 {
+			import koepfe
+		}
+	}
+}
+
+# www.<name>.<endung> → <name>.<endung>, Pfad und Anfrage bleiben erhalten.
+{$DOMAIN_WWW} {
+	redir https://{labels.1}.{labels.0}{uri} permanent
+}
+
+# Staging: hinter einem Passwort — bis auf /api/* und /modelle/*, denn dorthin
+# fragen das Staging-Programm (Update, Anmeldung, Meldung, Sprachmodell) und die
+# Paddle-Sandbox (Webhook). Die Routen dort prüfen selbst, was sie annehmen.
+{$DOMAIN_STAGING} {
+	import dienst
+	header X-Robots-Tag "noindex, nofollow"
+
+	@geschuetzt not path /api/* /modelle/*
+	basic_auth @geschuetzt {
+		{$STAGING_BENUTZER} {$STAGING_PASSWORT_HASH}
+	}
+
+	import modelle
+	handle {
+		reverse_proxy staging:3000 {
+			import koepfe
+		}
+	}
+}

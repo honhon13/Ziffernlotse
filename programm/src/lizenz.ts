@@ -1,31 +1,27 @@
-import { KULANZTAGE, TESTTAGE } from '../../kern/produkt/lizenzstand'
+import { KULANZTAGE } from '../../kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '../../kern/produkt/marke'
 import { tarif } from '../../kern/produkt/tarife'
 import { FACHGRUPPEN, PRAXISSOFTWARE, REGIONEN, praxissoftware, type Profil } from '../../kern/produkt/regionen'
 import type { Programmeinstellungen } from '../../kern/kvabrechnung/programmoberflaeche'
 import type { Lizenzauskunft } from './bruecke'
 import { h } from './dom'
+import { k as konto, kontoabschnitt, ladeKonto, oeffneAnmeldung } from './konto'
 
 /**
  * Lizenz und Einrichtung im Fenster.
  *
  * Das Fenster kennt den Lizenzschlüssel nicht — nur, was gilt
- * (`Lizenzauskunft`). Eingetragen und geprüft wird im Hauptprozess, ohne
- * Verbindung nach außen (`programm/lizenz.cjs`).
+ * (`Lizenzauskunft`). Lizenz, Tarif, Laufzeit und KV-Bezirk verwaltet der
+ * Anbieter im Admin-Bereich; der Schlüssel kommt über das Kundenkonto
+ * (`programm/konto.cjs`) und wird im Hauptprozess ohne Verbindung geprüft
+ * (`programm/lizenz.cjs`). Eintragen lässt er sich nicht.
  *
- * Gesperrt (Testzeitraum vorbei, Lizenz abgelaufen) sind Prüfung und
- * Zifferneingabe. Regelwerk und Einstellungen bleiben offen: Dort lässt sich
- * die Lizenz eintragen, und dort lassen sich die gespeicherten Daten löschen.
+ * Gesperrt (Lizenz abgelaufen) sind Prüfung und Zifferneingabe. Regelwerk und
+ * Einstellungen bleiben offen: Dort lassen sich die gespeicherten Daten löschen.
  */
 
 export const l = {
   stand: null as Lizenzauskunft | null,
-  eingabe: '',
-  meldung: null as string | null,
-  laeuft: false,
-  entfernenFrage: false,
-  kiAuskunft: null as { gut: boolean; text: string } | null,
-  kiPrueft: false,
 }
 
 export async function ladeLizenz(): Promise<void> {
@@ -38,8 +34,6 @@ export async function ladeLizenz(): Promise<void> {
 
 /** Prüfung und Zifferneingabe sind gesperrt. Ohne Hauptprozess (Entwicklung im Browser) nie. */
 export const gesperrt = (): boolean => l.stand?.gesperrt === true
-/** Die KI-Frage steht zur Verfügung: Die Lizenz enthält sie, und dieser Bau kennt einen Dienst. */
-export const kiFrei = (): boolean => l.stand?.ki === true && l.stand.dienst
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 const tage = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`)
@@ -63,35 +57,73 @@ export function lizenzleiste(oeffne: () => void): HTMLElement | null {
   let text = ''
   if (s.zustand === 'kulanz') {
     titel = `Die Lizenz ist am ${TT_MM_JJJJ(s.bis!)} abgelaufen`
-    text = `${PRODUKTNAME} bleibt noch ${tage(s.tage)} nutzbar. Bitte den Schlüssel der Verlängerung eintragen.`
-  } else if (s.zustand === 'test' && s.tage <= 7) {
+    text = `${PRODUKTNAME} bleibt noch ${tage(s.tage)} nutzbar. Die Verlängerung kommt von selbst, sobald der Anbieter sie eingetragen hat.`
+  } else if (s.zustand === 'test' && s.tage <= 3) {
     titel = `Der Testzeitraum endet in ${s.tage === 1 ? 'einem Tag' : `${s.tage} Tagen`}`
-    text = 'Danach sind Prüfung und Zifferneingabe gesperrt, bis eine Lizenz eingetragen ist.'
+    text = 'Danach sind Prüfung und Zifferneingabe gesperrt, bis eine Lizenz da ist.'
   } else if (s.zustand === 'aktiv' && s.tage <= 14) {
     titel = `Die Lizenz läuft am ${TT_MM_JJJJ(s.bis!)} ab`
-    text = `Danach bleibt ${PRODUKTNAME} noch ${KULANZTAGE} Tage nutzbar.`
+    text = `Danach bleibt ${PRODUKTNAME} noch ${KULANZTAGE} Tage nutzbar. Verlängert der Anbieter, kommt die neue Lizenz von selbst.`
   }
   if (!titel) return null
   return h('div', { class: 'aktualisierung lizenzhinweis', role: 'status' }, h('div', {}, h('strong', {}, titel), text), h('button', { class: 'knopf', click: oeffne }, 'Zur Lizenz'))
 }
 
 /** Was statt Prüfung und Zifferneingabe steht, wenn gesperrt ist. */
-export function sperrseite(oeffne: () => void): HTMLElement {
+export function sperrseite(oeffne: () => void, zeichne: (fokus?: string) => void): HTMLElement {
   const s = l.stand!
   const abgelaufen = s.zustand === 'abgelaufen'
+  // Testlizenz des Kontos ist abgelaufen (ohne Lizenz endet ein Test ohne Datum).
+  const testVorbei = s.zustand === 'testende' && s.bis !== null
+  const angemeldet = konto.stand?.angemeldet === true
   return h(
     'section',
     { class: 'karte sperre' },
-    h('h2', {}, abgelaufen ? 'Die Lizenz ist abgelaufen' : 'Der Testzeitraum ist beendet'),
+    h('h2', {}, abgelaufen ? 'Die Lizenz ist abgelaufen' : testVorbei ? 'Der Testzeitraum ist beendet' : 'Keine Lizenz'),
     h(
       'p',
       {},
       abgelaufen
-        ? `Die Lizenz für „${s.kunde}“ galt bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis der Schlüssel der Verlängerung eingetragen ist.`
-        : `${PRODUKTNAME} lässt sich ${TESTTAGE} Tage kostenlos nutzen. Diese Zeit ist vorbei: Prüfung und Zifferneingabe sind gesperrt, bis eine Lizenz eingetragen ist.`
+        ? `Die Lizenz für „${s.kunde}“ galt bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis der Anbieter verlängert — die neue Lizenz kommt dann von selbst.`
+        : testVorbei
+          ? `Der Test für „${s.kunde}“ lief bis zum ${TT_MM_JJJJ(s.bis!)}. Prüfung und Zifferneingabe sind gesperrt, bis eine Lizenz da ist — nach dem Kauf kommt sie von selbst, Ihre Zugangsdaten bleiben dieselben.`
+          : `Zu diesem Rechner gehört keine gültige Lizenz. Bitte melden Sie sich mit den Zugangsdaten vom Anbieter an.`
     ),
     h('p', { class: 'hinweis' }, 'Ihre Daten sind unverändert auf diesem Rechner: die Einträge der Zifferneingabe, die Erledigt-Haken und gespeicherte Probeabrechnungen. In den Einstellungen lassen sie sich ansehen (Datenordner) und löschen.'),
-    h('div', { class: 'leiste unten' }, h('button', { class: 'knopf haupt', click: oeffne }, 'Lizenz eintragen'))
+    h(
+      'div',
+      { class: 'leiste unten' },
+      angemeldet
+        ? h(
+            'button',
+            {
+              id: 'sperre-abgleichen',
+              class: 'knopf haupt',
+              click: () => {
+                void (window.ziffernlotse?.konto.abgleichen() ?? Promise.resolve({ erreicht: false }))
+                  .catch(() => ({ erreicht: false }))
+                  .then(() => Promise.all([ladeLizenz(), ladeKonto()]))
+                  .then(() => zeichne())
+              },
+            },
+            'Jetzt abgleichen'
+          )
+        : konto.stand?.dienst
+          ? h(
+              'button',
+              {
+                id: 'sperre-anmelden',
+                class: 'knopf haupt',
+                click: () => {
+                  oeffneAnmeldung()
+                  zeichne('anmeldung-email')
+                },
+              },
+              'Anmelden'
+            )
+          : null,
+      h('button', { class: 'knopf', click: oeffne }, 'Zur Lizenz')
+    )
   )
 }
 
@@ -103,8 +135,14 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     karte.append(h('p', { class: 'hinweis' }, 'Die Lizenz lässt sich in dieser Umgebung nicht prüfen.'))
     return karte
   }
-  karte.append(h('p', { class: 'hinweis' }, `Die Lizenz wird auf diesem Rechner geprüft — ${PRODUKTNAME} meldet sich dafür nirgends. Ohne Lizenz läuft das Programm ${TESTTAGE} Tage zum Testen.`))
-  karte.append(h('p', { class: s.gesperrt ? 'fehler flach' : s.zustand === 'aktiv' ? 'erfolg flach' : 'vorschau flach', role: 'status' }, s.text))
+  karte.append(
+    h(
+      'p',
+      { class: 'hinweis' },
+      `Lizenz, Tarif, Laufzeit und KV-Bezirk verwaltet der Anbieter. ${PRODUKTNAME} holt sie über Ihr Kundenkonto und prüft sie auf diesem Rechner — ohne Internet gilt die Lizenz bis zu ihrem Datum. Ändern lässt sich hier nichts; bei Fragen wenden Sie sich bitte an den Anbieter.`
+    )
+  )
+  karte.append(h('p', { class: s.gesperrt ? 'fehler flach' : s.zustand === 'aktiv' ? 'erfolg flach' : 'vorschau flach', role: 'status' }, s.nr ? s.text : konto.stand?.angemeldet ? s.text : 'Noch nicht angemeldet'))
 
   if (s.nr) {
     karte.append(
@@ -115,156 +153,42 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
         h('dd', {}, s.kunde ?? ''),
         h('dt', {}, 'Lizenznummer'),
         h('dd', {}, s.nr),
-        h('dt', {}, 'Tarif'),
+        h('dt', {}, 'Lizenz'),
         h('dd', {}, s.tarif ? tarif(s.tarif).name : ''),
         h('dt', {}, 'Gültig bis'),
         h('dd', {}, TT_MM_JJJJ(s.bis!)),
-        h('dt', {}, 'KI-Frage'),
-        h('dd', {}, s.ki ? (s.dienst ? 'enthalten' : 'enthalten — in dieser Fassung des Programms aber ohne Dienst') : s.zustand === 'aktiv' ? `nicht enthalten (nur im Tarif ${tarif('pro').name})` : 'ruht, bis die Lizenz verlängert ist')
+        h('dt', {}, 'KI-Lotse'),
+        h('dd', {}, 'enthalten — läuft auf diesem Rechner (Zifferneingabe)')
       )
     )
   } else if (s.unpassend) {
-    karte.append(h('p', { class: 'warnung' }, 'Es ist ein Lizenzschlüssel eingetragen, der hier nicht gilt: Er gehört zu einem anderen KV-Bezirk oder ist mit einem Schlüssel unterschrieben, den diese Fassung nicht mehr kennt.'))
+    karte.append(h('p', { class: 'warnung' }, 'Die Lizenz vom Anbieter gilt hier nicht: Sie gehört zu einem anderen KV-Bezirk oder ist mit einem Schlüssel unterschrieben, den diese Fassung nicht mehr kennt. Bitte „Jetzt abgleichen“ — hilft das nicht, das Programm aktualisieren.'))
   }
 
   if (!s.annahme) {
-    karte.append(h('p', { class: 'warnung' }, 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Sobald eine neuere erscheint, lässt sich hier der Schlüssel eintragen.'))
+    karte.append(h('p', { class: 'warnung' }, 'Diese Fassung des Programms nimmt noch keine Lizenzen an. Bitte das Programm aktualisieren.'))
     return karte
   }
 
-  const trage = async () => {
-    const bruecke = window.ziffernlotse
-    if (!bruecke || l.laeuft) return
-    l.laeuft = true
-    l.meldung = null
-    try {
-      const antwort = await bruecke.lizenz.setze(l.eingabe)
-      if (antwort.ok) {
-        l.stand = antwort.stand
-        l.eingabe = ''
-        l.kiAuskunft = null
-      } else l.meldung = antwort.meldung
-    } catch {
-      l.meldung = 'Die Lizenz ließ sich nicht prüfen.'
-    }
-    l.laeuft = false
-    zeichne(l.meldung ? 'lizenz-eingabe' : undefined)
-  }
+  // Kundenkonto: angemeldet als …, abgleichen, sperren, abmelden — oder der Weg zur Anmeldung.
+  const kontoTeil = kontoabschnitt(zeichne, () => {
+    void Promise.all([ladeLizenz(), ladeKonto()]).then(() => zeichne())
+  })
+  if (kontoTeil) karte.append(kontoTeil)
 
-  karte.append(
-    h('label', { class: 'beschriftung', for: 'lizenz-eingabe' }, s.nr ? 'Neuen Lizenzschlüssel eintragen (Verlängerung)' : 'Lizenzschlüssel'),
-    h('textarea', {
-      id: 'lizenz-eingabe',
-      class: 'code lizenzfeld',
-      rows: 3,
-      placeholder: 'ZL1-…',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      input: (ereignis) => {
-        l.eingabe = (ereignis.target as HTMLTextAreaElement).value
-        const knopf = document.getElementById('lizenz-eintragen') as HTMLButtonElement | null
-        if (knopf) knopf.disabled = l.eingabe.trim() === ''
-      },
-    }),
-    h('p', { class: 'fuss' }, 'Den Schlüssel vollständig einfügen (Strg+V bzw. ⌘V) — von „ZL1-“ bis zum letzten Zeichen. Zeilenumbrüche stören nicht.'),
-    h(
-      'div',
-      { class: 'leiste unten' },
-      h('button', { id: 'lizenz-eintragen', class: 'knopf haupt', disabled: l.laeuft || l.eingabe.trim() === '', click: () => void trage() }, l.laeuft ? 'Prüfe …' : 'Lizenz eintragen'),
-      s.ki && s.dienst
-        ? h(
-            'button',
-            {
-              id: 'ki-pruefen',
-              class: 'knopf',
-              disabled: l.kiPrueft,
-              click: () => {
-                l.kiPrueft = true
-                zeichne()
-                void (window.ziffernlotse?.lizenz.pruefeKi() ?? Promise.resolve({ ok: false, meldung: 'Nicht verfügbar.' }))
-                  .catch(() => ({ ok: false, meldung: 'Der Dienst ließ sich nicht fragen.' }) as { ok: boolean; meldung?: string; eingerichtet?: boolean })
-                  .then((antwort) => {
-                    l.kiPrueft = false
-                    l.kiAuskunft = antwort.ok
-                      ? antwort.eingerichtet === false
-                        ? { gut: false, text: 'Der Dienst nimmt die Lizenz an, die KI ist dort aber noch nicht eingerichtet.' }
-                        : { gut: true, text: 'Der Dienst nimmt die Lizenz an. Die KI-Frage steht in der Zifferneingabe bereit.' }
-                      : { gut: false, text: antwort.meldung ?? 'Der Dienst nimmt die Lizenz nicht an.' }
-                    zeichne('ki-pruefen')
-                  })
-              },
-            },
-            l.kiPrueft ? 'Frage den Dienst …' : 'KI-Verbindung prüfen'
-          )
-        : null,
-      s.nr || s.unpassend
-        ? l.entfernenFrage
-          ? null
-          : h(
-              'button',
-              {
-                id: 'lizenz-entfernen',
-                class: 'knopf',
-                click: () => {
-                  l.entfernenFrage = true
-                  zeichne('lizenz-entfernen-ja')
-                },
-              },
-              'Lizenz von diesem Rechner entfernen'
-            )
-        : null
-    )
-  )
-  // Der Text des Feldes wird gesetzt, nicht als Attribut geschrieben.
-  ;(karte.querySelector('#lizenz-eingabe') as HTMLTextAreaElement).value = l.eingabe
-  if (l.entfernenFrage) {
-    karte.append(
-      h(
-        'div',
-        { class: 'leiste unten rueckfrage' },
-        h('span', {}, 'Die Lizenz von diesem Rechner entfernen? Der Schlüssel selbst bleibt gültig und lässt sich wieder eintragen.'),
-        h(
-          'button',
-          {
-            id: 'lizenz-entfernen-ja',
-            class: 'knopf gefahr',
-            click: () => {
-              void window.ziffernlotse?.lizenz.entferne().then((antwort) => {
-                l.stand = antwort.stand
-                l.entfernenFrage = false
-                l.kiAuskunft = null
-                zeichne()
-              })
-            },
-          },
-          'Ja, entfernen'
-        ),
-        h(
-          'button',
-          {
-            class: 'knopf',
-            click: () => {
-              l.entfernenFrage = false
-              zeichne('lizenz-entfernen')
-            },
-          },
-          'Abbrechen'
-        )
-      )
-    )
-  }
-  if (l.meldung) karte.append(h('p', { class: 'fehler', role: 'alert' }, l.meldung))
-  if (l.kiAuskunft) karte.append(h('p', { class: l.kiAuskunft.gut ? 'erfolg' : 'warnung', role: 'status' }, l.kiAuskunft.text))
   return karte
 }
 
 // ── Praxis: KV-Bezirk, Fachgruppe, Praxissoftware ────────────────────────────
 
-function auswahl(id: string, titel: string, gewaehlt: string, eintraege: { id: string; name: string; frei: boolean }[], aendere: (id: string) => void): HTMLElement {
-  const feld = h('select', { id, change: (ereignis) => aendere((ereignis.target as HTMLSelectElement).value) })
+function auswahl(id: string, titel: string, gewaehlt: string, eintraege: { id: string; name: string; frei: boolean }[], aendere: (id: string) => void, fest = false): HTMLElement {
+  const feld = h('select', { id, disabled: fest, change: (ereignis) => aendere((ereignis.target as HTMLSelectElement).value) })
   for (const eintrag of eintraege) feld.append(h('option', { value: eintrag.id, selected: eintrag.id === gewaehlt, disabled: !eintrag.frei }, eintrag.frei ? eintrag.name : `${eintrag.name} — in Vorbereitung`))
   return h('div', { class: 'feldzeile' }, h('label', { class: 'beschriftung', for: id }, titel), feld)
 }
+
+/** Mit Lizenz vom Kundenkonto bestimmt der Anbieter den KV-Bezirk — dann lässt er sich hier nicht wählen. */
+const bezirkFest = (): boolean => konto.stand?.angemeldet === true && l.stand?.nr != null
 
 /** Die drei Auswahlfelder — in der Einrichtung und in den Einstellungen dieselben. */
 export function profilfelder(profil: Profil, aendere: (profil: Profil, fokus: string) => void, vorsatz = 'profil'): HTMLElement {
@@ -277,8 +201,10 @@ export function profilfelder(profil: Profil, aendere: (profil: Profil, fokus: st
       'KV-Bezirk',
       profil.region,
       REGIONEN.map((r) => ({ id: r.id, name: `${r.name} (${r.kurz})`, frei: r.verfuegbar })),
-      (region) => aendere({ ...profil, region }, `${vorsatz}-region`)
+      (region) => aendere({ ...profil, region }, `${vorsatz}-region`),
+      bezirkFest()
     ),
+    bezirkFest() ? h('p', { class: 'fuss', id: `${vorsatz}-region-fest` }, 'Der KV-Bezirk folgt Ihrer Lizenz und wird vom Anbieter eingestellt.') : null,
     auswahl(
       `${vorsatz}-fachgruppe`,
       'Fachgruppe',
@@ -301,36 +227,65 @@ export function profilfelder(profil: Profil, aendere: (profil: Profil, fokus: st
 
 // ── Einrichtung beim ersten Start ────────────────────────────────────────────
 
-const einrichtung = { praxisname: '', profil: null as Profil | null, verstanden: false }
+const einrichtung = { praxisname: '', profil: null as Profil | null, verstanden: false, schritt: 1 as 1 | 2 | 3 }
 
-/** Das Fenster des ersten Starts; `null`, sobald die Einrichtung abgeschlossen ist. */
-export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (neu: Programmeinstellungen) => void, zeichne: (fokus?: string) => void): HTMLDialogElement | null {
+/** Was die Schritte 2 und 3 zeigen — die Karten der Einstellungen und des Dateiuploads, unverändert. */
+export interface Einrichtungsteile {
+  /** Der Arzt dieses Logins mit LANR (wie in den Einstellungen; mit Kundenkonto nur zum Ansehen). */
+  aerzte: () => HTMLElement
+  aerzteZahl: () => number
+  /** Der Arzt kommt aus dem Kundenkonto: hier nichts einzutragen, also auch nichts „später“. */
+  aerzteAusKonto?: () => boolean
+  /** Das Hochladen der CON-Dateien (wie im Reiter „Dateiupload“). */
+  upload: () => HTMLElement
+  /** Ist schon eine Version aktiv? */
+  hatVersion: () => boolean
+}
+
+const SCHRITTE = ['Praxis', 'Arzt', 'Probeabrechnung'] as const
+
+/**
+ * Das Fenster des ersten Starts; `null`, sobald die Einrichtung abgeschlossen
+ * ist. Drei Schritte bis zur ersten Prüfung: Praxis (mit dem Hinweis zur
+ * Verantwortung), der Arzt mit LANR, CON-Dateien. Die Schritte 2 und 3 lassen
+ * sich überspringen — dann erinnert der Reiter daran, was fehlt.
+ */
+export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (neu: Programmeinstellungen) => void, zeichne: (fokus?: string) => void, teile: Einrichtungsteile | null = null): HTMLDialogElement | null {
   if (werte.eingerichtet) return null
   const profil = einrichtung.profil ?? werte.profil
-  const fertig = h(
-    'button',
-    {
-      id: 'einrichtung-fertig',
-      class: 'knopf haupt',
-      disabled: !einrichtung.verstanden,
-      click: () => uebernimm({ ...werte, profil, praxisname: einrichtung.praxisname.trim().slice(0, 80), eingerichtet: true }),
-    },
-    'Loslegen'
-  )
-  const fenster = h(
-    'dialog',
-    {
-      class: 'einrichtung',
-      'aria-labelledby': 'einrichtung-titel',
-      // Ohne Einrichtung geht es nicht weiter — Esc schließt das Fenster nicht.
-      cancel: (ereignis) => ereignis.preventDefault(),
-    },
-    h(
-      'div',
-      { class: 'inhalt' },
+  const schritte = teile ? 3 : 1
+  const schritt = Math.min(einrichtung.schritt, schritte)
+  const geheZu = (n: 1 | 2 | 3, fokus?: string) => {
+    einrichtung.schritt = n
+    zeichne(fokus)
+  }
+  const abschliessen = () => uebernimm({ ...werte, profil, praxisname: einrichtung.praxisname.trim().slice(0, 80), eingerichtet: true })
+
+  const zurueck = schritt > 1 ? h('button', { id: 'einrichtung-zurueck', class: 'knopf', click: () => geheZu((schritt - 1) as 1 | 2) }, 'Zurück') : null
+  let weiter: HTMLButtonElement
+  if (schritt < schritte) {
+    const ohneAerzte = schritt === 2 && teile !== null && teile.aerzteZahl() === 0 && !teile.aerzteAusKonto?.()
+    weiter = h('button', { id: 'einrichtung-weiter', class: ohneAerzte ? 'knopf' : 'knopf haupt', disabled: !einrichtung.verstanden, click: () => geheZu((schritt + 1) as 2 | 3, 'einrichtung-titel') }, ohneAerzte ? 'Später eintragen' : 'Weiter')
+  } else {
+    const fertig = !teile || teile.hatVersion()
+    weiter = h('button', { id: 'einrichtung-fertig', class: fertig ? 'knopf haupt' : 'knopf', disabled: !einrichtung.verstanden, click: abschliessen }, !teile ? 'Loslegen' : fertig ? 'Fertig — zur Prüfung' : 'Später hochladen')
+  }
+
+  const fortschritt = teile
+    ? h(
+        'ol',
+        { class: 'einrichtungsschritte', 'aria-label': `Schritt ${schritt} von ${schritte}` },
+        ...SCHRITTE.map((titel, i) => h('li', { class: i + 1 === schritt ? 'jetzt' : i + 1 < schritt ? 'erledigt' : '', 'aria-current': i + 1 === schritt ? 'step' : undefined }, h('span', { class: 'nummer' }, i + 1 < schritt ? '✓' : String(i + 1)), titel))
+      )
+    : null
+
+  const inhalt = h('div', { class: 'inhalt' })
+  if (schritt === 1) {
+    inhalt.append(
       h('img', { src: 'icon.png', alt: '', width: 56, height: 56 }),
-      h('h2', { id: 'einrichtung-titel' }, `Willkommen bei ${PRODUKTNAME}`),
-      h('p', { class: 'hinweis' }, `Drei Angaben, damit die Prüfung zu Ihrer Praxis passt. Alles lässt sich später in den Einstellungen ändern. ${PRODUKTNAME} läuft ${TESTTAGE} Tage zum Testen — ohne Anmeldung.`),
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, `Willkommen bei ${PRODUKTNAME}`),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, `${teile ? 'In drei Schritten zur ersten Prüfung: Praxis, Arzt, Probeabrechnung.' : 'Drei Angaben, damit die Prüfung zu Ihrer Praxis passt.'} Alles lässt sich später in den Einstellungen ändern.`),
       h(
         'div',
         { class: 'feldzeile' },
@@ -349,7 +304,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
         'div',
         { class: 'sicher eng' },
         h('span', { 'aria-hidden': 'true' }, '🔒'),
-        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten — und, auf Knopfdruck, der Text einer KI-Frage, falls Ihre Lizenz sie enthält.')
+        h('div', {}, h('strong', {}, 'Die Abrechnung bleibt auf diesem Rechner'), 'Probeabrechnungen werden hier gelesen und ausgewertet und verlassen den Rechner nicht. Nach außen geht nur die Frage nach einem Update — ohne Daten —, mit Kundenkonto die Anmeldung und, wenn Sie den KI-Lotsen einrichten, einmal der Download seines Sprachmodells. Der KI-Lotse selbst rechnet auf diesem Rechner.')
       ),
       h(
         'label',
@@ -360,13 +315,38 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
           checked: einrichtung.verstanden,
           change: (ereignis) => {
             einrichtung.verstanden = (ereignis.target as HTMLInputElement).checked
-            fertig.disabled = !einrichtung.verstanden
+            weiter.disabled = !einrichtung.verstanden
           },
         }),
         h('span', {}, 'Hinweise sind Prüfaufträge, keine Befunde', h('small', {}, `${PRODUKTNAME} zeigt, was nach dem hinterlegten Regelwerk auffällt oder möglich wäre. Ob eine Ziffer gestrichen oder nachgetragen wird, entscheidet die Praxis anhand der Akte — die Verantwortung für die Abrechnung bleibt bei ihr.`))
-      ),
-      h('div', { class: 'leiste unten' }, fertig)
+      )
     )
+  } else if (schritt === 2 && teile) {
+    inhalt.append(
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Ihr Arzt in diesem Login'),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, 'Ein Login gehört genau einer Ärztin oder einem Arzt. Prüfzeiten und Höchstzahlen gelten für diese LANR; weitere Ärztinnen und Ärzte der Praxis bekommen ein eigenes Login.'),
+      teile.aerzte()
+    )
+  } else if (teile) {
+    inhalt.append(
+      h('h2', { id: 'einrichtung-titel', tabindex: -1 }, 'Die Probeabrechnung hochladen'),
+      fortschritt ?? '',
+      h('p', { class: 'hinweis' }, teile.hatVersion() ? 'Die Version ist aktiv. Mit „Fertig“ öffnet das Ergebnis der Prüfung.' : 'Die .con-Dateien der letzten vier Quartale aus der Praxissoftware — danach öffnet gleich das Ergebnis der Prüfung.'),
+      teile.upload()
+    )
+  }
+  inhalt.append(h('div', { class: 'leiste unten' }, zurueck ?? '', weiter))
+
+  const fenster = h(
+    'dialog',
+    {
+      class: `einrichtung schritt-${schritt}`,
+      'aria-labelledby': 'einrichtung-titel',
+      // Ohne Einrichtung geht es nicht weiter — Esc schließt das Fenster nicht.
+      cancel: (ereignis) => ereignis.preventDefault(),
+    },
+    inhalt
   )
   return fenster
 }
