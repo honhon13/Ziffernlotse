@@ -118,6 +118,13 @@ details[open] summary .pfeil { transform: rotate(180deg); }
 .mehr { width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--linie); background: #fff; color: var(--marke); font-weight: 600; cursor: pointer; }
 .fuss { font-size: 12px; color: var(--tinte-3); }
 .regel { border-top: 1px solid var(--linie); padding: 12px 0; }
+.regelgruppe > h3 { margin: 22px 0 8px; font-size: 16px; }
+.regelgruppe[hidden], .regel[hidden] { display: none; }
+#regelwerk-suche { flex: 1 1 280px; max-width: 420px; }
+.regel-ansehen { padding: 6px 16px 8px 44px; font-size: 13px; color: var(--tinte-2); border-top: 1px solid var(--linie-fein); }
+.regel-ansehen > summary { cursor: pointer; color: var(--marke, inherit); text-decoration: underline; width: fit-content; }
+.regel-ansehen p { margin: 6px 0 0; }
+.regel-ansehen .fund { font-size: 12px; color: var(--tinte-3); }
 .regel:first-of-type { border-top: 0; }
 .regel .marke { display: inline-block; border: 1px solid; border-radius: var(--ecke-marke); padding: 0 9px; font-size: 12px; font-weight: 600; margin-right: 8px; }
 .regel p { font-size: 14px; color: #334155; margin-top: 4px; }
