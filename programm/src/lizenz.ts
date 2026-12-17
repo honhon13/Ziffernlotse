@@ -139,7 +139,7 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     h(
       'p',
       { class: 'hinweis' },
-      `Lizenz, Tarif, Laufzeit und KV-Bezirk verwaltet der Anbieter. ${PRODUKTNAME} holt sie über Ihr Kundenkonto und prüft sie auf diesem Rechner — ohne Internet gilt die Lizenz bis zu ihrem Datum. Ändern lässt sich hier nichts; bei Fragen wenden Sie sich bitte an den Anbieter.`
+      `Lizenz, Laufzeit und KV-Bezirk verwaltet der Anbieter. ${PRODUKTNAME} holt sie über Ihr Kundenkonto und prüft sie auf diesem Rechner — ohne Internet gilt die Lizenz bis zu ihrem Datum. Ändern lässt sich hier nichts; bei Fragen wenden Sie sich bitte an den Anbieter.`
     )
   )
   karte.append(h('p', { class: s.gesperrt ? 'fehler flach' : s.zustand === 'aktiv' ? 'erfolg flach' : 'vorschau flach', role: 'status' }, s.nr ? s.text : konto.stand?.angemeldet ? s.text : 'Noch nicht angemeldet'))

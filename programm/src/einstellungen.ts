@@ -468,7 +468,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     ),
     karte(
       'Auf Standard zurücksetzen',
-      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Ärzte, Lizenz, Einträge und Haken bleiben.',
+      'Stellt Reihenfolge, Startansicht und Darstellung wieder her. Praxis, Lizenz, Einträge und Haken bleiben.',
       h(
         'div',
         { class: 'leiste unten' },

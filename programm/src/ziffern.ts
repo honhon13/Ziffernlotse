@@ -872,7 +872,7 @@ function eintragskarte(heute: string): HTMLElement {
         class: 'hinweis',
         title: `Eine Auswahl ist ein Kontakt: Übernommen wird nur, was EBM ${EBM_STAND} und ${region(aktiveRegion())?.kurz ?? 'KV'} zusammen zulassen. Die Eingabe zählt, wie oft Sie Ziffern mit Höchstzahl beim Patienten im Quartal schon abgerechnet haben (nur Ihre LANR), und schlägt aus seinen letzten Quartalen vor, was zusätzlich in Frage kommt.`,
       },
-      'Arzt, Tag, Patient und Ziffer wählen — übernommen wird nur, was EBM und KV zusammen zulassen.'
+      'Tag, Patient und Ziffer wählen — übernommen wird nur, was EBM und KV zusammen zulassen.'
     ),
     arztzeile(),
     h('div', { class: 'leiste' }, h('span', { class: 'beschriftung' }, 'Tag'), schritt(-1, 'Vortag', '‹'), tagfeld, schritt(1, 'Folgetag', '›'), tagknopf(heute, 'Heute'), tagknopf(gestern, 'Gestern')),
