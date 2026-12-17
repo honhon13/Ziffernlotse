@@ -383,7 +383,7 @@ export default async function Startseite() {
         <div className="breite">
           <h2>Preis: eine Lizenz mit allem</h2>
           <p className="einleitung">
-            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Praxis und ihren KV-Bezirk und ist monatlich kündbar. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
+            Es gibt nur eine Lizenz, und sie enthält alles: jede Prüfung, jeden Reiter, den KI-Lotsen und alle Updates. Sie gilt für eine Ärztin oder einen Arzt (ein Login) und den KV-Bezirk der Praxis und ist monatlich kündbar. Nach dem Kauf ist die Lizenz beim nächsten Öffnen da — Sie melden sich einfach mit Ihren Zugangsdaten an, einen Schlüssel brauchen Sie nicht.
           </p>
           <Bezirkswahl zeigen={kasse !== null} regionen={VERFUEGBARE_REGIONEN.map(({ id, name, kurz }) => ({ id, name, kurz }))}>
             <div className="tarife eine">

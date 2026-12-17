@@ -1,7 +1,7 @@
 import { KULANZTAGE, TESTTAGE } from '@kern/produkt/lizenzstand'
 import { PRODUKTNAME } from '@kern/produkt/marke'
 import { VERFUEGBARE_REGIONEN } from '@kern/produkt/regionen'
-import { LIZENZ, preisJahr, preistext } from '@kern/produkt/tarife'
+import { LIZENZ, preistext } from '@kern/produkt/tarife'
 import { BILD_AUFBEWAHRUNG_TAGE, TEST_AUFBEWAHRUNG_TAGE } from './fristen'
 import { saeubere, type RechtstextArt } from './rechtstext'
 
@@ -39,7 +39,7 @@ const mail = (a: Anbieterangaben) => (a.email ? `<a href="mailto:${maskiere(a.em
 /** „Muster GmbH, Weg 1, 12345 Ort, vertreten durch …" — oder gelb, was fehlt. */
 function anbieterzeile(a: Anbieterangaben): string {
   const teile = [
-    a.name ? maskiere(a.name) : offen('Firma / Name mit Rechtsform'),
+    a.name ? maskiere(a.name) : offen('Firma der GmbH (Name noch offen)'),
     a.anschrift.length ? a.anschrift.map(maskiere).join(', ') : offen('Anschrift'),
   ]
   if (a.vertretung) teile.push(`vertreten durch ${maskiere(a.vertretung)}`)
@@ -47,7 +47,6 @@ function anbieterzeile(a: Anbieterangaben): string {
   return teile.join(', ')
 }
 
-const jahrespreis = () => preistext(preisJahr(LIZENZ))
 const monatspreis = () => preistext(LIZENZ.preisMonat)
 const bezirke = () => VERFUEGBARE_REGIONEN.length
 
@@ -118,7 +117,7 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 <h2>§ 7 Nutzungsrechte</h2>
 <ol>
   <li>Der Anbieter räumt dem Kunden für die Dauer der Lizenz das einfache, nicht übertragbare und nicht unterlizenzierbare Recht ein, das Programm in der Praxis des Kunden für eigene Zwecke der Abrechnungsprüfung zu nutzen.</li>
-  <li>Eine Lizenz gilt für eine Praxis und einen KV-Bezirk. Die Lizenz darf auf ${offen('PLATZHALTER: Anzahl')} Arbeitsplätzen / Rechnern derselben Praxis genutzt werden.</li>
+  <li>Eine Lizenz gilt für eine Ärztin oder einen Arzt (ein Kundenkonto) und einen KV-Bezirk. Das Kundenkonto darf auf ${offen('PLATZHALTER: Anzahl')} Rechnern derselben Praxis angemeldet werden. Arbeiten mehrere Ärztinnen und Ärzte einer Praxis mit dem Programm, braucht jede und jeder ein eigenes Kundenkonto mit eigener Lizenz.</li>
   <li>Der Kunde darf das Programm nicht vermieten, verleihen, weiterveräußern oder Dritten (insbesondere anderen Praxen) zur Nutzung überlassen. Er darf die Zugangsdaten seines Kundenkontos nicht an Dritte – auch nicht an andere Ärztinnen und Ärzte derselben Praxis – weitergeben und hat sie vor unbefugtem Zugriff zu schützen; jede Ärztin und jeder Arzt nutzt ein eigenes Kundenkonto mit eigener Lizenz. Das Startpasswort ist bei der ersten Anmeldung zu ändern.</li>
   <li>Eine Bearbeitung, Rückübersetzung (Dekompilierung) oder Umgehung der Lizenzprüfung ist nur in den Grenzen der §§ 69d, 69e UrhG zulässig.</li>
   <li>Bei Weitergabe oder missbräuchlicher Nutzung kann der Anbieter die Lizenz sperren oder das Kundenkonto deaktivieren. Der Zugang im Programm endet dann beim nächsten Abgleich.</li>
@@ -126,8 +125,8 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 </ol>
 <h2>§ 8 Preis</h2>
 <table>
-  <tr><th>Lizenz</th><th>Leistung</th><th>Preis je Praxis</th></tr>
-  <tr><td><strong>${maskiere(LIZENZ.name)}</strong></td><td>Alle Funktionen nach § 4 Abs. 2 einschließlich KI-Lotse, alle Updates</td><td>${monatspreis()} / Monat, abgerechnet jährlich im Voraus mit ${jahrespreis()} / Jahr</td></tr>
+  <tr><th>Lizenz</th><th>Leistung</th><th>Preis je Ärztin oder Arzt (Kundenkonto)</th></tr>
+  <tr><td><strong>${maskiere(LIZENZ.name)}</strong></td><td>Alle Funktionen nach § 4 Abs. 2 einschließlich KI-Lotse, alle Updates</td><td>${monatspreis()} / Monat, abgerechnet monatlich im Voraus</td></tr>
 </table>
 <ol>
   <li>Alle Preise verstehen sich zuzüglich der gesetzlichen Umsatzsteuer. Maßgeblich ist der bei Vertragsschluss in der Kasse angezeigte Preis.</li>
@@ -135,18 +134,18 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 </ol>
 <h2>§ 9 Zahlung, Erstattung, Rückbuchung</h2>
 <ol>
-  <li>Die Zahlung erfolgt über Paddle mit den dort angebotenen Zahlungsarten jährlich im Voraus.</li>
+  <li>Die Zahlung erfolgt über Paddle mit den dort angebotenen Zahlungsarten monatlich im Voraus.</li>
   <li>Wird eine Zahlung erstattet oder zurückgebucht, endet die Lizenz für den betroffenen Zeitraum. Der Anbieter ist berechtigt, die Lizenz zu sperren.</li>
   <li>Erstattungen richten sich nach ${offen('PLATZHALTER: Erstattungsregel, z. B. keine anteilige Erstattung bei Kündigung; Kulanz nach Paddle-Bedingungen')}.</li>
 </ol>
 <h2>§ 10 Laufzeit, Verlängerung, Kündigung</h2>
 <ol>
-  <li>Die Lizenz läuft ein Jahr ab dem Kauf. Sie verlängert sich jeweils um ein weiteres Jahr, wenn sie nicht vor Ablauf gekündigt wird.</li>
-  <li>Der Kunde kann jederzeit zum Ende des laufenden Lizenzjahres kündigen, über den Link in den E-Mails von Paddle oder in Textform an den Anbieter. Der Anbieter kann mit einer Frist von ${offen('PLATZHALTER: z. B. drei Monaten')} zum Ende des Lizenzjahres kündigen.</li>
+  <li>Die Lizenz wird als Abonnement auf unbestimmte Zeit geschlossen. Ein Abrechnungszeitraum dauert einen Monat ab dem Kauf; das Abonnement verlängert sich jeweils um einen weiteren Monat, wenn es nicht gekündigt wird.</li>
+  <li>Der Kunde kann jederzeit zum Ende des laufenden Abrechnungsmonats kündigen, über den Link in den E-Mails von Paddle oder in Textform an den Anbieter. Die Lizenz bleibt bis zum Ende des bezahlten Monats nutzbar; eine anteilige Erstattung erfolgt nicht. Der Anbieter kann mit einer Frist von ${offen('PLATZHALTER: z. B. einem Monat')} zum Ende eines Abrechnungsmonats kündigen.</li>
   <li>Das Recht zur außerordentlichen Kündigung aus wichtigem Grund bleibt unberührt. Ein wichtiger Grund liegt für den Anbieter insbesondere vor, wenn der Kunde seine Zugangsdaten an Dritte weitergibt oder mit der Zahlung in Verzug ist.</li>
   <li>Jede Verlängerung übernimmt das Programm über das Kundenkonto von selbst. Deaktiviert der Anbieter das Kundenkonto oder sperrt er die Lizenz, endet der Zugang im Programm beim nächsten Abgleich.</li>
   <li>Nach Ablauf des Gültigkeitsdatums bleibt das Programm noch ${KULANZTAGE} Tage nutzbar (Kulanzfrist). Danach sind Prüfung und Zifferneingabe gesperrt, bis die Lizenz verlängert ist. Die lokal gespeicherten Daten bleiben erhalten.</li>
-  <li><strong>Frühere Tarife:</strong> Lizenzen, die vor der Umstellung auf eine Lizenz zu den früheren Tarifen Basis oder Pro gekauft wurden, enthalten ab der Umstellung den vollen Funktionsumfang. Sie werden ab der Umstellung mit dem Preis nach § 8 berechnet; den Unterschied zum bisherigen Preis für den Rest des laufenden Lizenzjahres rechnet Paddle anteilig ab. Laufzeit und Verlängerungsdatum bleiben unverändert. ${offen('Prüfen: Zulässigkeit der Preisänderung während der Laufzeit – Zustimmung des Kunden oder Sonderkündigungsrecht erforderlich?')}</li>
+  <li><strong>Frühere Tarife:</strong> Lizenzen, die vor der Umstellung auf eine Lizenz zu den früheren Tarifen Basis oder Pro mit jährlicher Laufzeit gekauft wurden, enthalten ab der Umstellung den vollen Funktionsumfang. Sie werden ab der Umstellung mit dem Preis nach § 8 berechnet; den Unterschied zum bisherigen Preis für den Rest des bezahlten Jahres rechnet Paddle anteilig ab. Mit dem Ende des bezahlten Jahres gehen sie in das monatliche Abonnement nach Abs. 1 und 2 über. ${offen('Prüfen: Zulässigkeit der Preisänderung während der Laufzeit – Zustimmung des Kunden oder Sonderkündigungsrecht erforderlich?')}</li>
 </ol>
 <h2>§ 11 Updates und Pflege des Regelwerks</h2>
 <ol>
@@ -171,7 +170,7 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 <h2>§ 14 Pflichten des Kunden</h2>
 <ol>
   <li>Der Kunde stellt die Systemvoraussetzungen bereit und schützt die Rechner, auf denen das Programm läuft, nach dem Stand der Technik (Benutzerkonten, Bildschirmsperre, Festplattenverschlüsselung, Virenschutz). Das Programm verschlüsselt gespeicherte Probeabrechnungen, Erledigt-Haken und die Zifferneingabe mit einem Schlüssel des Kundenkontos; das ersetzt den Schutz des Rechners nicht, weil Einstellungen und Angaben zum Kundenkonto unverschlüsselt im Datenordner liegen und die Daten bei geöffnetem Programm lesbar sind. Der Kunde hält sein Passwort geheim und gibt es nicht an Dritte weiter.</li>
-  <li>Der Kunde sichert seine Daten regelmäßig. Das Programm ersetzt keine Datensicherung des Praxisverwaltungssystems.</li>
+  <li>Der Kunde sichert seine Daten regelmäßig. Das Programm ersetzt keine Datensicherung des Praxisverwaltungssystems. Unter Windows entfernt die Deinstallation des Programms dessen Datenordner mit allen dort gespeicherten Daten aller Kundenkonten des Rechners.</li>
   <li>Der Kunde prüft jeden Hinweis und jede Antwort des KI-Lotsen anhand seiner Dokumentation, bevor er die Abrechnung ändert (§ 5).</li>
   <li>Bei Meldungen über die Meldefunktion übermittelt der Kunde keine Angaben, die Patienten identifizierbar machen. Er prüft das Bildschirmfoto im Vorschaufenster vor dem Senden und schwärzt erforderlichenfalls weitere Bereiche.</li>
   <li>Der Kunde meldet erkannte Fehler möglichst nachvollziehbar (Meldefunktion oder E-Mail).</li>
@@ -187,7 +186,7 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 <h2>§ 16 Haftung</h2>
 <ol>
   <li>Der Anbieter haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit, nach dem Produkthaftungsgesetz und im Umfang einer übernommenen Garantie.</li>
-  <li>Bei leicht fahrlässiger Verletzung einer wesentlichen Vertragspflicht (Pflicht, deren Erfüllung die ordnungsgemäße Durchführung des Vertrags überhaupt erst ermöglicht und auf deren Einhaltung der Kunde regelmäßig vertrauen darf) ist die Haftung auf den vertragstypischen, vorhersehbaren Schaden begrenzt, höchstens jedoch auf ${offen('PLATZHALTER: Betrag, z. B. das im Schadensjahr gezahlte Jahresentgelt')} je Lizenzjahr.</li>
+  <li>Bei leicht fahrlässiger Verletzung einer wesentlichen Vertragspflicht (Pflicht, deren Erfüllung die ordnungsgemäße Durchführung des Vertrags überhaupt erst ermöglicht und auf deren Einhaltung der Kunde regelmäßig vertrauen darf) ist die Haftung auf den vertragstypischen, vorhersehbaren Schaden begrenzt, höchstens jedoch auf ${offen('PLATZHALTER: Betrag, z. B. die Summe der in den zwölf Monaten vor dem Schadensereignis gezahlten Entgelte')}.</li>
   <li>Im Übrigen ist die Haftung für leichte Fahrlässigkeit ausgeschlossen.</li>
   <li>Für Honorarverluste, Honorarkürzungen, Rückforderungen und Regresse der Kassenärztlichen Vereinigung oder der Krankenkassen haftet der Anbieter nur nach Abs. 1 und 2, und nur insoweit, als die Praxis ihrer Pflicht aus § 5 Abs. 2 und § 14 Abs. 3 nachgekommen ist. ${offen('Formulierung prüfen – AGB-rechtliche Zulässigkeit')}</li>
   <li>Für Datenverlust haftet der Anbieter nur in Höhe des Aufwands, der bei regelmäßiger Datensicherung durch den Kunden zur Wiederherstellung erforderlich gewesen wäre.</li>
@@ -208,7 +207,7 @@ ${LIZENZ.leistungen.map((l) => `      <li>${maskiere(l)};</li>`).join('\n')}
 <ol>
   <li>Der Anbieter kann diese AGB mit Wirkung für die Zukunft ändern, soweit dies aus triftigem Grund (Änderung der Rechtslage, der Abrechnungsbestimmungen, des Sprachmodells oder der Zahlungsabwicklung) erforderlich ist und den Kunden nicht unangemessen benachteiligt.</li>
   <li>Änderungen werden dem Kunden mindestens ${offen('PLATZHALTER: sechs Wochen')} vor Inkrafttreten in Textform mitgeteilt. Widerspricht der Kunde nicht bis zum Inkrafttreten, gelten sie als angenommen; auf diese Folge wird in der Mitteilung hingewiesen. Im Fall des Widerspruchs kann jede Partei zum Zeitpunkt des Inkrafttretens kündigen.</li>
-  <li>Preisänderungen gelten frühestens ab dem nächsten Lizenzjahr.</li>
+  <li>Preisänderungen teilt der Anbieter mindestens ${offen('PLATZHALTER: sechs Wochen')} vor ihrem Wirksamwerden in Textform mit. Der Kunde kann bis dahin zum Zeitpunkt des Wirksamwerdens kündigen.</li>
 </ol>
 <h2>§ 20 Schlussbestimmungen</h2>
 <ol>
@@ -276,7 +275,7 @@ Datenschutzbeauftragter: ${offen('PLATZHALTER: nur falls benannt')}</p>
 <h2>9. Diese Website, Testanmeldung und Downloads</h2>
 <p><strong>Aufruf der Website:</strong> Beim Aufruf verarbeitet unser Server technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browserkennung), um die Seite auszuliefern. Ein Zugriffsprotokoll mit IP-Adressen legen wir nicht an. Zum Schutz vor Missbrauch zählen wir Anfragen je IP-Adresse kurzzeitig im Arbeitsspeicher (Testanmeldung, Anmeldung im Programm, Abruf nach dem Kauf, Meldungen); die Zähler werden nicht dauerhaft gespeichert. Fehlermeldungen des Servers enthalten keine IP-Adressen und werden nach Größe überschrieben. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO.</p>
 <p>Die Website setzt keine Cookies, speichert nichts in Ihrem Browser, bindet beim Aufruf keine Schriften oder Skripte Dritter ein und verwendet keine Reichweitenmessung. Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich. Einzige Ausnahme ist die Kasse von Paddle, die erst auf Ihren Klick geladen wird (Abschnitt 6).</p>
-<p><strong>Anmeldung zur Testversion:</strong> Bevor Sie die Testversion laden, tragen Sie den Namen der Praxis, Ihre E-Mail-Adresse, den KV-Bezirk und freiwillig Ihren Namen ein. Wir speichern diese Angaben mit Zeitpunkt und gewählter Plattform (Windows oder Mac) in unserer Kundenverwaltung und richten damit ein Testkonto mit einer ${TESTTAGE}-tägigen Testlizenz ein (Zugangsdaten auf der nächsten Seite und per E-Mail), um den Test Ihrer Praxis zuzuordnen, Ihre Fragen zu beantworten und Sie bei einem späteren Kauf wiederzuerkennen. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Anbahnung eines Vertrags) und lit. f DSGVO (berechtigtes Interesse, unser Angebot an interessierte Praxen zu richten). Per E-Mail sprechen wir Sie während des Tests und kurz vor seinem Ende nur an, wenn Sie das Kästchen dafür angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit per E-Mail widerrufen. Kaufen Sie keine Lizenz, löschen wir die Angaben ${TEST_AUFBEWAHRUNG_TAGE} Tage nach dem Download. Ohne die Angaben ist der Download über die Website nicht möglich.</p>
+<p><strong>Anmeldung zur Testversion:</strong> Bevor Sie die Testversion laden, tragen Sie den Namen der Praxis, Ihren Namen und Ihre lebenslange Arztnummer (LANR), Ihre E-Mail-Adresse und den KV-Bezirk ein. Wir speichern diese Angaben mit Zeitpunkt und gewählter Plattform (Windows oder Mac) in unserer Kundenverwaltung und richten damit ein Testkonto mit einer ${TESTTAGE}-tägigen Testlizenz ein (Zugangsdaten auf der nächsten Seite und per E-Mail), um den Test Ihrer Praxis zuzuordnen, Ihre Fragen zu beantworten und Sie bei einem späteren Kauf wiederzuerkennen. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Anbahnung eines Vertrags) und lit. f DSGVO (berechtigtes Interesse, unser Angebot an interessierte Praxen zu richten). Per E-Mail sprechen wir Sie während des Tests und kurz vor seinem Ende nur an, wenn Sie das Kästchen dafür angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit per E-Mail widerrufen. Kaufen Sie keine Lizenz, löschen wir die Angaben ${TEST_AUFBEWAHRUNG_TAGE} Tage nach dem Download. Ohne die Angaben ist der Download über die Website nicht möglich.</p>
 <p><strong>Downloads:</strong> Wir zählen Downloads nur nach Tag, Plattform und Art (Erstinstallation oder Update); die IP-Adresse speichern wir dabei nicht. Die Installationsdateien und Updates liefert ${GITHUB}, aus; GitHub erhält dabei Ihre IP-Adresse und die üblichen Verbindungsdaten. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (zuverlässige Auslieferung signierter Software). Grundlage der Übermittlung: ${offen('PLATZHALTER: Angemessenheitsbeschluss EU-US Data Privacy Framework, sofern GitHub zertifiziert ist – sonst Standardvertragsklauseln')}.</p>
 <p><strong>Verwaltungsbereich:</strong> Fehlgeschlagene Anmeldungen am Verwaltungsbereich der Website protokollieren wir mit IP-Adresse und Browserkennung, um Angriffe zu erkennen. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Löschfrist: ${offen('PLATZHALTER: z. B. 90 Tage')}.</p>
 <h2>10. Hosting und Datensicherung</h2>
@@ -309,16 +308,16 @@ Datenschutzbeauftragter: ${offen('PLATZHALTER: nur falls benannt')}</p>
  * der Rest bleibt gelb markiert.
  */
 export function impressumVorlage(a: Anbieterangaben): string {
-  const name = a.name ? maskiere(a.name) : offen('Name bzw. Firma mit Rechtsform')
+  const name = a.name ? maskiere(a.name) : offen('Firma der GmbH (Name noch offen)')
   const anschrift = a.anschrift.length ? a.anschrift.map(maskiere).join('<br>') : offen('Straße und Hausnummer<br>PLZ Ort<br>Land')
   const email = a.email ? `<a href="mailto:${maskiere(a.email)}">${maskiere(a.email)}</a>` : offen('E-Mail-Adresse')
   return saeubere(`<h2>Angaben gemäß § 5 DDG</h2>
 <p>${name}<br>${anschrift}</p>
-<p>Vertreten durch: ${a.vertretung ? maskiere(a.vertretung) : offen('vertretungsberechtigte Person – nur bei Gesellschaften')}</p>
+<p>Vertreten durch: ${a.vertretung ? maskiere(a.vertretung) : offen('Geschäftsführer der GmbH')}</p>
 <h2>Kontakt</h2>
 <p>E-Mail: ${email}<br>Telefon: ${offen('Telefonnummer oder ein anderer schneller elektronischer Kontaktweg')}</p>
 <h2>Registereintrag und Umsatzsteuer</h2>
-<p>${a.register.length ? a.register.map(maskiere).join('<br>') : `${offen('Registergericht und Registernummer – falls eingetragen')}<br>Umsatzsteuer-Identifikationsnummer nach § 27a UStG: ${offen('USt-IdNr. – falls vorhanden')}`}</p>
+<p>${a.register.length ? a.register.map(maskiere).join('<br>') : `Handelsregister: ${offen('Amtsgericht …, HRB …')}<br>Umsatzsteuer-Identifikationsnummer nach § 27a UStG: ${offen('USt-IdNr. – falls vorhanden')}`}</p>
 <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
 <p>${offen('Name und Anschrift der verantwortlichen Person')}</p>
 <h2>Verbraucherstreitbeilegung</h2>
