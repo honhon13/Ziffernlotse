@@ -571,6 +571,9 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .vp-tabelle td.vp-balken .balken { height: 10px; }
 .vp-zeile td:first-child { border-left: 6px solid var(--akzent, var(--linie)); padding-left: 10px; }
 .vp-name small { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; color: var(--tinte-3); }
+.vp-ziffern > summary, .regel-ansehen > summary { display: block; padding: 0; min-height: 0; cursor: pointer; width: fit-content; text-decoration: underline; }
+.vp-ziffern > summary:hover, .regel-ansehen > summary:hover { background: none; color: var(--marke-dunkel); }
+.vp-ziffern[open] > summary { margin-bottom: 2px; }
 .vp-name .vp-fehlt { color: var(--tinte-2); font-weight: 600; }
 .vp-erfuellt { --akzent: var(--gruen); }
 .vp-knapp { --akzent: var(--gelb); }
