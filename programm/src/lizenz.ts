@@ -170,7 +170,7 @@ export function lizenzkarte(zeichne: (fokus?: string) => void): HTMLElement {
     return karte
   }
 
-  // Kundenkonto: angemeldet als …, abgleichen, sperren, abmelden — oder der Weg zur Anmeldung.
+  // Kundenkonto: angemeldet als …, abgleichen, abmelden — oder der Weg zur Anmeldung.
   const kontoTeil = kontoabschnitt(zeichne, () => {
     void Promise.all([ladeLizenz(), ladeKonto()]).then(() => zeichne())
   })

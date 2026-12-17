@@ -16,7 +16,7 @@ import { h } from './dom'
  *   - bei jedem Öffnen des Programms,
  *   - nach der eingestellten Zeit ohne Eingabe (Einstellungen, Standard 5 Minuten),
  *   - wenn der Rechner gesperrt wird oder schlafen geht,
- *   - auf Knopfdruck („Jetzt sperren“).
+ *   - auf Knopfdruck („Sperren“ in der Seitenleiste).
  * Ohne Zugangsdaten geht es nicht weiter — auch zum Testen nicht: Wer die
  * Testversion auf der Website lädt, bekommt ein Testkonto (E-Mail-Adresse und
  * Startpasswort), dessen Lizenz nach dem Testzeitraum endet.
@@ -398,7 +398,7 @@ export async function sperreJetzt(grund: 'pause' | null): Promise<void> {
 
 // ── In den Einstellungen ─────────────────────────────────────────────────────
 
-/** Für die Karte „Lizenz“: angemeldet als …, abgleichen, sperren, abmelden — oder der Weg zur Anmeldung. */
+/** Für die Karte „Lizenz“: angemeldet als …, abgleichen, abmelden — oder der Weg zur Anmeldung. */
 export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung: () => void): HTMLElement | null {
   const s = k.stand
   if (!s?.dienst) return null
@@ -515,15 +515,6 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
           h(
             'button',
             {
-              id: 'konto-sperren',
-              class: 'knopf',
-              click: () => void sperreJetzt(null).then(() => zeichne('anmeldung-passwort')),
-            },
-            'Jetzt sperren'
-          ),
-          h(
-            'button',
-            {
               id: 'konto-abmelden',
               class: 'knopf',
               click: () => {
@@ -531,7 +522,7 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
                 zeichne('konto-abmelden-ja')
               },
             },
-            'Abmelden'
+            'Von diesem Rechner abmelden'
           ),
           h(
             'button',

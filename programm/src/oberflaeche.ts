@@ -1591,7 +1591,7 @@ function zeichne(fokus?: string): void {
         aendereEinstellungen({ ...einstellungen.werte, schmal: !einstellungen.werte.schmal })
         zeichne()
       },
-      abmelden: konto.stand?.angemeldet ? () => void sperreJetzt(null).then(() => zeichne()) : null,
+      sperren: konto.stand?.angemeldet ? () => void sperreJetzt(null).then(() => zeichne()) : null,
     }),
     seite
   )

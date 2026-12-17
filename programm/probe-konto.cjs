@@ -12,7 +12,7 @@
  *     kein Passwort liegt im Datenordner (nur ein Hash zum Entsperren)
  *   - Einstellungen: „Angemeldet als …“, Zeit bis zur Sperre
  *   - der Abgleich im Hintergrund bringt eine Verlängerung
- *   - „Jetzt sperren“ und Entsperren mit Passwort; Sperre nach Inaktivität
+ *   - „Sperren“ in der Seitenleiste und Entsperren mit Passwort; Sperre nach Inaktivität
  *   - ohne Internet entsperrt der lokale Hash
  *   - neues Startpasswort vom Admin: beim Entsperren eigenes festlegen
  *   - sperrt der Dienst den Zugang, kommt die Anmeldung mit Grund
@@ -411,7 +411,9 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`document.querySelector('.lizenzzeile').click()`)
       await bis(`(document.getElementById('lizenz')?.innerText ?? '').includes('Angemeldet als ${EMAIL}')`, 'die Einstellungen zeigen „Angemeldet als …“')
       pruefe(!(await js(`!!document.getElementById('lizenz-eingabe')`)), 'es gibt kein Feld für einen Schlüssel')
-      pruefe((await js(`document.getElementById('sperre-minuten')?.value`)) === '5', 'automatisch abmelden nach 5 Minuten ist voreingestellt')
+      pruefe((await js(`document.getElementById('sperre-minuten')?.value`)) === '5', 'automatisch sperren nach 5 Minuten ist voreingestellt')
+      pruefe((await js(`document.querySelector('label[for="sperre-minuten"]')?.textContent`)) === 'Automatisch sperren nach', 'die Einstellung heißt „Automatisch sperren nach“')
+      pruefe(await js(`!document.getElementById('konto-sperren') && document.getElementById('konto-abmelden')?.textContent === 'Von diesem Rechner abmelden'`), 'in den Einstellungen gibt es kein zweites „Sperren“; das echte Abmelden heißt „Von diesem Rechner abmelden“')
       await js(`document.getElementById('lizenz').scrollIntoView()`)
       await bild('einstellungen-angemeldet')
 
@@ -420,9 +422,10 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`(document.getElementById('lizenz')?.innerText ?? '').includes('${tag(400).slice(8, 10)}.${tag(400).slice(5, 7)}.${tag(400).slice(0, 4)}')`, 'der Abgleich im Hintergrund holt die Verlängerung')
       pruefe(Date.now() - Date.parse(JSON.parse(datei('konto.json')).geprueft) < 60_000, 'der Zeitpunkt des Abgleichs ist vermerkt')
 
-      // ── Jetzt sperren, entsperren ──
-      await klick('#konto-sperren')
-      await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${EMAIL}'`, '„Jetzt sperren“ bringt die Maske — nur das Passwort fehlt')
+      // ── Sperren (Seitenleiste), entsperren ──
+      pruefe((await js(`document.getElementById('leiste-abmelden')?.innerText.trim()`)) === 'Sperren', 'der Knopf in der Seitenleiste heißt „Sperren“')
+      await klick('#leiste-abmelden')
+      await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${EMAIL}'`, '„Sperren“ bringt die Maske — nur das Passwort fehlt')
       pruefe(!(await js(`!!document.getElementById('lizenz')`)), 'hinter der Maske ist die Seite weg')
       await bild('gesperrt')
       await entsperre('daneben-daneben-1')
@@ -432,9 +435,9 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`${zu} && !!document.getElementById('lizenz')`, 'mit dem Passwort geht es dort weiter, wo die Praxis war')
       pruefe(dienstStand.anfragen.some((a) => a.aktion === 'entsperren' && a.passwort === EIGENES), 'mit Internet entscheidet der Dienst')
 
-      // ── Abmelden in der Seitenleiste ──
+      // ── Noch einmal sperren: Der Rechner bleibt angemeldet ──
       await klick('#leiste-abmelden')
-      await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${EMAIL}'`, '„Abmelden“ in der Seitenleiste bringt die Willkommensmaske')
+      await bis(`${offen} && document.getElementById('anmeldung-konto')?.textContent === '${EMAIL}'`, '„Sperren“ in der Seitenleiste bringt die Willkommensmaske')
       pruefe(!!JSON.parse(datei('konto.json')).ausweis, 'der Rechner bleibt dabei angemeldet — das Passwort öffnet wieder')
       await entsperre(EIGENES)
       await bis(zu, 'mit dem Passwort ist das Programm wieder offen')
@@ -460,7 +463,7 @@ dienst.listen(0, '127.0.0.1', () => {
       // ── Neues Startpasswort vom Admin ──
       dienstStand.passwort = 'Neues-Start-Passwort-44'
       dienstStand.mussAendern = true
-      await klick('#konto-sperren')
+      await klick('#leiste-abmelden')
       await bis(offen, 'wieder gesperrt')
       await entsperre(EIGENES)
       await bis(`(document.querySelector('dialog.willkommen .fehler')?.textContent ?? '').includes('Passwort stimmt nicht')`, 'nach einem neuen Startpasswort gilt das alte nicht mehr')
