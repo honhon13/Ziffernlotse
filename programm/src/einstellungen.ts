@@ -243,7 +243,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
   // ── Updates ──
   const updatetext = { sucht: 'Suche …', neuer: 'Es gibt eine neuere Fassung — oben erscheint die Leiste „Update verfügbar“.', aktuell: 'Das Programm ist auf dem neuesten Stand.', unerreichbar: 'Der Dienst für Updates ist nicht erreichbar. Besteht eine Internetverbindung?' }
 
-  return [
+  const [titel, reiter, darstellung, praxis, arzt, lizenz, sicherheit, updates, ...rest] = [
     h('div', { class: 'seitentitel' }, h('h1', {}, 'Einstellungen'), h('p', { class: 'fuss' }, 'Gelten für dieses Programm auf diesem Rechner und bleiben über Updates erhalten.')),
     karte(
       'Reiter',
@@ -498,4 +498,15 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
       )
     ),
   ]
+  const standard = rest.pop()!
+  const daten = rest.pop()!
+  // Zuerst, was die Praxis einmal einträgt und was Geld oder Daten betrifft; Aussehen und Reiter zuletzt. `rest` ist die Karte des KI-Lotsen, wenn es sie gibt.
+  const karten = [praxis, arzt, lizenz, sicherheit, daten, updates, ...rest, darstellung, reiter, standard]
+  // Sprungleiste: Die Seite ist lang — ein Klick bringt die Karte in den Blick.
+  const sprung = h(
+    'nav',
+    { class: 'leiste sprungleiste', id: 'einstellungen-sprung', 'aria-label': 'Abschnitte' },
+    ...karten.map((k) => h('button', { class: 'knopf klein', click: () => k.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, k.querySelector('h2')?.textContent ?? ''))
+  )
+  return [titel, sprung, ...karten]
 }

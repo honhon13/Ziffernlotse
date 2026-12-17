@@ -511,6 +511,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Vorhaltepauschale, Prüfzeiten GKV und Bilanz wählen das Quartal jetzt mit denselben Knöpfen. Das gewählte Quartal bleibt beim Wechsel zwischen diesen Reitern stehen.',
   },
+  {
+    kennung: '2026-12-17-einstellungen-geordnet',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Die Einstellungen beginnen jetzt mit Praxis, Arzt und Kundenkonto; Darstellung und Reiter stehen am Ende. Eine Leiste oben springt direkt zu jedem Abschnitt.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
