@@ -294,7 +294,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await warte(300)
         pruefe(datei().eintraege.length === 0, 'die Datei ist nach dem Zurücksetzen leer')
         pruefe((await js(`document.querySelectorAll('details.tag').length`)) === 0, 'die Liste der Tage ist leer')
-        pruefe(await js(`document.getElementById('zuruecksetzen').disabled`), 'der Knopf ist danach ausgegraut')
+        pruefe(!(await js(`!!document.getElementById('zuruecksetzen')`)), 'ohne gespeicherte Werte gibt es nichts zurückzusetzen: der Knopf steht nicht mehr da')
         await bild('nach-zuruecksetzen')
       } else {
         // ── Erster Start: Einrichtung ──
