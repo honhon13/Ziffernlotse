@@ -126,6 +126,7 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(/Chicorée|Dattel/.test(await js(`document.querySelector('.faellig-person[data-patient="4"] h3').textContent`)), 'die Liste nennt den Namen aus der Datei')
       pruefe(/noch nicht da/.test(await js(`document.querySelector('.faellig-person[data-patient="12"] header p').textContent`)), 'Nr. 12 ist als „in 4/2026 noch nicht da" gekennzeichnet')
       await bild('faellig-liste')
+      pruefe(await js(`!!document.querySelector('#menue-faellig-ausgabe #faellig-csv') && !!document.querySelector('#menue-faellig-ausgabe #faellig-drucken')`), 'Fällig-Liste: CSV und Drucken stehen im Menü „Exportieren“')
 
       // Vorsorge aus kurzer Vorgeschichte ist zunächst verborgen.
       pruefe(!(await posten('4')).includes('01732'), 'die Gesundheitsuntersuchung aus kurzer Vorgeschichte ist zunächst verborgen')

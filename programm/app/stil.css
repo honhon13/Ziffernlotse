@@ -252,6 +252,8 @@ details.grundlage > summary { cursor: pointer; font-size: 15px; padding: 0; gap:
 details.grundlage > summary:hover { background: none; text-decoration: underline; }
 details.karte.grundlage { padding: 14px 18px; }
 details.grundlage[open] > summary { margin-bottom: 8px; }
+details.grundlage > summary .klapppfeil { display: inline-block; color: var(--tinte-3); transition: transform 0.12s; }
+details.grundlage[open] > summary .klapppfeil { transform: rotate(90deg); }
 #tagesprofil .tagesziffern { margin-top: 10px; border: 1px solid var(--linie); border-radius: var(--ecke); max-height: 360px; overflow: auto; }
 .sicher.eng { margin-bottom: 12px; font-size: 13px; }
 dialog.frage { width: min(520px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--linie); border-radius: var(--ecke-gross); color: var(--tinte); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); }

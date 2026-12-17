@@ -31,6 +31,7 @@ import { vorhalteansicht } from './vorhaltepauschale'
 import { pruefzeitansicht, waehlePruefzeiten } from './pruefzeiten'
 import { faelligansicht } from './faellig'
 import { bilanzansicht, vergissBilanz } from './bilanz'
+import { menue, schliesseMenues } from './menue'
 import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
 import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
 import { aerztekarte, angemeldeterArzt, arztAusKonto, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
@@ -572,7 +573,7 @@ function paketkarte(): HTMLElement | null {
             'div',
             { class: 'ohne-version', id: 'keine-version' },
             h('p', {}, 'Geprüft wird immer die aktive Version eines CON-Pakets — die .con-Dateien der letzten 4 Quartale. Noch ist keine aktiv.'),
-            h('button', { class: 'knopf haupt', id: 'zum-upload', click: () => wechsle('dateiupload') }, 'Zum Dateiupload')
+            h('button', { class: 'knopf haupt oben', id: 'zum-upload', click: () => wechsle('dateiupload') }, 'Zum Dateiupload')
           )
     )
     return karte
@@ -833,36 +834,6 @@ function ergebnis(): HTMLElement | null {
 }
 
 /** Welches Menü der Werkzeugleiste offen ist — es bleibt offen, wenn die Seite neu zeichnet. */
-let offenesMenue: string | null = null
-
-/** Ein aufklappbares Menü der Werkzeugleiste (Zeitraum, Exportieren). */
-function menue(id: string, titel: string, klasse: string, ...inhalt: HTMLElement[]): HTMLElement {
-  const klappe = h(
-    'details',
-    {
-      class: `menue ${klasse}`.trim(),
-      id: `menue-${id}`,
-      open: offenesMenue === id,
-      toggle: () => {
-        if (klappe.open) offenesMenue = id
-        else if (offenesMenue === id) offenesMenue = null
-      },
-    },
-    h('summary', { class: 'knopf' }, titel, h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')),
-    h('div', { class: 'menueinhalt' }, ...inhalt)
-  )
-  return klappe
-}
-
-function schliesseMenues(): void {
-  offenesMenue = null
-  for (const m of document.querySelectorAll<HTMLDetailsElement>('details.menue[open]')) m.open = false
-}
-// Ein Klick daneben schließt ein offenes Menü — wie bei einem Menü üblich.
-document.addEventListener('click', (e) => {
-  if (offenesMenue && !(e.target as Element | null)?.closest?.('details.menue')) schliesseMenues()
-})
-
 const datumKurz = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`
 
 /** „von – bis": zeigt nur Vorschläge, deren Leistungstag im Zeitraum liegt. */

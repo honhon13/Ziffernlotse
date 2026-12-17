@@ -11,6 +11,7 @@ import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
 import { arztAusKonto, quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
+import { leerkarte } from './menue'
 import { gemerktesQuartal, merkeQuartal, quartalsknoepfe } from './quartalswahl'
 
 /**
@@ -208,13 +209,7 @@ export function pruefzeitansicht({
 }): HTMLElement[] {
   if (!aktiv || !bestand || bestand.quartale.length === 0) {
     return [
-      h(
-        'section',
-        { class: 'karte', id: 'pz-ohne-version' },
-        h('h2', {}, 'Keine Version aktiv'),
-        h('p', {}, 'Die Prüfzeiten werden aus der aktiven Version eines CON-Pakets berechnet. Noch ist keine aktiv.'),
-        h('button', { class: 'knopf haupt oben', click: zumUpload }, 'Zum Dateiupload')
-      ),
+      leerkarte('pz-ohne-version', 'Die Prüfzeiten werden aus der aktiven Version eines CON-Pakets berechnet.', zumUpload),
     ]
   }
 
