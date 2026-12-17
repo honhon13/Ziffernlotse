@@ -59,6 +59,8 @@ export interface Praxisangaben {
    * da, wenn es gilt.
    */
   hausaerzteBestaetigt?: true
+  /** Die Praxis hat „keine BAG“ ausdrücklich bestätigt, obwohl die Datei mehrere LANR nennt. Steht nur da, wenn es gilt. */
+  bagBestaetigt?: true
 }
 
 /**
@@ -73,13 +75,24 @@ export function hausaerzteVorschlag(angaben: Praxisangaben, lanrInDatei: number)
   return Math.min(lanrInDatei, 50)
 }
 
+/**
+ * Mehrere LANR in der Abrechnung sprechen für eine BAG oder angestellte Ärzte —
+ * ist der Haken dafür nicht gesetzt, weist das Programm darauf hin. Jedes Login
+ * pflegt die Praxisangaben für sich; so bleibt die Angabe bei allen Ärzten einer
+ * Praxis gleich, ohne dass sie einander etwas abschreiben müssen. Gesetzt wird
+ * der Haken nie von selbst: Ob die Ärzte fachgleich sind, weiß nur die Praxis.
+ */
+export function bagVorschlag(angaben: Praxisangaben, lanrInDatei: number): boolean {
+  return !angaben.bag && !angaben.bagBestaetigt && Number.isInteger(lanrInDatei) && lanrInDatei >= 2
+}
+
 export const standardpraxisangaben = (): Praxisangaben => ({ hausaerzte: 1, bag: false, sprechzeiten: false })
 
 export function lesePraxisangaben(roh: unknown): Praxisangaben {
   const r = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>
   const zahl = typeof r.hausaerzte === 'number' ? Math.round(r.hausaerzte * 2) / 2 : NaN
   const hausaerzte = Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? zahl : 1
-  return { hausaerzte, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true, ...(r.hausaerzteBestaetigt === true && hausaerzte === 1 ? { hausaerzteBestaetigt: true as const } : {}) }
+  return { hausaerzte, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true, ...(r.hausaerzteBestaetigt === true && hausaerzte === 1 ? { hausaerzteBestaetigt: true as const } : {}), ...(r.bagBestaetigt === true && r.bag !== true ? { bagBestaetigt: true as const } : {}) }
 }
 
 export interface Programmeinstellungen {
