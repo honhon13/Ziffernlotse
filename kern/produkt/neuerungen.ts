@@ -454,6 +454,19 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-17-sperren-abmelden',
+    datum: '2026-12-17',
+    art: 'funktion',
+    kurz: 'Der Knopf links unten heißt jetzt „Sperren“ – er hat schon immer nur die Willkommensmaske gezeigt. „Von diesem Rechner abmelden“ steht in den Einstellungen unter Kundenkonto.',
+    tour: [
+      {
+        ziel: '#leiste-abmelden',
+        titel: 'Sperren',
+        text: 'Ein Klick, und die Willkommensmaske verdeckt alles; Sie bleiben angemeldet, Ihr Passwort öffnet wieder. Ganz abmelden können Sie den Rechner in den Einstellungen unter Kundenkonto.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

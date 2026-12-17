@@ -300,7 +300,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
       h(
         'div',
         { class: 'leiste unten' },
-        h('label', { class: 'beschriftung', for: 'sperre-minuten' }, 'Automatisch abmelden nach'),
+        h('label', { class: 'beschriftung', for: 'sperre-minuten' }, 'Automatisch sperren nach'),
         h(
           'select',
           { id: 'sperre-minuten', change: (ereignis) => setze({ ...e.werte, sperreMinuten: Number((ereignis.target as HTMLSelectElement).value) as Sperrminuten }, 'sperre-minuten') },
