@@ -445,6 +445,11 @@ dialog.willkommen::backdrop { background: #1a2180; }
 .maskenfeld label { font-size: 14px; font-weight: 600; color: var(--tinte-2); }
 .maskenfeld input { width: 100%; box-sizing: border-box; min-height: 46px; border: 1px solid var(--feldrand); border-radius: var(--ecke); padding: 0 14px; background: #fff; font: inherit; font-size: 16px; }
 .maskenfeld input:focus-visible { outline: 3px solid var(--fokus); outline-offset: 1px; border-color: var(--marke); }
+.passwortzeile { position: relative; }
+.passwortzeile input { padding-right: 104px; }
+.passwortzeile .passwort-zeigen { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.feststelltaste { margin: 0; color: var(--gelb-tinte); font-weight: 600; }
+.feststelltaste[hidden] { display: none; }
 .maskenkarte .knopf.breit { width: 100%; justify-content: center; min-height: 46px; font-size: 16px; }
 .maskenkarte .fuss { margin: 0; font-size: 13px; color: var(--tinte-3); }
 .maskenkarte .sicher-zeile { border-top: 1px solid var(--linie); padding-top: 12px; margin-top: 4px; }

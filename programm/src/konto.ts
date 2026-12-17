@@ -103,12 +103,36 @@ export interface Maskenteile {
 }
 
 function feld(id: string, titel: string, typ: string, wert: string, setze: (w: string) => void, mehr: Record<string, string | number | boolean> = {}): HTMLElement {
-  return h(
-    'div',
-    { class: 'maskenfeld' },
-    h('label', { for: id }, titel),
-    h('input', { id, type: typ, value: wert, maxlength: 200, input: (e) => setze((e.target as HTMLInputElement).value), ...mehr })
+  const eingabe = h('input', { id, type: typ, value: wert, maxlength: 200, input: (e) => setze((e.target as HTMLInputElement).value), ...mehr })
+  if (typ !== 'password') return h('div', { class: 'maskenfeld' }, h('label', { for: id }, titel), eingabe)
+  // Passwort: auf Wunsch lesbar (Tippfehler sehen, statt dreimal zu raten) und ein Hinweis, wenn die Feststelltaste an ist.
+  // Beides nur am Element — ein Neuzeichnen der Maske verbirgt das Passwort wieder.
+  const zeigen = h(
+    'button',
+    {
+      type: 'button',
+      class: 'textknopf passwort-zeigen',
+      id: `${id}-zeigen`,
+      'aria-pressed': 'false',
+      'aria-controls': id,
+      click: () => {
+        const lesbar = eingabe.type === 'password'
+        eingabe.type = lesbar ? 'text' : 'password'
+        zeigen.textContent = lesbar ? 'Verbergen' : 'Anzeigen'
+        zeigen.setAttribute('aria-pressed', String(lesbar))
+        eingabe.focus()
+      },
+    },
+    'Anzeigen'
   )
+  const feststell = h('p', { class: 'fuss feststelltaste', id: `${id}-feststell`, role: 'status', hidden: true }, 'Die Feststelltaste ist an.')
+  const pruefeTaste = (e: Event) => {
+    if (e instanceof KeyboardEvent && typeof e.getModifierState === 'function') feststell.hidden = !e.getModifierState('CapsLock')
+  }
+  eingabe.addEventListener('keydown', pruefeTaste)
+  eingabe.addEventListener('keyup', pruefeTaste)
+  eingabe.addEventListener('blur', () => (feststell.hidden = true))
+  return h('div', { class: 'maskenfeld' }, h('label', { for: id }, titel), h('div', { class: 'passwortzeile' }, eingabe, zeigen), feststell)
 }
 
 /** Die Willkommensmaske über dem ganzen Fenster. */

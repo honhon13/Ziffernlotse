@@ -226,6 +226,13 @@ dienst.listen(0, '127.0.0.1', () => {
     const zu = `!document.querySelector('dialog.willkommen')`
     const entsperre = async (passwort) => {
       await tippe('#anmeldung-passwort', passwort)
+      // Passwort anzeigen und wieder verbergen; Hinweis auf die Feststelltaste.
+      pruefe((await js(`document.getElementById('anmeldung-passwort').type`)) === 'password', 'das Passwort ist zunächst verdeckt')
+      await js(`document.getElementById('anmeldung-passwort-zeigen').click()`)
+      pruefe((await js(`document.getElementById('anmeldung-passwort').type + '|' + document.getElementById('anmeldung-passwort-zeigen').textContent + '|' + document.getElementById('anmeldung-passwort').value`)) === `text|Verbergen|${passwort}`, '„Anzeigen“ macht das Passwort lesbar, der Wert bleibt')
+      await js(`document.getElementById('anmeldung-passwort-zeigen').click()`)
+      pruefe((await js(`document.getElementById('anmeldung-passwort').type`)) === 'password', '„Verbergen“ verdeckt es wieder')
+      pruefe(await js(`(() => { const f = document.getElementById('anmeldung-passwort'), t = document.getElementById('anmeldung-passwort-feststell'); const e = new KeyboardEvent('keydown', { key: 'A', modifierCapsLock: true }); f.dispatchEvent(e); const an = !t.hidden; f.dispatchEvent(new KeyboardEvent('keyup', { key: 'a' })); return an && t.hidden })()`), 'Feststelltaste: Hinweis erscheint und verschwindet')
       await klick('#anmeldung-los')
     }
     // Jedes Konto hat seinen eigenen Ordner — `konten.json` sagt, welcher gerade dran ist.
