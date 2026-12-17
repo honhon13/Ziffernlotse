@@ -171,12 +171,20 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(b1.ok && b1.bilanz.quartal === '2026-4' && b1.bilanz.versionen.length === 1 && b1.bilanz.umgesetztCent === 0, 'Bilanz mit einer Version ohne Haken: nichts umgesetzt')
       const offenVorher = b1.bilanz.mehr.offen.anzahl
       pruefe(offenVorher >= 2, `die Prüfung hat offene Hinweise mit Honorar (${offenVorher})`)
+      // Vor dem ersten Haken: das Mögliche steht vorn, kein „0 € gebracht“ und kein „Es fehlen“.
+      await reiter('Bilanz')
+      await bis(`document.getElementById('bilanz-kopf')?.dataset.amAnfang === 'true'`, 'Bilanz vor dem ersten Haken: Kopf im Anfangszustand')
+      pruefe(/^Möglich in /.test(await js(`document.querySelector('#bilanz-kopf .kopfzeile b').textContent`)), 'Bilanz vor dem ersten Haken: nennt, was möglich ist')
+      pruefe(!/gebracht\s*$|Es fehlen/.test(await js(`document.querySelector('#bilanz-kopf .kopfzeile b').textContent + ' ' + document.getElementById('bilanz-lizenz').innerText`)), 'Bilanz vor dem ersten Haken: kein „0 € gebracht“, kein „Es fehlen“')
+      await reiter('Prüfung')
+      await bis(`/offen/.test(document.querySelector('.fortschritt .zahlen')?.textContent ?? '')`, 'Prüfung: Fortschrittszeile steht')
+      pruefe(/mögliches Mehrhonorar rund /.test(await js(`document.querySelector('.fortschritt .zahlen').textContent`)) && !/offen \(rund/.test(await js(`document.querySelector('.fortschritt .zahlen').textContent`)), 'Prüfung: offene Beträge getrennt nach Streichrisiko und Mehrhonorar')
       // Ein Haken in der Prüfung: Grippeimpfung bei Nr. 6.
       const h1 = await js(`window.ziffernlotse.pakete.setzeErledigt(${JSON.stringify(eins)}, ['IMPFUNG_GRIPPE_MOEGLICH|6|2026-4|89111'], true)`)
       pruefe(h1.ok, 'ein Haken „erledigt" gesetzt')
       await reiter('Bilanz')
       await bis(`document.querySelector('#bilanz-tabelle tr[data-richtung="mehr"] td[data-stand="abgehakt"] b')?.textContent === '1'`, 'Bilanz: ein Hinweis abgehakt')
-      pruefe(Number(await js(`document.getElementById('bilanz-kopf').dataset.umgesetztCent`)) > 0, 'der abgehakte Hinweis zählt in Euro')
+      pruefe(Number(await js(`document.getElementById('bilanz-kopf').dataset.umgesetztCent`)) > 0 && /gebracht$/.test(await js(`document.querySelector('#bilanz-kopf .kopfzeile b').textContent`)), 'der abgehakte Hinweis zählt in Euro, der Kopf nennt jetzt das Gebrachte')
       pruefe(/Eine Version/.test(await js(`document.getElementById('bilanz-versionen').innerText`)), 'die Grundlage nennt die eine Version — und dass erst eine neuere Datei bestätigt')
       pruefe(/Testzeitraum/.test(await js(`document.getElementById('bilanz-kopf').innerText`)) && (await js(`document.getElementById('bilanz-kopf').dataset.lizenzCent`)) === '29700', 'ohne Lizenz: Preis der Lizenz als Maß (297 € im Quartal), als Annahme benannt')
 

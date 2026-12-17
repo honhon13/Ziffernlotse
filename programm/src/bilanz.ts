@@ -100,17 +100,22 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
   const umgesetzt = bilanz.umgesetztCent
   const vermieden = bilanz.vermieden.bestaetigt.cent + bilanz.vermieden.abgehakt.cent
   const offen = bilanz.mehr.offen.cent
+  // Vor dem ersten Haken wäre „0 € gebracht“ und „es fehlen 297 €“ das Erste, was eine neue Praxis liest — dann steht das Mögliche vorn.
+  const faktor = vergleich.faktor
+  const amAnfang = faktor === null
   const verhaeltnis =
-    vergleich.faktor === null
-      ? 'Noch ist nichts umgesetzt: Haken Sie in der Prüfung ab, was Sie nachgetragen haben.'
-      : vergleich.faktor >= 1
-        ? `Das ist das ${vergleich.faktor.toLocaleString('de-DE', { maximumFractionDigits: 1 })}-Fache des Lizenzpreises für dieses Quartal.`
-        : `Das sind ${Math.round(vergleich.faktor * 100)} % des Lizenzpreises für dieses Quartal.`
+    faktor === null
+      ? offen > 0
+        ? 'Noch ist nichts abgehakt: Haken Sie in der Prüfung ab, was Sie nachgetragen haben – ab dann steht hier, was Ziffernlotse gebracht hat.'
+        : 'Noch ist nichts umgesetzt: Haken Sie in der Prüfung ab, was Sie nachgetragen haben.'
+      : faktor >= 1
+        ? `Das ist das ${faktor.toLocaleString('de-DE', { maximumFractionDigits: 1 })}-Fache des Lizenzpreises für dieses Quartal.`
+        : `Das sind ${Math.round(faktor * 100)} % des Lizenzpreises für dieses Quartal.`
 
   const kopf = h(
     'section',
-    { class: `fortschritt bilanz-kopf${vergleich.saldoCent >= 0 ? ' fertig' : ''}`, id: 'bilanz-kopf', 'data-umgesetzt-cent': String(umgesetzt), 'data-lizenz-cent': String(vergleich.lizenzCent) },
-    h('div', { class: 'kopfzeile' }, h('span', {}, h('b', {}, `Ziffernlotse hat Ihnen in ${quartalAlsText(bilanz.quartal)} rund ${euro(umgesetzt)} gebracht`)), h('span', { class: 'zahlen' }, `Lizenz ${tarifname}: ${euro(vergleich.lizenzCent)} im Quartal`)),
+    { class: `fortschritt bilanz-kopf${vergleich.saldoCent >= 0 ? ' fertig' : ''}`, id: 'bilanz-kopf', 'data-am-anfang': String(amAnfang), 'data-umgesetzt-cent': String(umgesetzt), 'data-lizenz-cent': String(vergleich.lizenzCent) },
+    h('div', { class: 'kopfzeile' }, h('span', {}, h('b', {}, amAnfang && offen > 0 ? `Möglich in ${quartalAlsText(bilanz.quartal)}: rund ${euro(offen)} zusätzliches Honorar` : `Ziffernlotse hat Ihnen in ${quartalAlsText(bilanz.quartal)} rund ${euro(umgesetzt)} gebracht`)), h('span', { class: 'zahlen' }, `Lizenz ${tarifname}: ${euro(vergleich.lizenzCent)} im Quartal`)),
     h('p', { class: 'vp-stufe' }, h('b', {}, verhaeltnis), vergleich.angenommen ? ` Sie sind im Testzeitraum — gerechnet ist mit dem Preis der Lizenz (${tarif(vergleich.tarif).preisMonat} € im Monat, netto).` : ''),
     h('p', { class: 'fuss' }, 'Gezählt ist zusätzliches Honorar aus Hinweisen „Nachtragen“ und „Potenzial“, die umgesetzt sind. Vermiedene Kürzungen stehen daneben und sind nicht eingerechnet.')
   )
@@ -124,7 +129,7 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
     kachel('bilanz-mehr', 'NACHTRAGEN', 'Zusätzliches Honorar', umgesetzt, `${zahl(anzahl(bilanz.mehr.bestaetigt, bilanz.mehr.abgehakt))} Hinweise umgesetzt`),
     kachel('bilanz-vermieden', 'ENTFERNEN', 'Kürzungen vermieden', vermieden, `${zahl(anzahl(bilanz.vermieden.bestaetigt, bilanz.vermieden.abgehakt))} Ziffern entfernt`),
     kachel('bilanz-offen', 'POTENZIAL', 'Noch offen', offen, `${zahl(bilanz.mehr.offen.anzahl)} Hinweise — zur Prüfung`, zurPruefung),
-    kachel('bilanz-lizenz', 'neutral', `Lizenz ${tarifname}`, vergleich.lizenzCent, vergleich.saldoCent >= 0 ? `Überschuss rund ${euro(vergleich.saldoCent)}` : `Es fehlen rund ${euro(-vergleich.saldoCent)}`)
+    kachel('bilanz-lizenz', 'neutral', `Lizenz ${tarifname}`, vergleich.lizenzCent, amAnfang ? 'Der Vergleich beginnt mit dem ersten Haken' : vergleich.saldoCent >= 0 ? `Überschuss rund ${euro(vergleich.saldoCent)}` : `Es fehlen rund ${euro(-vergleich.saldoCent)}`)
   )
 
   const zeile = (richtung: Bilanzrichtung) => {
