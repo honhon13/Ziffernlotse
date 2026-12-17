@@ -5,6 +5,7 @@ import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { tarif, type TarifId } from '../../kern/produkt/tarife'
 import { h } from './dom'
+import { gemerktesQuartal, quartalsknoepfe } from './quartalswahl'
 
 /**
  * Reiter „Bilanz": Was haben die Hinweise der Prüfung in einem Quartal
@@ -33,7 +34,8 @@ export async function ladeBilanz(zeichne: () => void): Promise<void> {
   b.laedt = true
   zeichne()
   try {
-    const antwort = await bruecke.pakete.bilanz(b.quartal ?? undefined)
+    // Was in einem anderen Reiter gewählt wurde, gilt auch hier — sofern es zu diesem Quartal Versionen gibt (sonst nimmt der Hauptprozess das der aktiven Version).
+    const antwort = await bruecke.pakete.bilanz(gemerktesQuartal() ?? b.quartal ?? undefined)
     if (antwort.ok) {
       b.quartale = antwort.quartale
       b.bilanz = antwort.bilanz
@@ -75,24 +77,14 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
     ]
   }
 
-  const wahl = h(
-    'div',
-    { class: 'leiste vp-quartale', role: 'group', 'aria-label': 'Quartal' },
-    ...[...b.quartale].sort().map((q) =>
-      h(
-        'button',
-        {
-          class: 'knopf',
-          'aria-pressed': q === bilanz.quartal ? 'true' : 'false',
-          disabled: b.laedt,
-          click: () => {
-            b.quartal = q
-            void ladeBilanz(zeichne)
-          },
-        },
-        quartalAlsText(q)
-      )
-    )
+  const wahl = quartalsknoepfe(
+    b.quartale,
+    bilanz.quartal,
+    (q) => {
+      b.quartal = q
+      void ladeBilanz(zeichne)
+    },
+    { gesperrt: b.laedt }
   )
 
   const vergleich = lizenzvergleich(bilanz, tarifId)
