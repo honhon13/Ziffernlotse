@@ -1087,20 +1087,19 @@ function grundlagenkarte(bild: Quartalsbild): HTMLElement {
   return karte
 }
 
-function ruecksetzkarte(): HTMLElement {
+/** Klein am Ende und erst, wenn etwas gespeichert ist — eine eigene Karte für einen ausgegrauten Knopf braucht es nicht. */
+function ruecksetzkarte(): HTMLElement | null {
   const b = bestandVon(z.stand)
-  const leer = b.eintraege === 0 && b.abrechnungen === 0
+  if (b.eintraege === 0 && b.abrechnungen === 0) return null
   return h(
-    'section',
-    { class: 'karte' },
-    h('h2', {}, 'Werte zurücksetzen'),
-    h('p', { class: 'hinweis' }, `Löscht alle eingetragenen Ziffern — über alle Quartale. Gespeichert sind derzeit ${b.eintraege.toLocaleString('de-DE')} ${b.eintraege === 1 ? 'Eintrag' : 'Einträge'}${b.abrechnungen > 0 ? ` und die Zählwerte von ${b.abrechnungen} ${b.abrechnungen === 1 ? 'Quartal' : 'Quartalen'} Probeabrechnung` : ''}.`),
+    'p',
+    { class: 'fuss ruecksetzzeile', id: 'ruecksetzzeile' },
+    `Gespeichert sind ${b.eintraege.toLocaleString('de-DE')} ${b.eintraege === 1 ? 'Eintrag' : 'Einträge'}${b.abrechnungen > 0 ? ` und die Zählwerte von ${b.abrechnungen} ${b.abrechnungen === 1 ? 'Quartal' : 'Quartalen'} Probeabrechnung` : ''} — über alle Quartale. `,
     h(
       'button',
       {
         id: 'zuruecksetzen',
-        class: 'knopf gefahr',
-        disabled: leer,
+        class: 'textknopf',
         click: () => {
           z.zuruecksetzen = true
           z.mitAbrechnung = false
@@ -1108,8 +1107,7 @@ function ruecksetzkarte(): HTMLElement {
         },
       },
       'Werte zurücksetzen'
-    ),
-    leer ? h('p', { class: 'fuss oben' }, 'Es ist nichts gespeichert.') : null
+    )
   )
 }
 

@@ -547,6 +547,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Nennt die Abrechnung mehrere LANR und fehlt der Haken „Fachgleiche BAG oder angestellte Hausärzte“, weist das Programm in den Einstellungen und in der Vorhaltepauschale darauf hin. Gesetzt wird der Haken nur von Ihnen.',
   },
+  {
+    kennung: '2026-12-17-zuruecksetzen-klein',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Zifferneingabe: „Werte zurücksetzen“ ist keine eigene Karte mehr, sondern eine Zeile am Ende. Sie erscheint erst, wenn etwas gespeichert ist.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
