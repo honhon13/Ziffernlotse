@@ -505,6 +505,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Die Prüfung nennt Streichrisiko und mögliches Mehrhonorar getrennt statt in einer Summe. Die Bilanz zeigt vor dem ersten Haken, was möglich ist.',
   },
+  {
+    kennung: '2026-12-17-eine-quartalswahl',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Vorhaltepauschale, Prüfzeiten GKV und Bilanz wählen das Quartal jetzt mit denselben Knöpfen. Das gewählte Quartal bleibt beim Wechsel zwischen diesen Reitern stehen.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

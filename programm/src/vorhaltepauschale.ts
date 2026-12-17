@@ -18,6 +18,7 @@ import {
 } from '../../kern/kvabrechnung/vorhaltepauschale'
 import { hausaerzteVorschlag, type Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
 import { h } from './dom'
+import { gemerktesQuartal, quartalsknoepfe, vergissQuartal } from './quartalswahl'
 
 /**
  * Reiter „Vorhaltepauschale": die zehn Kriterien der hausärztlichen
@@ -110,9 +111,12 @@ export function vorhalteansicht({
 
   const quartale = [...bestand.quartale].sort()
   if (gewaehltIn !== version) {
+    // Eine andere Version: wieder beim jüngsten Quartal beginnen — auch in den anderen Reitern.
+    if (gewaehltIn !== null) vergissQuartal()
     gewaehlt = null
     gewaehltIn = version
   }
+  gewaehlt = gemerktesQuartal(quartale) ?? gewaehlt
   if (!gewaehlt || !quartale.includes(gewaehlt)) gewaehlt = quartale[quartale.length - 1]
   const quartal = gewaehlt
 
@@ -126,24 +130,10 @@ export function vorhalteansicht({
   const hoch = laeuft && frueheres ? rechneHoch(k, quartal, { zusammenarbeit, sprechzeiten: a.sprechzeiten }, { quartal: frueheres, faelle: kennzahlenVon(bestand, frueheres).faelle }) : null
 
   // ── Quartal ────────────────────────────────────────────────────────────────
-  const wahl = h(
-    'div',
-    { class: 'leiste vp-quartale', role: 'group', 'aria-label': 'Quartal' },
-    ...quartale.map((q) =>
-      h(
-        'button',
-        {
-          class: 'knopf',
-          'aria-pressed': q === quartal ? 'true' : 'false',
-          click: () => {
-            gewaehlt = q
-            zeichne()
-          },
-        },
-        quartalAlsText(q)
-      )
-    )
-  )
+  const wahl = quartalsknoepfe(quartale, quartal, (q) => {
+    gewaehlt = q
+    zeichne()
+  })
 
   // ── Kopf: wie viele Kriterien, welche Stufe ──────────────────────────────────
   const stufentext = stand.zuschlag

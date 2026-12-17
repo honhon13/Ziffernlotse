@@ -11,6 +11,7 @@ import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
 import { arztAusKonto, quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
+import { gemerktesQuartal, merkeQuartal, quartalsknoepfe } from './quartalswahl'
 
 /**
  * Reiter „Prüfzeiten GKV": Tages- und Quartalsprofil der Plausibilitäts-
@@ -43,6 +44,7 @@ const filter: Filter = { quartal: null, arzt: null, monat: '', nurUeber: false, 
 /** Öffnet die Ansicht auf einem Quartal und Arzt — für den Sprung aus der Zifferneingabe. */
 export function waehlePruefzeiten(quartal: Quartal, lanr: string | null): void {
   filter.quartal = quartal
+  merkeQuartal(quartal)
   filter.arzt = lanr ?? ''
   filter.monat = ''
   filter.tag = ''
@@ -216,6 +218,13 @@ export function pruefzeitansicht({
   }
 
   const quartale = [...bestand.quartale].sort()
+  // Was in einem anderen Reiter gewählt wurde, gilt auch hier.
+  const gemerkt = gemerktesQuartal(quartale)
+  if (gemerkt && gemerkt !== filter.quartal) {
+    filter.quartal = gemerkt
+    filter.monat = ''
+    filter.tag = ''
+  }
   if (!filter.quartal || !quartale.includes(filter.quartal)) {
     filter.quartal = quartale[quartale.length - 1]
     filter.monat = ''
@@ -248,6 +257,19 @@ export function pruefzeitansicht({
   const monate = monateVon(quartal)
   if (filter.monat && !monate.includes(filter.monat)) filter.monat = ''
 
+  // ── Quartal: dieselbe Knopfreihe wie in Vorhaltepauschale und Bilanz ──
+  const quartalswahl = quartalsknoepfe(
+    quartale,
+    quartal,
+    (q) => {
+      filter.quartal = q
+      filter.monat = ''
+      filter.tag = ''
+      zeichne()
+    },
+    { id: 'pz-quartal', zusatz: (q) => (q === laufendes ? ' (laufend)' : '') }
+  )
+
   // ── Filter: wer, wann, wie fein — der Versorgungsauftrag bestimmt die Grenze ──
   const filterleiste = h(
     'div',
@@ -259,12 +281,6 @@ export function pruefzeitansicht({
           filter.arzt = w
           zeichne()
         }),
-    auswahl('pz-quartal', 'Quartal', quartal, [...quartale].reverse().map((q) => [q, `${quartalAlsText(q)}${q === laufendes ? ' (laufend)' : ''}`]), (w) => {
-      filter.quartal = w
-      filter.monat = ''
-      filter.tag = ''
-      zeichne()
-    }),
     auswahl('pz-monat', 'Zeitraum', filter.monat, [['', 'ganzes Quartal'], ...monate.map((m) => [m, MONATE[Number(m.slice(5)) - 1]] as [string, string])], (w) => {
       filter.monat = w
       zeichne()
@@ -342,6 +358,7 @@ export function pruefzeitansicht({
       gewaehlt: q === quartal,
       tooltip: `${quartalAlsText(q)}: ${stundenText(wert)} Quartalsprofil${prognose ? `, hochgerechnet ${stundenText(prognose)}` : ''} (Grenze ${stundenText(grenzen.quartal)})`,
       klick: () => {
+        merkeQuartal(q)
         filter.quartal = q
         filter.monat = ''
         filter.tag = ''
@@ -461,9 +478,9 @@ export function pruefzeitansicht({
 
   if (filter.ansicht === 'kalender') {
     // Kalender: wer war wann da, und was fällt an dem Tag auf.
-    return [umschalter, filterleiste, kalenderansicht({ bestand, quartal, lanr, stand, grenzeTag: grenzen.tag, hinweise, region, monate: filter.monat ? [filter.monat] : monate, zeichne, name, zurPruefung })]
+    return [umschalter, quartalswahl, filterleiste, kalenderansicht({ bestand, quartal, lanr, stand, grenzeTag: grenzen.tag, hinweise, region, monate: filter.monat ? [filter.monat] : monate, zeichne, name, zurPruefung })]
   }
-  return [umschalter, filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), listenkarte]
+  return [umschalter, quartalswahl, filterleiste, kacheln, h('div', { class: 'pz-diagramme' }, quartalskarte, tageskarte), listenkarte]
 }
 
 const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
