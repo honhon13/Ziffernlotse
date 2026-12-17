@@ -341,7 +341,8 @@ export function pruefzeitansicht({
     { class: 'pz-kachel', id: 'pz-vergleich' },
     h('span', { class: 'titel' }, 'Vergleich Quartalsprofil'),
     vergleichszeile('Vorquartal', verschiebeQuartal(quartal, -1)),
-    vergleichszeile('Vorjahr', verschiebeQuartal(quartal, -4))
+    // Ein Paket hat meist nur vier Quartale — das Vorjahr steht nur da, wenn die Version es enthält.
+    quartale.includes(verschiebeQuartal(quartal, -4)) ? vergleichszeile('Vorjahr', verschiebeQuartal(quartal, -4)) : null
   )
   const kacheln = h('div', { class: `pz-kacheln${hoch ? '' : ' ohne-hochrechnung'}` }, quartalskachel, hochkachel, tagekachel, vergleichskachel)
 
