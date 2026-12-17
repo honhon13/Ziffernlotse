@@ -432,6 +432,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
         zeichne,
         zumUpload: () => wechsle('dateiupload'),
         angaben: einstellungen.werte.praxisangaben,
+        lanrInDatei: lanrImJuengstenQuartal(),
         zuDenEinstellungen: zuEinstellungsfeld,
       }),
     ],
@@ -1538,6 +1539,7 @@ function zeichne(fokus?: string): void {
     seite.append(
       ...einstellungsansicht({
         zeichne,
+        lanrInDatei: lanrImJuengstenQuartal(),
         version: PROGRAMM_VERSION,
         regeln: REGELN.length,
         erledigt: zustand.erledigt.size,
@@ -1680,6 +1682,13 @@ function lanrInDatei(): string[] {
   const b = zustand.bestand
   if (!b) return []
   return [...new Set([...b.aerzte.keys(), ...aerzteIm(b, b.quartale)])]
+}
+
+/** Wie viele LANR im jüngsten (geprüften) Quartal der aktiven Version Leistungen haben — 0 ohne Version. */
+function lanrImJuengstenQuartal(): number {
+  const b = zustand.bestand
+  const juengstes = b ? [...b.quartale].sort().at(-1) : undefined
+  return b && juengstes ? aerzteIm(b, [juengstes]).length : 0
 }
 
 /** Aus einem Reiter in die Einstellungen, zu einem Feld (es kommt in den Blick und bekommt den Cursor). */

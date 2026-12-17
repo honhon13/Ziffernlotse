@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PROGRAMMREITER, ebmWechsel, leseEinstellungen, setzeSichtbar, sichtbareReiter, standardeinstellungen, startreiter, verschiebe } from './programmoberflaeche'
+import { PROGRAMMREITER, ebmWechsel, hausaerzteVorschlag, leseEinstellungen, setzeSichtbar, sichtbareReiter, standardeinstellungen, startreiter, verschiebe } from './programmoberflaeche'
 
 describe('Einstellungen des Programms', () => {
   it('beginnt mit allen Reitern in der hinterlegten Reihenfolge', () => {
@@ -81,6 +81,19 @@ describe('Einstellungen des Programms', () => {
     expect(leseEinstellungen({ ebmGesehen: 7 }).ebmGesehen).toBeNull()
     expect(leseEinstellungen({ neuerungGesehen: '2026-12-07-neuerungen' }).neuerungGesehen).toBe('2026-12-07-neuerungen')
     expect(leseEinstellungen({ neuerungGesehen: ['x'] }).neuerungGesehen).toBeNull()
+  })
+
+  it('schlägt die Zahl der LANR aus der Datei als Hausärzte vor — nur solange die Vorgabe 1 unbestätigt steht', () => {
+    const vorgabe = standardeinstellungen().praxisangaben
+    expect(hausaerzteVorschlag(vorgabe, 3)).toBe(3)
+    expect(hausaerzteVorschlag(vorgabe, 80)).toBe(50)
+    for (const zahl of [0, 1, 2.5, NaN]) expect(hausaerzteVorschlag(vorgabe, zahl)).toBeNull()
+    expect(hausaerzteVorschlag({ ...vorgabe, hausaerzte: 2 }, 3)).toBeNull()
+    expect(hausaerzteVorschlag({ ...vorgabe, hausaerzteBestaetigt: true }, 3)).toBeNull()
+    // Die Bestätigung gilt nur für die 1 und wird tolerant gelesen.
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 1, hausaerzteBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false, hausaerzteBestaetigt: true })
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 3, hausaerzteBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 3, bag: false, sprechzeiten: false })
+    expect(leseEinstellungen({ praxisangaben: { hausaerzte: 1, hausaerzteBestaetigt: 'ja' } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
   })
 
   it('führt die Praxisangaben der Vorhaltepauschale — tolerant gelesen, in Grenzen', () => {

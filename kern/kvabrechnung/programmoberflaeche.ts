@@ -53,6 +53,24 @@ export interface Praxisangaben {
   bag: boolean
   /** Die Praxis bietet die geforderten Sprechzeiten an. */
   sprechzeiten: boolean
+  /**
+   * Die Praxis hat „1“ bei den Hausärzten ausdrücklich bestätigt, obwohl die
+   * Datei mehrere LANR nennt — dann fragt das Programm nicht wieder. Steht nur
+   * da, wenn es gilt.
+   */
+  hausaerzteBestaetigt?: true
+}
+
+/**
+ * Stehen in der Abrechnung Leistungen mehrerer LANR, während bei den Hausärzten
+ * noch die Vorgabe 1 steht, schlägt das Programm deren Zahl vor — sonst rechnet
+ * die Vorhaltepauschale die Fälle der ganzen Praxis auf einen Hausarzt.
+ * `null`: nichts vorzuschlagen. Übernommen wird nie von selbst, denn nicht jede
+ * LANR ist ein Hausarzt in voller Stelle.
+ */
+export function hausaerzteVorschlag(angaben: Praxisangaben, lanrInDatei: number): number | null {
+  if (angaben.hausaerzteBestaetigt || angaben.hausaerzte !== 1 || !Number.isInteger(lanrInDatei) || lanrInDatei < 2) return null
+  return Math.min(lanrInDatei, 50)
 }
 
 export const standardpraxisangaben = (): Praxisangaben => ({ hausaerzte: 1, bag: false, sprechzeiten: false })
@@ -60,7 +78,8 @@ export const standardpraxisangaben = (): Praxisangaben => ({ hausaerzte: 1, bag:
 export function lesePraxisangaben(roh: unknown): Praxisangaben {
   const r = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>
   const zahl = typeof r.hausaerzte === 'number' ? Math.round(r.hausaerzte * 2) / 2 : NaN
-  return { hausaerzte: Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? zahl : 1, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true }
+  const hausaerzte = Number.isFinite(zahl) && zahl >= 1 && zahl <= 50 ? zahl : 1
+  return { hausaerzte, bag: r.bag === true, sprechzeiten: r.sprechzeiten === true, ...(r.hausaerzteBestaetigt === true && hausaerzte === 1 ? { hausaerzteBestaetigt: true as const } : {}) }
 }
 
 export interface Programmeinstellungen {

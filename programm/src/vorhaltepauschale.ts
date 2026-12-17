@@ -16,7 +16,7 @@ import {
   qualitaetszirkelVermerkt,
   type Einstufung,
 } from '../../kern/kvabrechnung/vorhaltepauschale'
-import type { Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
+import { hausaerzteVorschlag, type Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
 import { h } from './dom'
 
 /**
@@ -70,6 +70,7 @@ export function vorhalteansicht({
   zeichne,
   zumUpload,
   angaben: a,
+  lanrInDatei,
   zuDenEinstellungen,
 }: {
   bestand: Gesamtbestand | null
@@ -81,6 +82,8 @@ export function vorhalteansicht({
   zumUpload: () => void
   /** Aus den Einstellungen — die einzige Stelle, an der sie sich ändern lassen. */
   angaben: Praxisangaben
+  /** Wie viele LANR im jüngsten Quartal der aktiven Version Leistungen haben. */
+  lanrInDatei: number
   zuDenEinstellungen: (feld: string) => void
 }): HTMLElement[] {
   if (region !== 'kvwl') {
@@ -265,6 +268,7 @@ export function vorhalteansicht({
 
   // ── Praxisgröße ────────────────────────────────────────────────────────────
   const groesse = praxisgroesse(k.faelle, a.hausaerzte)
+  const vorschlag = hausaerzteVorschlag(a, lanrInDatei)
   const bisGroesse = faelleBisNaechsterGroesse(k.faelle, a.hausaerzte)
   const praxis = h(
     'section',
@@ -277,6 +281,14 @@ export function vorhalteansicht({
       h('span', {}, `Hausärztinnen und Hausärzte in der Praxis: ${a.hausaerzte.toLocaleString('de-DE')} (Einstellungen → Praxis)`),
       h('button', { class: 'textknopf', id: 'vp-hausaerzte-aendern', click: () => zuDenEinstellungen('praxis-hausaerzte') }, 'Ändern')
     ),
+    vorschlag !== null
+      ? h(
+          'p',
+          { class: 'warnung', id: 'vp-hausaerzte-vorschlag', role: 'status' },
+          `In der aktiven Version haben ${vorschlag.toLocaleString('de-DE')} LANR Leistungen, eingetragen ist 1 Hausarzt. Stimmt die Zahl nicht, ist die Fallzahl je Hausarzt darunter zu hoch gerechnet. `,
+          h('button', { class: 'textknopf', id: 'vp-hausaerzte-pruefen', click: () => zuDenEinstellungen('praxis-hausaerzte') }, 'In den Einstellungen prüfen')
+        )
+      : null,
     h(
       'p',
       { class: groesse.punkte < 0 ? 'warnung' : groesse.punkte > 0 ? 'erfolg' : 'fuss oben' },
