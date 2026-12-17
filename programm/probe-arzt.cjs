@@ -249,7 +249,9 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(hoch.ok, `3. Paket mit Leistungen beider Ärzte hochgeladen (${hoch.meldung ?? ''})`)
       for (const id of REITER) {
         await reiter(id)
-        await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('Dr. Anna Beispiel (LANR ${A})')`, `3. ${id}: nennt den Arzt dieses Logins`)
+        await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel' && !document.getElementById('lanr-text')`, `3. ${id}: der Arzt steht rechts oben, nicht noch einmal unter dem Titel`)
+        const hinweis = await js(`document.getElementById('lanr-unbekannt')?.textContent ?? ''`)
+        pruefe(['dateiupload', 'pruefzeiten', 'ziffern'].includes(id) ? hinweis.includes(B) : hinweis === '', `3. ${id}: Hinweis auf die andere LANR nur, wo er etwas ändert (${hinweis ? 'da' : 'fehlt'})`)
       }
       await reiter('pruefzeiten')
       await bis(`!!document.getElementById('pz-quartalsprofil')`, '3. Prüfzeiten offen')
@@ -296,7 +298,8 @@ dienst.listen(0, '127.0.0.1', () => {
       // ── 4. Im Admin umgestellt ──
       KONTEN[0].arzt = { name: 'Dr. Anna Beispiel-Neu', lanr: A, umfang: 0.5 }
       await reiter('einstellungen')
-      await klick('#arzt-abgleichen')
+      pruefe(await js(`!document.getElementById('arzt-abgleichen') && !!document.getElementById('konto-abgleichen')`), '4. „Jetzt abgleichen“ gibt es einmal: unter Kundenkonto')
+      await klick('#konto-abgleichen')
       await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel-Neu' && /halb/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '4. nach dem Abgleich: neuer Name rechts oben und halber Versorgungsauftrag — ohne Neustart')
       await reiter('pruefzeiten')
       await bis(`/Grenze 390 h/.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '4. Prüfzeiten-Grenze folgt: 390 h')

@@ -160,11 +160,12 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(await js(`!document.getElementById('arzt-neu')`), '3. kein Feld für einen zweiten Arzt')
       await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel'`, '3. rechts oben steht der Arzt')
 
-      // ── 4. Jeder Reiter zeigt ihn ──
+      // ── 4. Jeder Reiter zeigt ihn — einmal, rechts oben ──
       for (const [id, titel] of REITER) {
         await reiter(id)
-        const l = await leiste()
-        pruefe(l && !l.fehlt && l.text.includes('Dr. Anna Beispiel (LANR 123456601)'), `4. ${titel}: zeigt den Arzt mit LANR`)
+        const oben = await js(`document.getElementById('angemeldeter-arzt')?.innerText ?? ''`)
+        pruefe(oben.includes('Dr. Anna Beispiel') && oben.includes('LANR 123456601'), `4. ${titel}: rechts oben steht der Arzt mit LANR`)
+        pruefe(!(await leiste()), `4. ${titel}: keine zweite Zeile mit dem Arzt unter dem Titel`)
       }
       await bild('lanr-4-ziffern')
 
@@ -173,9 +174,9 @@ dienst.listen(0, '127.0.0.1', () => {
         await reiter(id)
         const lanr = id === 'pruefzeiten' ? '999999900' : '100000601'
         await api(`speichere(${JSON.stringify([{ ...ANNA, lanr }])})`)
-        await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('${lanr}') && !document.getElementById('lanr-leiste').innerText.includes('123456601')`, `5. ${titel}: neue LANR erscheint sofort, die alte ist weg`)
+        await bis(`(document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('${lanr}') && !(document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('123456601')`, `5. ${titel}: neue LANR erscheint sofort, die alte ist weg`)
         await api(`speichere(${JSON.stringify([ANNA])})`)
-        await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('123456601')`, `5. ${titel}: und zurück`)
+        await bis(`(document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('123456601')`, `5. ${titel}: und zurück`)
       }
 
       // ── 6. Über die Oberfläche ──
@@ -205,7 +206,7 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(gespeichert().aerzte[0].lanr === '000005501', '6. neuer Wert in einstellungen.json')
       await bild('lanr-6-einstellungen')
       await reiter('pruefung')
-      await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('Carla Test (LANR 000005501)')`, '6. die Prüfung zeigt den in der Oberfläche geänderten Arzt')
+      await bis(`(document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('Carla Test') && (document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('LANR 000005501')`, '6. die Prüfung zeigt den in der Oberfläche geänderten Arzt')
 
       // ── 6b. Praxisangaben der Vorhaltepauschale: nur in den Einstellungen ──
       await js(`document.querySelector('.seitenleiste [data-reiter="einstellungen"]').click()`)
@@ -232,7 +233,7 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(hoch.ok, `8. Paket hochgeladen und aktiv (${hoch.meldung ?? ''})`)
       await reiter('pruefzeiten')
       await bis(`!!document.getElementById('pz-quartalsprofil')`, '8. Prüfzeiten offen')
-      pruefe(await js(`!document.getElementById('pz-arzt') && (document.getElementById('lanr-leiste')?.innerText ?? '').includes('Dr. Anna Beispiel (LANR ${A})')`), '8. Prüfzeiten: keine Auswahl „Arzt“ — nur der eigene, die Leiste nennt ihn mit dem Namen aus den Einstellungen')
+      pruefe(await js(`!document.getElementById('pz-arzt') && (document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('Dr. Anna Beispiel') && (document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('LANR ${A}')`), '8. Prüfzeiten: keine Auswahl „Arzt“ — nur der eigene, rechts oben mit dem Namen aus den Einstellungen')
       await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, '8. die Leiste nennt die andere LANR')
       pruefe(await js(`!document.querySelector('#pz-umfang select') && /voll/.test(document.getElementById('pz-umfang').innerText)`), '8. Prüfzeiten: Versorgungsauftrag nur angezeigt (voll), kein Eingabefeld')
       pruefe(/Grenze 780 h/.test(await js(`document.getElementById('pz-quartalsprofil').innerText`)), '8. Prüfzeiten: Grenze 780 h bei vollem Auftrag')
@@ -247,16 +248,21 @@ dienst.listen(0, '127.0.0.1', () => {
       await reiter('vorhaltepauschale')
       await bis(`/in der Praxis: 2,5/.test(document.getElementById('vp-hausaerzte')?.innerText ?? '') && /BAG|Berufsausübungsgemeinschaft.*ja/.test(document.getElementById('vp-bag')?.innerText ?? '')`, '8. Vorhaltepauschale zeigt die Angaben aus den Einstellungen (2,5 Hausärzte, BAG ja)')
       pruefe(await js(`!document.querySelector('#vp-kriterien input, #vp-praxisgroesse input')`), '8. Vorhaltepauschale: kein Eingabefeld im Reiter')
-      for (const id of ['dateiupload', 'pruefung', 'vorhaltepauschale']) {
+      for (const id of ['dateiupload', 'ziffern']) {
         await reiter(id)
         await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, `8. ${id}: die andere LANR ist genannt`)
+      }
+      for (const id of ['pruefung', 'faellig', 'vorhaltepauschale', 'bilanz']) {
+        await reiter(id)
+        await warte(300)
+        pruefe(!(await leiste()), `8. ${id}: kein Hinweis auf andere LANR — dort ändert er nichts`)
       }
 
       // ── 9. Neu laden, dann entfernen ──
       fenster.webContents.reload()
       await warte(2500)
       await reiter('ziffern')
-      await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('${A}')`, '9. nach dem Neuladen: der Arzt ist wieder da (aus der Datei)')
+      await bis(`(document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('${A}')`, '9. nach dem Neuladen: der Arzt ist wieder da (aus der Datei)')
       await api('speichere([])')
       pruefe(JSON.stringify(gespeichert().aerzte) === '[]', '9. entfernt: leere Liste in der Datei')
       for (const [id, titel] of REITER) {

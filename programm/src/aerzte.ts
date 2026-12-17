@@ -75,22 +75,6 @@ function kontoarztkarte(zeichne: (fokus?: string) => void): HTMLElement {
   const a = quelle.aerzte()[0] ?? null
   const p = a ? pruefeLanr(a.lanr) : null
   const email = konto.stand?.email ?? ''
-  const abgleich = h(
-    'button',
-    {
-      class: 'knopf klein',
-      id: 'arzt-abgleichen',
-      click: async () => {
-        k.gespeichert = 'Frage beim Anbieter nach …'
-        zeichne('arzt-abgleichen')
-        const r = await window.ziffernlotse?.konto.abgleichen().catch(() => ({ erreicht: false }))
-        await ladeAerzteNeu()
-        k.gespeichert = r?.erreicht ? (quelle.aerzte().length ? 'Abgeglichen.' : 'Abgeglichen — im Konto ist noch kein Arzt eingetragen.') : 'Der Anbieter ist gerade nicht erreichbar.'
-        zeichne('arzt-abgleichen')
-      },
-    },
-    'Jetzt abgleichen'
-  )
   return h(
     'section',
     { class: 'karte aerzte', id: 'aerzte' },
@@ -112,16 +96,8 @@ function kontoarztkarte(zeichne: (fokus?: string) => void): HTMLElement {
       { class: 'hinweis' },
       `Jedes Login gehört genau einer Ärztin oder einem Arzt${email ? ` (hier: ${email})` : ''}. Name, LANR und Versorgungsauftrag kommen aus dem Kundenkonto und gelten in allen Reitern; ändern kann sie der Anbieter. Weitere Ärztinnen und Ärzte der Praxis melden sich mit einem eigenen Konto an — ihre Daten bleiben getrennt.`
     ),
-    h('div', { class: 'knoepfe' }, abgleich),
-    k.gespeichert ? h('p', { class: 'fuss', role: 'status', id: 'aerzte-gespeichert' }, k.gespeichert) : null
+    h('p', { class: 'fuss' }, 'Hat der Anbieter etwas geändert, holt „Jetzt abgleichen“ unter Kundenkonto den neuen Stand sofort.')
   )
-}
-
-/** Den Arzt noch einmal vom Hauptprozess holen (nach einem Abgleich). */
-async function ladeAerzteNeu(): Promise<void> {
-  const vorher = JSON.stringify(quelle.aerzte())
-  const roh = await window.ziffernlotse?.aerzte.lade().catch(() => null)
-  if (JSON.stringify(roh ?? []) !== vorher) quelle.uebernimm(roh ?? [])
 }
 
 export function aerztekarte(zeichne: (fokus?: string) => void): HTMLElement {
@@ -245,36 +221,40 @@ export function vergissEntwuerfe(): void {
 
 // ── Leiste in den Reitern ───────────────────────────────────────────────────
 
+/** Reiter, deren Zahlen nur die LANR dieses Logins zählen — dort steht, wenn die Datei auch andere nennt. Im Dateiupload einmal, wo die Datei herkommt. */
+const NUR_EIGENE_LANR: readonly Reiterkennung[] = ['dateiupload', 'pruefzeiten', 'ziffern']
+
 /**
- * Der Arzt dieses Logins, oben im Reiter. Ist er eingetragen, ist es
- * eine schlichte Zeile in der Bezugsleiste (`oberflaeche.ts`); fehlt er,
- * ein gut sichtbarer Hinweis mit Knopf. Wozu der Reiter die LANR braucht, steht
- * im Tooltip — sichtbar nur, wenn etwas zu tun ist.
+ * Die Zeile zur LANR in der Bezugsleiste eines Reiters. Der Arzt selbst steht
+ * rechts oben im Fenster und wird hier nicht wiederholt. Es gibt die Zeile nur,
+ * wenn etwas zu sagen ist: Fehlt der Arzt, ein gut sichtbarer Hinweis mit Knopf
+ * (und wozu der Reiter die LANR braucht); nennt die Datei auch andere LANR, ein
+ * Satz dazu in den Reitern, deren Zahlen das betrifft. Sonst `null`.
  */
-export function lanrleisteElement(reiter: Reiterkennung, inDatei: Iterable<string>, zuDenEinstellungen: () => void): HTMLElement {
+export function lanrleisteElement(reiter: Reiterkennung, inDatei: Iterable<string>, zuDenEinstellungen: () => void): HTMLElement | null {
   const l = lanrleiste(quelle.aerzte(), reiter, inDatei)
-  // Andere Ärzte der Praxis in derselben Datei: Die Prüfung sieht sie (Regeln je Behandlungsfall der Praxis), Auswertungen je Arzt nicht.
-  const unbekannt =
-    l.unbekannt.length && !l.fehlt
-      ? h(
+  if (!l.fehlt) {
+    // Andere Ärzte der Praxis in derselben Datei: Die Prüfung sieht sie (Regeln je Behandlungsfall der Praxis), Auswertungen je Arzt nicht.
+    if (!l.unbekannt.length || !NUR_EIGENE_LANR.includes(reiter)) return null
+    return h(
+      'div',
+      { class: 'bezug-zeile lanrleiste', id: 'lanr-leiste', role: 'status', 'data-reiter': reiter, title: l.zweck },
+      h(
+        'span',
+        { class: 'was' },
+        h(
           'small',
           { class: 'unbekannt', id: 'lanr-unbekannt' },
           `In der aktiven Version ${l.unbekannt.length === 1 ? 'steht auch eine andere LANR' : `stehen auch ${l.unbekannt.length} andere LANR`} (${l.unbekannt.join(', ')}). Prüfzeiten und Zifferneingabe zählen nur die LANR dieses Logins.`
         )
-      : null
-  if (!l.fehlt) {
-    return h(
-      'div',
-      { class: 'bezug-zeile lanrleiste', id: 'lanr-leiste', role: 'status', 'data-reiter': reiter, title: l.zweck },
-      h('span', { class: 'was' }, h('span', { id: 'lanr-text' }, l.text), unbekannt),
-      h('button', { class: 'textknopf', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
+      )
     )
   }
   return h(
     'div',
     { class: 'lanrleiste fehlt', id: 'lanr-leiste', role: 'alert', 'data-reiter': reiter },
     h('span', { class: 'zeichen', 'aria-hidden': 'true' }, '!'),
-    h('div', { class: 'was' }, h('strong', { id: 'lanr-text' }, l.text), h('small', {}, l.zweck), unbekannt),
+    h('div', { class: 'was' }, h('strong', { id: 'lanr-text' }, l.text), h('small', {}, l.zweck)),
     h('button', { class: 'knopf haupt', id: 'lanr-zu-einstellungen', click: zuDenEinstellungen }, l.link)
   )
 }
