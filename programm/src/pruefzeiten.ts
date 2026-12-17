@@ -1,6 +1,6 @@
 import { personentext } from '../../kern/kvabrechnung/personensuche'
 import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
-import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, stundenText, type Prueftag } from '../../kern/kvabrechnung/pruefzeiten'
+import { AUFFAELLIGE_TAGE, aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, stundenKurz, stundenText, type Prueftag } from '../../kern/kvabrechnung/pruefzeiten'
 import { quartalAlsText, quartalVonDatum, verschiebeQuartal } from '../../kern/kvabrechnung/quartal'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { EBM_STAND } from '../../kern/ziffernvorschlag/ebmzeiten'
@@ -138,7 +138,8 @@ function balkendiagramm({
     const wert = (max / 4) * i
     bild.append(
       svg('line', { x1: links, x2: breite - rechts, y1: y(wert), y2: y(wert), class: 'pz-gitter' }),
-      svg('text', { x: links - 8, y: y(wert) + 4, class: 'pz-achse', 'text-anchor': 'end' }, stundenText(wert))
+      // Die Achse zählt in vollen Stunden — kurz, damit sie links nicht abgeschnitten wird.
+      svg('text', { x: links - 8, y: y(wert) + 4, class: 'pz-achse', 'text-anchor': 'end' }, `${Math.round(wert / 60).toLocaleString('de-DE')} h`)
     )
   }
   balken.forEach((eintrag, i) => {
@@ -560,7 +561,7 @@ function kalenderansicht({
       h('span', { class: 'k-zeile' }, h('span', { class: 'k-nr' }, String(Number(t.tag.slice(8)))), !gross && marken.length ? h('span', { class: 'k-marken' }, ...marken) : null),
       gross && t.feiertag ? h('span', { class: 'k-feiertag' }, t.feiertag) : null,
       t.patienten.length ? h('span', { class: 'k-pat' }, gross ? patienten(t.patienten.length) : zahl(t.patienten.length)) : null,
-      gross && t.minuten ? h('span', { class: 'k-std' }, stundenText(t.minuten)) : null,
+      gross && t.minuten ? h('span', { class: 'k-std' }, stundenKurz(t.minuten)) : null,
       gross && marken.length ? h('span', { class: 'k-marken' }, ...marken) : null
     )
   }

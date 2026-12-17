@@ -617,7 +617,7 @@ td.pruefsumme { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 .pz-kachel .titel { font-size: 13px; font-weight: 600; }
 .pz-kachel .unter { font-size: 12px; color: var(--tinte-3); }
 .pz-kachel .wert { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pz-kachel.gross .wert { font-size: 34px; color: var(--marke); }
+.pz-kachel.gross .wert { font-size: 26px; color: var(--marke); white-space: nowrap; }
 .pz-kachel .pz-marke { align-self: flex-start; padding: 2px 9px; border-radius: var(--ecke-marke); font-size: 12px; font-weight: 600; background: var(--grund); border: 1px solid var(--linie); }
 .pz-gruen { --akzent: var(--gruen); }
 .pz-gelb { --akzent: var(--gelb); }

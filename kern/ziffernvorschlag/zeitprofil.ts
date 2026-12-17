@@ -102,8 +102,9 @@ export interface Zeitstand {
 }
 
 const stunden = (minuten: number) => {
-  const h = Math.floor(minuten / 60)
-  const m = Math.round(minuten % 60)
+  const gesamt = Math.round(minuten)
+  const h = Math.floor(gesamt / 60)
+  const m = gesamt % 60
   return m === 0 ? `${h.toLocaleString('de-DE')} Std.` : `${h.toLocaleString('de-DE')} Std. ${m} Min.`
 }
 /** „16,31 €" */
