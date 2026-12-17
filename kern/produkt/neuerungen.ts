@@ -493,6 +493,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Weniger Doppeltes: Ihr Name steht nur noch rechts oben, nicht zusätzlich in jeder Fußleiste. Der Hinweis auf andere LANR in der Datei erscheint nur in Dateiupload, Prüfzeiten GKV und Zifferneingabe; „Jetzt abgleichen“ gibt es einmal unter Kundenkonto.',
   },
+  {
+    kennung: '2026-12-17-kontowechsel',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Kontowechsel auf der Willkommensmaske: Konten, die dieser Rechner schon kennt, stehen zum Anklicken da – es fehlt nur noch das Passwort. Die Maske begrüßt dabei nicht mehr die zuletzt angemeldete Person.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

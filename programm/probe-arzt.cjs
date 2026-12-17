@@ -317,6 +317,16 @@ dienst.listen(0, '127.0.0.1', () => {
 
       // ── 6. Ein Konto ohne Arzt ──
       await klick('#anmeldung-anderes')
+      // Kontowechsel: neutrale Begrüßung, richtiger Hinweis, bekannte Konten zum Anklicken.
+      await bis(`!!document.getElementById('anmeldung-email')`, '6. „Anderes Konto anmelden“ zeigt die Anmeldung')
+      const maske = await js(`document.querySelector('dialog.willkommen')?.innerText ?? ''`)
+      pruefe(/Willkommen bei Ziffernlotse/.test(maske) && !/Schön, dass Sie wieder da sind/.test(maske) && !/Guten (Tag|Morgen|Abend)/.test(maske), '6. beim Kontowechsel grüßt die Maske nicht mehr den bisherigen Arzt')
+      pruefe(/nur Ihre eigenen/.test(maske) && !/Ihrer Praxis/.test(maske), '6. der Hinweis spricht von den eigenen Daten, nicht von der Praxis')
+      const wahl = await js(`[...document.querySelectorAll('#anmeldung-kontowahl .kontoknopf')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`)
+      pruefe(wahl.length === 1 && wahl[0].includes('Dr. Anna Beispiel-Neu') && wahl[0].includes(KONTEN[0].email), `6. das andere bekannte Konto steht zum Anklicken da, das angemeldete nicht (${wahl.join(' | ')})`)
+      await bild('maske-kontowahl')
+      await klick('#anmeldung-kontowahl .kontoknopf')
+      await bis(`document.getElementById('anmeldung-email')?.value === '${KONTEN[0].email}' && document.activeElement?.id === 'anmeldung-passwort'`, '6. ein Klick trägt die E-Mail-Adresse ein, der Cursor steht im Passwortfeld')
       const fertigOhne = await melde(KONTEN[2], false)
       await fertigOhne()
       await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Kein Arzt im Konto'`, '6. ohne Eintrag: rechts oben „Kein Arzt im Konto“')

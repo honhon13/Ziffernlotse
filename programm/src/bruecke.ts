@@ -179,6 +179,8 @@ export interface Kontostand {
   verschluesselt?: boolean
   /** Der Arzt, dem dieses Konto gehört (ein Login, ein Arzt) — `null`, solange der Anbieter keinen eingetragen hat. */
   arzt?: Arzt | null
+  /** Andere Konten, die dieser Rechner schon kennt (ohne das angemeldete) — zum Anklicken beim Kontowechsel. */
+  weitere?: { email: string; name: string | null }[]
 }
 
 export type Kontoergebnis =
