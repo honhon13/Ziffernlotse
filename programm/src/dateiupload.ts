@@ -44,6 +44,8 @@ const u = {
   fehler: null as { meldung: string; fehler: string[] } | null,
   erfolg: null as string | null,
   filter: {} as Paketfilter,
+  /** Die Filterzeile von Hand eingeblendet (bei wenigen Versionen steht sie sonst nicht da). */
+  filterGezeigt: false,
   sortierung: { feld: 'hochgeladen', richtung: 'ab' } as Sortierung,
   /** Versionen, deren Dateien aufgeklappt sind. */
   offen: new Set<string>(),
@@ -272,6 +274,9 @@ export function uploadkarte(umgebung: Uploadumgebung): HTMLElement {
 
 // ── Versionsliste ────────────────────────────────────────────────────────────
 
+/** Ab so vielen Versionen steht die Filterzeile von selbst da. */
+const FILTER_AB = 6
+
 function versionsliste(umgebung: Uploadumgebung): HTMLElement {
   const pakete = umgebung.stand?.pakete ?? []
   const karte = h('section', { class: 'karte versionen' }, h('h2', {}, `Versionen (${pakete.length})`))
@@ -286,8 +291,11 @@ function versionsliste(umgebung: Uploadumgebung): HTMLElement {
     u.filter = { ...u.filter, ...neu }
     umgebung.zeichne(fokus)
   }
+  // Mit wenigen Versionen sieht man alle auf einen Blick: Die Filter stehen erst ab FILTER_AB Versionen da, vorher auf Wunsch.
+  const filterNoetig = pakete.length >= FILTER_AB || u.filterGezeigt || Object.values(filter).some(Boolean)
   karte.append(
-    h(
+    filterNoetig
+      ? h(
       'div',
       { class: 'leiste filter', role: 'group', 'aria-label': 'Versionen filtern' },
       h(
@@ -314,6 +322,18 @@ function versionsliste(umgebung: Uploadumgebung): HTMLElement {
       h('input', { type: 'search', id: 'filter-text', placeholder: 'Bezeichnung, Kommentar, Dateiname', 'aria-label': 'Freitext', value: filter.text ?? '', input: (e) => setze({ text: (e.target as HTMLInputElement).value }, 'filter-text') }),
       Object.values(filter).some(Boolean) && h('button', { class: 'knopf klein', click: () => setze({ zeitraum: undefined, uploadVon: undefined, uploadBis: undefined, status: undefined, text: '' }) }, 'Filter aufheben')
     )
+      : h(
+          'button',
+          {
+            class: 'textknopf',
+            id: 'filter-zeigen',
+            click: () => {
+              u.filterGezeigt = true
+              umgebung.zeichne('filter-text')
+            },
+          },
+          'Versionen filtern'
+        )
   )
 
   const gezeigt = filterePakete(pakete, filter, u.sortierung)

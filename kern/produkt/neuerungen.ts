@@ -529,6 +529,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Vorhaltepauschale: Die offenen Kriterien stehen jetzt oben, die erfüllten darunter. Die lange Ziffernliste je Kriterium ist eingeklappt und öffnet sich mit einem Klick.',
   },
+  {
+    kennung: '2026-12-17-weniger-leeres',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Im Dateiupload erscheint die Filterzeile erst ab sechs Versionen, vorher über „Versionen filtern“. Prüfzeiten GKV zeigt den Vergleich zum Vorjahr nur noch, wenn die Version das Vorjahresquartal enthält.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
