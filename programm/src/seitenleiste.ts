@@ -1,7 +1,7 @@
 import { reiter, sichtbareReiter, type Programmeinstellungen, type Reiterkennung } from '../../kern/kvabrechnung/programmoberflaeche'
 import { PRODUKTNAME, PRODUKTZEILE } from '../../kern/produkt/marke'
 import { h } from './dom'
-import { lizenzzeile } from './lizenz'
+import { lizenzpraxis, lizenzzeile } from './lizenz'
 
 /**
  * Die Seitenleiste: oben die Reiter in der eingestellten Reihenfolge, unten die
@@ -72,7 +72,7 @@ export function seitenleiste({
   return h(
     'aside',
     { class: 'seitenleiste' },
-    h('div', { class: 'leistenkopf', id: 'leistenkopf' }, h('img', { src: 'icon-hell.png', alt: '' }), h('div', { class: 'name' }, h('b', {}, PRODUKTNAME), h('span', {}, einstellungen.praxisname || PRODUKTZEILE))),
+    h('div', { class: 'leistenkopf', id: 'leistenkopf' }, h('img', { src: 'icon-hell.png', alt: '' }), h('div', { class: 'name' }, h('b', {}, PRODUKTNAME), h('span', {}, einstellungen.praxisname || lizenzpraxis() || PRODUKTZEILE))),
     h('nav', { 'aria-label': 'Reiter' }, ...sichtbareReiter(einstellungen).map((id) => eintrag(id, reiter(id).titel, reiter(id).hinweis))),
     h(
       'div',

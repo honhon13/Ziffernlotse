@@ -21,7 +21,7 @@ import './bruecke'
 import { h } from './dom'
 import { k } from './konto'
 import { entferneSprachmodell, holeSprachmodellStand, sprachmodellGroesse, sprachmodellStand } from './lotse'
-import { ladeLizenz, lizenzkarte, profilfelder } from './lizenz'
+import { ladeLizenz, lizenzkarte, lizenzpraxis, profilfelder } from './lizenz'
 import { symbol } from './seitenleiste'
 
 /**
@@ -264,7 +264,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         'div',
         { class: 'feldzeile' },
         h('label', { class: 'beschriftung', for: 'praxisname' }, 'Name der Praxis'),
-        h('input', { id: 'praxisname', type: 'text', maxlength: 80, autocomplete: 'off', value: e.werte.praxisname, placeholder: 'steht in der Seitenleiste', change: (ereignis) => setze({ ...e.werte, praxisname: (ereignis.target as HTMLInputElement).value.trim().slice(0, 80) }, 'praxisname') })
+        h('input', { id: 'praxisname', type: 'text', maxlength: 80, autocomplete: 'off', value: e.werte.praxisname, placeholder: lizenzpraxis() ? `${lizenzpraxis()} (aus der Lizenz)` : 'steht in der Seitenleiste', change: (ereignis) => setze({ ...e.werte, praxisname: (ereignis.target as HTMLInputElement).value.trim().slice(0, 80) }, 'praxisname') })
       ),
       h(
         'div',
