@@ -765,6 +765,16 @@ function ergebnis(): HTMLElement | null {
           h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '▾')
         ),
         gemeinsam ? h('p', { class: 'regeltext' }, gemeinsam) : null,
+        // Die Regel selbst, ohne in den Reiter „Regelwerk“ zu wechseln.
+        r
+          ? h(
+              'details',
+              { class: 'regel-ansehen', open: regelGezeigt.has(g.regelId), toggle: (e) => ((e.target as HTMLDetailsElement).open ? regelGezeigt.add(g.regelId) : regelGezeigt.delete(g.regelId)) },
+              h('summary', {}, 'Regel ansehen'),
+              h('p', {}, r.beschreibung),
+              h('p', { class: 'fund' }, r.fundstelle)
+            )
+          : null,
         h(
           'div',
           { class: 'zeilen' },
@@ -1391,22 +1401,54 @@ function patientenfenster(): HTMLDialogElement | null {
   return fenster
 }
 
+/** In der Prüfung aufgeklappte „Regel ansehen“ — bleibt über das Neuzeichnen stehen. */
+const regelGezeigt = new Set<string>()
+
 function regelwerk(): HTMLElement {
   // Gezeigt wird, was für den eingestellten KV-Bezirk und die Fachgruppe gilt — dasselbe, was die Prüfung anwendet.
   const profil = einstellungen.werte.profil
   const geltend = REGELN.filter((r) => giltFuer(r.id, profil))
   const bezirk = region(profil.region)
+  const treffer = h('span', { class: 'beschriftung', id: 'regelwerk-treffer', role: 'status' }, '')
+  // Die Suche blendet nur aus (kein Neuzeichnen): So bleibt der Cursor im Feld.
+  const suche = h('input', {
+    id: 'regelwerk-suche',
+    type: 'search',
+    autocomplete: 'off',
+    placeholder: 'Ziffer, Stichwort oder Fundstelle',
+    'aria-label': 'Im Regelwerk suchen',
+    input: (ereignis) => {
+      const worte = (ereignis.target as HTMLInputElement).value.toLocaleLowerCase('de').split(/\s+/).filter(Boolean)
+      let sichtbar = 0
+      for (const abschnitt of karte.querySelectorAll<HTMLElement>('.regelgruppe')) {
+        let hier = 0
+        for (const eintrag of abschnitt.querySelectorAll<HTMLElement>('.regel')) {
+          const passt = worte.every((w) => (eintrag.dataset.text ?? '').includes(w))
+          eintrag.hidden = !passt
+          if (passt) hier++
+        }
+        abschnitt.hidden = hier === 0
+        sichtbar += hier
+      }
+      treffer.textContent = worte.length === 0 ? '' : sichtbar === 0 ? 'Keine Regel gefunden.' : `${sichtbar} von ${geltend.length} Regeln`
+    },
+  })
   const karte = h(
     'section',
     { class: 'karte' },
     h('h2', {}, `Regelwerk — ${geltend.length} Regeln`),
-    h('p', { class: 'hinweis' }, `Jede Regel ist von Hand aus dem EBM oder aus dem Verzeichnis der KV abgeleitet. Ein Hinweis ist ein Prüfauftrag, kein Befund. Eingestellt ist der KV-Bezirk ${bezirk?.name ?? profil.region}; Regeln, die nur dort gelten, sind gekennzeichnet.`)
+    h('p', { class: 'hinweis' }, `Jede Regel ist von Hand aus dem EBM oder aus dem Verzeichnis der KV abgeleitet. Ein Hinweis ist ein Prüfauftrag, kein Befund. Eingestellt ist der KV-Bezirk ${bezirk?.name ?? profil.region}; Regeln, die nur dort gelten, sind gekennzeichnet.`),
+    h('div', { class: 'leiste' }, suche, treffer)
   )
   for (const k of KATEGORIEN) {
-    for (const r of geltend.filter((x) => x.kategorie === k)) {
+    const regeln = geltend.filter((x) => x.kategorie === k)
+    if (regeln.length === 0) continue
+    const abschnitt = h('div', { class: 'regelgruppe', 'data-kategorie': k }, h('h3', {}, `${KATEGORIE_UEBERSCHRIFT[k]} (${regeln.length})`))
+    for (const r of regeln) {
       const nurHier = REGIONSREGELN[r.id] ? h('span', { class: 'marke bezirk' }, `nur ${bezirk?.kurz ?? profil.region}`) : null
-      karte.append(h('div', { class: 'regel' }, h('span', { class: `marke ${k}` }, KATEGORIE_TITEL[k]), nurHier, h('b', {}, r.titel), h('p', { class: 'fund' }, r.fundstelle), h('p', {}, r.beschreibung)))
+      abschnitt.append(h('div', { class: 'regel', 'data-text': `${r.titel} ${r.fundstelle} ${r.beschreibung}`.toLocaleLowerCase('de') }, h('span', { class: `marke ${k}` }, KATEGORIE_TITEL[k]), nurHier, h('b', {}, r.titel), h('p', { class: 'fund' }, r.fundstelle), h('p', {}, r.beschreibung)))
     }
+    karte.append(abschnitt)
   }
   return karte
 }
