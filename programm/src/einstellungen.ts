@@ -3,6 +3,7 @@ import {
   SCHRIFTGROESSEN,
   SCHRIFT_TITEL,
   SPERRMINUTEN,
+  hausaerzteVorschlag,
   leseEinstellungen,
   lesePraxisangaben,
   setzeSichtbar,
@@ -90,6 +91,8 @@ export function aendereEinstellungen(neu: Programmeinstellungen): void {
 
 export interface Einstellungsumfeld {
   zeichne: (fokus?: string) => void
+  /** Wie viele LANR im jüngsten Quartal der aktiven Version Leistungen haben (0 ohne Version) — für den Vorschlag bei den Hausärzten. */
+  lanrInDatei: number
   version: string
   regeln: number
   /** Wie viele Erledigt-Haken gespeichert sind — und wie man sie löscht. */
@@ -206,6 +209,7 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
     u.zeichne(fokus)
   }
   const sichtbar = sichtbareReiter(e.werte)
+  const vorschlag = hausaerzteVorschlag(e.werte.praxisangaben, u.lanrInDatei)
 
   // ── Reiter ──
   const reihen = h('ol', { class: 'reiterliste' })
@@ -276,12 +280,22 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
           change: (ereignis) => {
             const wert = Number((ereignis.target as HTMLInputElement).value)
             e.praxisFehler = Number.isFinite(wert) && wert >= 1 && wert <= 50 ? null : 'Bitte eine Zahl von 1 bis 50 eintragen (halbe Stellen gehen, z. B. 1,5).'
-            if (!e.praxisFehler) setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzte: wert }) }, 'praxis-hausaerzte')
+            // Wer hier selbst eine Zahl einträgt, hat entschieden — auch die 1 gilt dann als bestätigt.
+            if (!e.praxisFehler) setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzte: wert, hausaerzteBestaetigt: true }) }, 'praxis-hausaerzte')
             else u.zeichne('praxis-hausaerzte')
           },
         })
       ),
       e.praxisFehler ? h('p', { class: 'fehler', role: 'alert', id: 'praxis-fehler' }, e.praxisFehler) : null,
+      vorschlag !== null
+        ? h(
+            'div',
+            { class: 'warnung leiste', id: 'hausaerzte-vorschlag', role: 'status' },
+            h('span', {}, `In der aktiven Version haben ${vorschlag.toLocaleString('de-DE')} LANR Leistungen, eingetragen ist 1. Mit 1 rechnet die Vorhaltepauschale alle Fälle der Praxis auf einen Hausarzt. Halbe Stellen zählen halb (z. B. 2,5).`),
+            h('button', { class: 'knopf', id: 'hausaerzte-uebernehmen', click: () => setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzte: vorschlag }) }, 'praxis-hausaerzte') }, `${vorschlag.toLocaleString('de-DE')} übernehmen`),
+            h('button', { class: 'knopf', id: 'hausaerzte-lassen', click: () => setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, hausaerzteBestaetigt: true }) }, 'praxis-hausaerzte') }, 'Bei 1 lassen')
+          )
+        : null,
       h('p', { class: 'fuss oben' }, 'Für die Vorhaltepauschale: Fallzahl je Hausarzt. Die beiden Angaben darunter zählen dort als Kriterien.'),
       schalter('praxis-bag', e.werte.praxisangaben.bag, 'Fachgleiche (Teil-)BAG oder angestellte Hausärzte', 'Dann gilt die Zusammenarbeit als erfüllt, auch ohne die 99305 (Qualitätszirkel).', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, bag: an } }, 'praxis-bag')),
       schalter('praxis-sprechzeiten', e.werte.praxisangaben.sprechzeiten, 'Die Praxis bietet die geforderten Sprechzeiten an', 'Personenbezogene Sprechzeiten, gemeldet im Mitgliederportal der KVWL.', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, sprechzeiten: an } }, 'praxis-sprechzeiten')),

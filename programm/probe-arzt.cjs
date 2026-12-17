@@ -261,6 +261,38 @@ dienst.listen(0, '127.0.0.1', () => {
       const b = await js(`window.ziffernlotse.pakete.bilanz()`)
       pruefe(b.ok && JSON.stringify(b.lanr) === JSON.stringify([A]), `3. die Bilanz zählt nur für die LANR dieses Logins (${JSON.stringify(b.lanr)})`)
 
+      // ── 3b. Zwei LANR in der Datei, bei den Hausärzten steht noch 1: Das Programm schlägt 2 vor ──
+      await reiter('vorhaltepauschale')
+      await bis(`/2 LANR/.test(document.getElementById('vp-hausaerzte-vorschlag')?.innerText ?? '')`, '3b. Vorhaltepauschale: Hinweis, dass die Datei 2 LANR nennt und 1 Hausarzt eingetragen ist')
+      await bild('vorhalte-hausaerzte-vorschlag')
+      await klick('#vp-hausaerzte-pruefen')
+      await bis(`document.activeElement?.id === 'praxis-hausaerzte' && /2 LANR/.test(document.getElementById('hausaerzte-vorschlag')?.innerText ?? '')`, '3b. „In den Einstellungen prüfen“ führt an das Feld, dort steht der Vorschlag')
+      await bild('einstellungen-hausaerzte-vorschlag')
+      await klick('#hausaerzte-lassen')
+      await bis(`!document.getElementById('hausaerzte-vorschlag')`, '3b. „Bei 1 lassen“: der Vorschlag verschwindet')
+      let praxis = (await js(`window.ziffernlotse.einstellungen.lade()`)).praxisangaben
+      pruefe(praxis.hausaerzte === 1 && praxis.hausaerzteBestaetigt === true, `3b. die 1 ist als bestätigt gespeichert (${JSON.stringify(praxis)})`)
+      await reiter('vorhaltepauschale')
+      await bis(`!!document.getElementById('vp-hausaerzte') && !document.getElementById('vp-hausaerzte-vorschlag')`, '3b. auch die Vorhaltepauschale fragt nicht wieder')
+      // Bestätigung zurücknehmen (wie ein Konto, das noch nie gefragt wurde) und den Vorschlag übernehmen.
+      await js(`window.ziffernlotse.einstellungen.lade().then((e) => window.ziffernlotse.einstellungen.speichere({ ...e, praxisangaben: { hausaerzte: 1, bag: false, sprechzeiten: false } }))`)
+      await js('location.reload()')
+      await ruhig()
+      if (await js(`!!document.querySelector('dialog.willkommen[open]')`)) {
+        await tippe('#anmeldung-passwort', KONTEN[0].passwort)
+        await klick('#anmeldung-los')
+        await bis(zu, '3b. nach dem Neuladen wieder offen')
+        await ruhig()
+      }
+      await reiter('einstellungen')
+      await bis(`!!document.getElementById('hausaerzte-uebernehmen')`, '3b. der Vorschlag steht wieder da')
+      await klick('#hausaerzte-uebernehmen')
+      await bis(`document.getElementById('praxis-hausaerzte')?.value === '2' && !document.getElementById('hausaerzte-vorschlag')`, '3b. „2 übernehmen“ trägt 2 ein')
+      praxis = (await js(`window.ziffernlotse.einstellungen.lade()`)).praxisangaben
+      pruefe(praxis.hausaerzte === 2 && praxis.hausaerzteBestaetigt === undefined, `3b. gespeichert sind 2 Hausärzte (${JSON.stringify(praxis)})`)
+      await reiter('vorhaltepauschale')
+      await bis(`/in der Praxis: 2 /.test(document.getElementById('vp-hausaerzte')?.innerText ?? '') && !document.getElementById('vp-hausaerzte-vorschlag')`, '3b. die Vorhaltepauschale rechnet mit 2 Hausärzten')
+
       // ── 4. Im Admin umgestellt ──
       KONTEN[0].arzt = { name: 'Dr. Anna Beispiel-Neu', lanr: A, umfang: 0.5 }
       await reiter('einstellungen')

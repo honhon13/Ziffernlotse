@@ -473,6 +473,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Prüfzeiten GKV zeigt keine Auswahl „Arzt“ mehr: Gezählt wird immer die LANR Ihres Logins, Ihr Name steht rechts oben. Texte, die noch von mehreren Ärzten oder einem Tarif sprachen, sind angepasst.',
   },
+  {
+    kennung: '2026-12-17-hausaerzte-vorschlag',
+    datum: '2026-12-17',
+    art: 'funktion',
+    kurz: 'Nennt die Abrechnung mehrere LANR, während bei „Hausärztinnen und Hausärzte“ noch 1 steht, schlägt das Programm deren Zahl vor. So stimmt die Fallzahl je Hausarzt in der Vorhaltepauschale.',
+    tour: [
+      {
+        ansicht: 'einstellungen',
+        ziel: '#praxis-hausaerzte',
+        titel: 'Zahl der Hausärzte',
+        text: 'Steht hier noch 1, obwohl in Ihrer Datei mehrere LANR Leistungen haben, fragt das Programm nach: übernehmen oder bei 1 lassen. Halbe Stellen tragen Sie von Hand ein.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
