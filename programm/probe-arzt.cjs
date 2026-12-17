@@ -257,7 +257,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('pz-quartalsprofil')`, '3. Prüfzeiten offen')
       pruefe(await js(`!document.getElementById('pz-arzt')`), '3. Prüfzeiten: keine Auswahl „Arzt“ — gezählt wird die LANR dieses Logins')
       pruefe(!/Ganze Praxis/.test(await js(`document.querySelector('.pz-hinweise')?.innerText ?? ''`)), '3. Prüfzeiten: die Hinweise nennen keine „Ganze Praxis“ mehr')
-      pruefe(/Grenze 780 h/.test(await text('pz-quartalsprofil')), '3. Grenze 780 h (voller Auftrag)')
+      pruefe(/Grenze 780 Std\./.test(await text('pz-quartalsprofil')), '3. Grenze 780 Std\. (voller Auftrag)')
       await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, '3. die Leiste nennt die LANR des anderen Arztes')
       await bild('pruefzeiten-eigene-lanr')
       const b = await js(`window.ziffernlotse.pakete.bilanz()`)
@@ -319,7 +319,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await klick('#konto-abgleichen')
       await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel-Neu' && /halb/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '4. nach dem Abgleich: neuer Name rechts oben und halber Versorgungsauftrag — ohne Neustart')
       await reiter('pruefzeiten')
-      await bis(`/Grenze 390 h/.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '4. Prüfzeiten-Grenze folgt: 390 h')
+      await bis(`/Grenze 390 Std\./.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '4. Prüfzeiten-Grenze folgt: 390 h')
 
       // ── 5. Der zweite Arzt am selben Rechner ──
       const fertigBert = await melde(KONTEN[1], true)

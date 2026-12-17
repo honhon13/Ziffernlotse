@@ -553,6 +553,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Zifferneingabe: „Werte zurücksetzen“ ist keine eigene Karte mehr, sondern eine Zeile am Ende. Sie erscheint erst, wenn etwas gespeichert ist.',
   },
+  {
+    kennung: '2026-12-17-zeiten-eine-einheit',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Prüfzeiten GKV schreibt Zeiten jetzt wie die Zifferneingabe in Stunden und Minuten statt als Kommazahl. Die Zifferneingabe sagt dazu, wenn ihr Quartalsprofil Ihre Einträge von Hand enthält.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

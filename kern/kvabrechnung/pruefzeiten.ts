@@ -169,5 +169,15 @@ export function auffaellig(stand: Pruefzeitstand, grenzen: Grenzen): { tage: boo
 
 /** „12 h", „3,9 h" — Stunden mit höchstens einer Nachkommastelle. */
 export function stundenText(minuten: number): string {
-  return `${(minuten / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`
+  // Dieselbe Schreibweise wie in der Zifferneingabe („12 Std. 16 Min.“) — eine Einheit im ganzen Programm.
+  const gesamt = Math.round(minuten)
+  const std = Math.floor(gesamt / 60)
+  const min = gesamt % 60
+  return min === 0 ? `${std.toLocaleString('de-DE')} Std.` : `${std.toLocaleString('de-DE')} Std. ${min} Min.`
+}
+
+/** Dieselbe Zeit, wo kaum Platz ist (Kalenderzelle): „4:20 Std.“ */
+export function stundenKurz(minuten: number): string {
+  const gesamt = Math.round(minuten)
+  return `${Math.floor(gesamt / 60).toLocaleString('de-DE')}:${String(gesamt % 60).padStart(2, '0')} Std.`
 }

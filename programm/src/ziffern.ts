@@ -995,7 +995,7 @@ function tagesprofilkarte(bild: Quartalsbild, grenze: number, heute: string, zuP
     // Die ausführlichen Warnungen als Tooltip — die Kacheln nennen schon die Zahlen und färben sich.
     { class: `pz-kacheln zeitkacheln${istLaufend ? '' : ' ohne-hochrechnung'}`, id: 'zeitkacheln', title: s.warnungen.map((w) => w.text).join('\n') || undefined },
     zeitkachel({ id: 'kachel-tag' }, `Tagesprofil ${z.tag === heute ? 'heute' : datum(z.tag)}`, alsDauer(t.minuten), ampelVon(t.minuten, TAGESGRENZE), { wert: t.minuten, grenze: TAGESGRENZE }, `von 12 Std. · Quartal +${alsDauer(t.quartalsminuten)}`),
-    zeitkachel({ id: 'kachel-quartal' }, `Quartalsprofil ${quartalAlsText(bild.quartal)}${istLaufend ? ' bisher' : ''}`, alsDauer(s.quartal), ampelVon(s.quartal, grenze), { wert: s.quartal, grenze }, `von ${alsDauer(grenze)} · ${prozent(s.quartal)}`),
+    zeitkachel({ id: 'kachel-quartal' }, `Quartalsprofil ${quartalAlsText(bild.quartal)}${istLaufend ? ' bisher' : ''}`, alsDauer(s.quartal), ampelVon(s.quartal, grenze), { wert: s.quartal, grenze }, `von ${alsDauer(grenze)} · ${prozent(s.quartal)}`, bestandVon(z.stand).eintraege > 0 ? 'inkl. Ihrer Einträge von Hand — „Prüfzeiten GKV“ zählt nur die Datei' : null),
     istLaufend
       ? zeitkachel(
           { id: 'kachel-hochrechnung' },

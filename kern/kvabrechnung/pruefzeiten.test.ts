@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { leseKvdt } from './kvdt'
 import { baueBestand } from './pruefung'
-import { aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, quartalstage, stundenText } from './pruefzeiten'
+import { aerzteIm, auffaellig, grenzenFuer, hochrechnungFuer, pruefzeiten, quartalstage, stundenKurz, stundenText } from './pruefzeiten'
 import { bewerte, werktage } from '../ziffernvorschlag/zeitprofil'
 import { baueTestdatei, type Testschein } from './testhilfe'
 
@@ -59,8 +59,10 @@ describe('Prüfzeiten GKV', () => {
     expect(grenzenFuer(1)).toEqual({ tag: 720, quartal: 46800 })
     expect(grenzenFuer(0.5)).toEqual({ tag: 720, quartal: 23400 })
     expect(grenzenFuer(1, 2)).toEqual({ tag: 1440, quartal: 93600 })
-    expect(stundenText(234)).toBe('3,9 h')
-    expect(stundenText(720)).toBe('12 h')
+    expect(stundenText(234)).toBe('3 Std. 54 Min.')
+    expect(stundenText(59.6)).toBe('1 Std.')
+    expect(stundenKurz(234)).toBe('3:54 Std.')
+    expect(stundenText(720)).toBe('12 Std.')
   })
 
   it('rechnet das laufende Quartal über die Werktage bis zum jüngsten Leistungstag der Datei hoch', () => {
