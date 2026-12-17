@@ -427,6 +427,11 @@ dialog.willkommen::backdrop { background: #1a2180; }
 .maskenkarte .konto { margin: 0; display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--ecke); background: var(--marke-hell); border: 1px solid var(--marke-rand); }
 .maskenkarte .konto .hinweis { font-size: 13px; color: var(--tinte-2); }
 .maskenkarte .konto strong { word-break: break-all; }
+.maskenkarte .kontowahl { display: grid; gap: 6px; }
+.maskenkarte .kontowahl .hinweis { font-size: 13px; color: var(--tinte-2); }
+.maskenkarte .kontoknopf { display: grid; gap: 1px; justify-items: start; text-align: left; width: 100%; padding: 8px 12px; min-height: 0; }
+.maskenkarte .kontoknopf span { font-size: 13px; color: var(--tinte-2); font-weight: 400; word-break: break-all; }
+.maskenkarte .kontoknopf[aria-pressed='true'] { border-color: var(--marke); background: var(--marke-hell); }
 .maskenkarte .pause { margin: 0; padding: 10px 12px; border-radius: var(--ecke); background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); font-size: 14px; }
 .maskenkarte .hinweis { color: var(--tinte-2); font-size: 14px; margin: 0; }
 .maskenfeld { display: grid; gap: 6px; }

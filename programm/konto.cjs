@@ -176,7 +176,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
   function stand() {
     const m = lies()
     const angemeldet = !!(m.email && m.ausweis)
-    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet(), arzt: m.arzt ?? null }
+    return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet(), arzt: m.arzt ?? null, weitere: datenort.weitereKonten() }
   }
 
   /** Der Arzt des angemeldeten Kontos — `null` ohne Anmeldung oder solange der Admin keinen eingetragen hat. */

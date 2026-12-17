@@ -207,17 +207,19 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
 
   // ── Linke Seite: der Gruß ──
   const name = t.praxis.trim()
+  // Begrüßt wird, wer angemeldet ist — nicht, wer sich gerade als anderes Konto anmeldet.
+  const wiederDa = mitAusweis
   const begruessung = h(
     'div',
     { class: 'gruss' },
     h('img', { src: 'icon-hell.png', alt: '', width: 72, height: 72 }),
     h('p', { class: 'produktname' }, PRODUKTNAME),
-    h('h1', {}, s.angemeldet ? `${gruss()}${name ? ',' : ''}` : `Willkommen bei ${PRODUKTNAME}`),
-    s.angemeldet && name ? h('p', { class: 'praxis' }, name) : null,
+    h('h1', {}, wiederDa ? `${gruss()}${name ? ',' : ''}` : `Willkommen bei ${PRODUKTNAME}`),
+    wiederDa && name ? h('p', { class: 'praxis' }, name) : null,
     h(
       'p',
       { class: 'unterzeile' },
-      s.angemeldet ? 'Schön, dass Sie wieder da sind. Bitte geben Sie Ihr Passwort ein — dann geht es genau dort weiter, wo Sie aufgehört haben.' : 'Ihre Abrechnung prüfen, bevor sie zur KV geht. Melden Sie sich mit den Zugangsdaten an, die Sie von uns bekommen haben.'
+      wiederDa ? 'Schön, dass Sie wieder da sind. Bitte geben Sie Ihr Passwort ein — dann geht es genau dort weiter, wo Sie aufgehört haben.' : 'Ihre Abrechnung prüfen, bevor sie zur KV geht. Melden Sie sich mit den Zugangsdaten an, die Sie von uns bekommen haben.'
     ),
     h(
       'ul',
@@ -261,7 +263,37 @@ export function willkommensmaske(t: Maskenteile): HTMLDialogElement {
       )
     )
   } else if (k.schritt === 'anmelden') {
-    if (k.anderes) form.append(h('p', { class: 'hinweis' }, 'Jedes Konto hat auf diesem Rechner seine eigenen Daten. Nach der Anmeldung sehen Sie nur die Ihrer Praxis.'))
+    if (k.anderes) {
+      form.append(h('p', { class: 'hinweis' }, 'Jedes Konto hat auf diesem Rechner seine eigenen Daten. Nach der Anmeldung sehen Sie nur Ihre eigenen.'))
+      const weitere = s.weitere ?? []
+      if (weitere.length > 0) {
+        form.append(
+          h(
+            'div',
+            { class: 'kontowahl', id: 'anmeldung-kontowahl', role: 'group', 'aria-label': 'An diesem Rechner bekannte Konten' },
+            h('span', { class: 'hinweis' }, 'An diesem Rechner bekannt:'),
+            ...weitere.map((w) =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'knopf kontoknopf',
+                  'data-email': w.email,
+                  'aria-pressed': String(k.email.trim().toLowerCase() === w.email.toLowerCase()),
+                  click: () => {
+                    k.email = w.email
+                    k.meldung = null
+                    t.zeichne('anmeldung-passwort')
+                  },
+                },
+                w.name ? h('b', {}, w.name) : null,
+                h('span', {}, w.email)
+              )
+            )
+          )
+        )
+      }
+    }
     form.append(
       feld('anmeldung-email', 'E-Mail-Adresse', 'email', k.email, (w) => (k.email = w), { autocomplete: 'username' }),
       feld('anmeldung-passwort', 'Passwort', 'password', k.passwort, (w) => (k.passwort = w), { autocomplete: 'current-password' }),

@@ -111,6 +111,29 @@ function ordnerVon(email) {
   return eintrag ? path.join(kontenordner(), eintrag.ordner) : null
 }
 
+/**
+ * Die anderen Konten, die dieser Rechner schon kennt (ohne das gerade aktive) —
+ * für die Auswahl auf der Willkommensmaske. Der Name ist der des Arztes aus der
+ * `konto.json` des Kontos (kein Patientenbezug); fehlt er, bleibt die E-Mail-Adresse.
+ */
+function weitereKonten() {
+  if (!mitKonten) return []
+  const v = liesVerzeichnis()
+  return v.konten
+    .filter((k) => k.ordner !== v.aktiv)
+    .slice(0, 12)
+    .map((k) => {
+      let name = null
+      try {
+        const n = JSON.parse(fs.readFileSync(path.join(kontenordner(), k.ordner, 'konto.json'), 'utf8'))?.arzt?.name
+        if (typeof n === 'string' && n.trim()) name = n.trim().slice(0, 120)
+      } catch {
+        /* ohne Namen */
+      }
+      return { email: k.email, name }
+    })
+}
+
 /** Ist gerade der Ordner eines Kontos dran (und nicht der Datenordner selbst)? */
 const mitKonto = () => mitKonten && liesVerzeichnis().aktiv !== null
 
@@ -205,4 +228,4 @@ function loescheAktiveDaten() {
   }
 }
 
-module.exports = { ordner, ordnerVon, mitKonto, merkeAktiv, basis, wechsle, richteDatenortEin, loescheAktiveDaten, KONTODATEN }
+module.exports = { ordner, ordnerVon, weitereKonten, mitKonto, merkeAktiv, basis, wechsle, richteDatenortEin, loescheAktiveDaten, KONTODATEN }
