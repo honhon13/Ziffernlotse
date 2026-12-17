@@ -521,7 +521,7 @@ function versionsteil(id: Reiterkennung): HTMLElement | null {
   )
 }
 
-/** Unter dem Titel jedes Reiters, der mit Daten rechnet: aktive Version und Ärzte — je eine Zeile mit Link dorthin, wo man es ändert. */
+/** Unter dem Titel jedes Reiters, der mit Daten rechnet: die aktive Version mit Link dorthin, wo man sie wechselt — und zur LANR nur, was zu tun oder zu wissen ist (der Arzt selbst steht rechts oben). */
 function bezugsleiste(id: Reiterkennung): HTMLElement | null {
   const version = versionsteil(id)
   const lanr = LANR_REITER.includes(id) ? lanrleisteElement(id, lanrInDatei(), zuDenAerzten) : null

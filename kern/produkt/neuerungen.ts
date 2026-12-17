@@ -487,6 +487,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-17-weniger-doppelt',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Weniger Doppeltes: Ihr Name steht nur noch rechts oben, nicht zusätzlich in jeder Fußleiste. Der Hinweis auf andere LANR in der Datei erscheint nur in Dateiupload, Prüfzeiten GKV und Zifferneingabe; „Jetzt abgleichen“ gibt es einmal unter Kundenkonto.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
