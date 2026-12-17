@@ -559,6 +559,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Prüfzeiten GKV schreibt Zeiten jetzt wie die Zifferneingabe in Stunden und Minuten statt als Kommazahl. Die Zifferneingabe sagt dazu, wenn ihr Quartalsprofil Ihre Einträge von Hand enthält.',
   },
+  {
+    kennung: '2026-12-17-praxisname-aus-lizenz',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Ist in den Einstellungen kein Name der Praxis eingetragen, zeigt die Seitenleiste den Namen aus der Lizenz. Ein eigener Eintrag geht weiterhin vor.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

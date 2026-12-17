@@ -34,6 +34,8 @@ export async function ladeLizenz(): Promise<void> {
 
 /** Prüfung und Zifferneingabe sind gesperrt. Ohne Hauptprozess (Entwicklung im Browser) nie. */
 export const gesperrt = (): boolean => l.stand?.gesperrt === true
+/** Der Name der Praxis, wie er in der Lizenz steht — er gilt, solange die Praxis keinen eigenen eingetragen hat. */
+export const lizenzpraxis = (): string => l.stand?.kunde?.trim() ?? ''
 
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 const tage = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`)
@@ -290,7 +292,7 @@ export function einrichtungsfenster(werte: Programmeinstellungen, uebernimm: (ne
         'div',
         { class: 'feldzeile' },
         h('label', { class: 'beschriftung', for: 'einrichtung-praxis' }, 'Name der Praxis (freiwillig)'),
-        h('input', { id: 'einrichtung-praxis', type: 'text', maxlength: 80, autocomplete: 'off', value: einrichtung.praxisname, placeholder: 'steht in der Seitenleiste', input: (ereignis) => (einrichtung.praxisname = (ereignis.target as HTMLInputElement).value) })
+        h('input', { id: 'einrichtung-praxis', type: 'text', maxlength: 80, autocomplete: 'off', value: einrichtung.praxisname, placeholder: lizenzpraxis() ? `${lizenzpraxis()} (aus der Lizenz)` : 'steht in der Seitenleiste', input: (ereignis) => (einrichtung.praxisname = (ereignis.target as HTMLInputElement).value) })
       ),
       profilfelder(
         profil,

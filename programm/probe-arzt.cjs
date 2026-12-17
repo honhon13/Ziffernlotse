@@ -239,6 +239,7 @@ dienst.listen(0, '127.0.0.1', () => {
 
       // ── 2. Einstellungen: nur Anzeige ──
       await reiter('einstellungen')
+      pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Beispiel' && /Praxis Beispiel \(aus der Lizenz\)/.test(await js(`document.getElementById('praxisname').placeholder`)), 'ohne eigenen Praxisnamen gilt der aus der Lizenz: Seitenleiste und Feld zeigen ihn')
       await bis(`(document.getElementById('kontoarzt-name')?.textContent ?? '') === 'Dr. Anna Beispiel' && /voll/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '2. Einstellungen: „Arzt dieses Logins“ mit Name und Versorgungsauftrag')
       pruefe(await js(`!document.querySelector('#aerzte input, #aerzte select') && !document.getElementById('arzt-hinzufuegen')`), '2. kein Eingabefeld, kein „Hinzufügen“')
       await js(`document.getElementById('aerzte').scrollIntoView({ block: 'center' })`)
