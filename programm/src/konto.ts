@@ -407,7 +407,7 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
     const geprueft = s.geprueft ? `Zuletzt abgeglichen am ${TT_MM_JJJJ(s.geprueft)} um ${UHRZEIT(s.geprueft)}.` : 'Noch nicht abgeglichen.'
     teil.append(
       h('p', { class: 'erfolg flach', role: 'status' }, `Angemeldet als ${s.email ?? ''}`),
-      h('p', { class: 'hinweis' }, `${geprueft} ${PRODUKTNAME} gleicht Tarif, Laufzeit und KV-Bezirk bei jedem Öffnen und alle sechs Stunden mit dem Anbieter ab; ohne Internet gilt die Lizenz bis zu ihrem Datum.`)
+      h('p', { class: 'hinweis' }, `${geprueft} ${PRODUKTNAME} gleicht Lizenz, Laufzeit und KV-Bezirk bei jedem Öffnen und alle sechs Stunden mit dem Anbieter ab; ohne Internet gilt die Lizenz bis zu ihrem Datum.`)
     )
     if (k.abgleich === 'fertig') teil.append(h('p', { class: 'erfolg', role: 'status' }, 'Abgeglichen — die Lizenz ist auf dem Stand des Anbieters.'))
     if (k.abgleich === 'unerreichbar') teil.append(h('p', { class: 'warnung', role: 'status' }, 'Der Anbieter ist gerade nicht erreichbar. Besteht eine Internetverbindung?'))
@@ -419,7 +419,7 @@ export function kontoabschnitt(zeichne: (fokus?: string) => void, nachAenderung:
           h(
             'span',
             {},
-            `Alle Daten von ${s.email ?? 'diesem Konto'} auf diesem Rechner löschen? Das entfernt Einstellungen, Ärzte, Zifferneingabe und alle CON-Versionen dieses Kontos und meldet es hier ab. Es lässt sich nicht rückgängig machen. Daten anderer Konten auf diesem Rechner bleiben unberührt.`
+            `Alle Daten von ${s.email ?? 'diesem Konto'} auf diesem Rechner löschen? Das entfernt Einstellungen, Zifferneingabe und alle CON-Versionen dieses Kontos und meldet es hier ab. Es lässt sich nicht rückgängig machen. Daten anderer Konten auf diesem Rechner bleiben unberührt.`
           ),
           h(
             'button',

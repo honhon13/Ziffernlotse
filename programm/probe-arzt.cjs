@@ -252,9 +252,9 @@ dienst.listen(0, '127.0.0.1', () => {
         await bis(`(document.getElementById('lanr-leiste')?.innerText ?? '').includes('Dr. Anna Beispiel (LANR ${A})')`, `3. ${id}: nennt den Arzt dieses Logins`)
       }
       await reiter('pruefzeiten')
-      await bis(`!!document.getElementById('pz-arzt')`, '3. Prüfzeiten offen')
-      const optionen = await js(`[...document.getElementById('pz-arzt').options].map((o) => o.value)`)
-      pruefe(JSON.stringify(optionen) === JSON.stringify([A]), `3. Prüfzeiten: nur die eigene LANR, keine „Ganze Praxis“ (${optionen.join(' | ')})`)
+      await bis(`!!document.getElementById('pz-quartalsprofil')`, '3. Prüfzeiten offen')
+      pruefe(await js(`!document.getElementById('pz-arzt')`), '3. Prüfzeiten: keine Auswahl „Arzt“ — gezählt wird die LANR dieses Logins')
+      pruefe(!/Ganze Praxis/.test(await js(`document.querySelector('.pz-hinweise')?.innerText ?? ''`)), '3. Prüfzeiten: die Hinweise nennen keine „Ganze Praxis“ mehr')
       pruefe(/Grenze 780 h/.test(await text('pz-quartalsprofil')), '3. Grenze 780 h (voller Auftrag)')
       await bis(`(document.getElementById('lanr-unbekannt')?.textContent ?? '').includes('${B}')`, '3. die Leiste nennt die LANR des anderen Arztes')
       await bild('pruefzeiten-eigene-lanr')

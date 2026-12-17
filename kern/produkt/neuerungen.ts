@@ -467,6 +467,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-17-ein-arzt-aufgeraeumt',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Prüfzeiten GKV zeigt keine Auswahl „Arzt“ mehr: Gezählt wird immer die LANR Ihres Logins, Ihr Name steht rechts oben. Texte, die noch von mehreren Ärzten oder einem Tarif sprachen, sind angepasst.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

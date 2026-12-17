@@ -252,10 +252,13 @@ export function pruefzeitansicht({
   const filterleiste = h(
     'div',
     { class: 'pz-filterleiste', role: 'group', 'aria-label': 'Filter' },
-    auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ...(mitLogin ? [] : [['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`] as [string, string]])], (w) => {
-      filter.arzt = w
-      zeichne()
-    }),
+    // Mit Login gibt es nichts zu wählen: Der Arzt steht rechts oben. Die Auswahl bleibt nur ohne hinterlegte LANR.
+    mitLogin && aerzte.length <= 1
+      ? null
+      : auswahl('pz-arzt', 'Arzt', filter.arzt ?? '', [...aerzte.map((nr) => [nr, arztname(nr)] as [string, string]), ...(mitLogin ? [] : [['', `Ganze Praxis${aerzte.length > 1 ? ` (${aerzte.length} Ärzte)` : ''}`] as [string, string]])], (w) => {
+          filter.arzt = w
+          zeichne()
+        }),
     auswahl('pz-quartal', 'Quartal', quartal, [...quartale].reverse().map((q) => [q, `${quartalAlsText(q)}${q === laufendes ? ' (laufend)' : ''}`]), (w) => {
       filter.quartal = w
       filter.monat = ''
@@ -430,7 +433,7 @@ export function pruefzeitansicht({
         {},
         h('li', {}, `Eine Überschreitung ist kein Abrechnungsfehler. Sie ist ein Aufgreifkriterium: Ab ${AUFFAELLIGE_TAGE} Tagen über 12 Stunden oder einem Quartalsprofil über 780 Stunden sieht die KV genauer hin (Abrechnungsprüfungs-Richtlinien § 8 Abs. 4).`),
         h('li', {}, 'Prüfen Sie an diesen Tagen: Stimmen Datum und Arzt (LANR) jeder Leistung? Wurden Leistungen einer Vertretung oder einer anderen Ärztin unter dieser Nummer erfasst? Ist eine Ziffer doppelt?'),
-        h('li', {}, 'Die Profile gelten je Arzt. „Ganze Praxis“ zählt alle zusammen und vervielfacht die Grenzen mit der Zahl der Ärzte (§ 8 Abs. 6).'),
+        mitLogin ? h('li', {}, 'Die Profile gelten je Arzt: Gezählt werden nur die Leistungen mit der LANR dieses Logins.') : h('li', {}, 'Die Profile gelten je Arzt. „Ganze Praxis“ zählt alle zusammen und vervielfacht die Grenzen mit der Zahl der Ärzte (§ 8 Abs. 6).'),
         h('li', {}, `Prüfzeiten und Profile nach Anhang 3 des EBM ${EBM_STAND}. Die 03000 rechnet mit der Zeit ihrer Altersklasse. Notdienst-, Vertretungs- und belegärztliche Scheine sind nicht eingelesen.`),
         stand.ohneZeit.length > 0 ? h('li', {}, `Ohne Prüfzeit im Anhang 3 und deshalb nicht gezählt: ${stand.ohneZeit.length} Ziffern (regionale Symbolnummern, Kennzeichnungen), z. B. ${stand.ohneZeit.slice(0, 6).join(', ')}.`) : null
       )
