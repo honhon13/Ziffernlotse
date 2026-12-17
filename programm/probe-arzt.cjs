@@ -300,7 +300,16 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`document.getElementById('praxis-hausaerzte')?.value === '2' && !document.getElementById('hausaerzte-vorschlag')`, '3b. „2 übernehmen“ trägt 2 ein')
       praxis = (await js(`window.ziffernlotse.einstellungen.lade()`)).praxisangaben
       pruefe(praxis.hausaerzte === 2 && praxis.hausaerzteBestaetigt === undefined, `3b. gespeichert sind 2 Hausärzte (${JSON.stringify(praxis)})`)
+      // Zwei LANR, kein BAG-Haken: Hinweis in den Einstellungen und in der Vorhaltepauschale; „Haken setzen“ erfüllt das Kriterium.
+      await bis(`/2 LANR/.test(document.getElementById('bag-vorschlag')?.innerText ?? '')`, '3c. Einstellungen: Hinweis auf den fehlenden BAG-Haken')
       await reiter('vorhaltepauschale')
+      await bis(`!!document.getElementById('vp-bag-vorschlag')`, '3c. Vorhaltepauschale: derselbe Hinweis am Kriterium Zusammenarbeit')
+      await js(`document.getElementById('vp-bag-pruefen').click()`)
+      await bis(`!!document.getElementById('bag-uebernehmen')`, '3c. „In den Einstellungen prüfen“ führt zum Haken')
+      await js(`document.getElementById('bag-uebernehmen').click()`)
+      await bis(`document.getElementById('praxis-bag')?.checked === true && !document.getElementById('bag-vorschlag')`, '3c. „Haken setzen“ setzt ihn, der Hinweis verschwindet')
+      await reiter('vorhaltepauschale')
+      await bis(`(document.querySelector('tr[data-kriterium="9"], tr[data-kriterium="10"]') ? !document.getElementById('vp-bag-vorschlag') : false)`, '3c. die Vorhaltepauschale fragt nicht mehr')
       await bis(`/in der Praxis: 2 /.test(document.getElementById('vp-hausaerzte')?.innerText ?? '') && !document.getElementById('vp-hausaerzte-vorschlag')`, '3b. die Vorhaltepauschale rechnet mit 2 Hausärzten')
 
       // ── 4. Im Admin umgestellt ──

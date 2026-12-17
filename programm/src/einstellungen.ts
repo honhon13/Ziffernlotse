@@ -3,7 +3,7 @@ import {
   SCHRIFTGROESSEN,
   SCHRIFT_TITEL,
   SPERRMINUTEN,
-  hausaerzteVorschlag,
+  bagVorschlag, hausaerzteVorschlag,
   leseEinstellungen,
   lesePraxisangaben,
   setzeSichtbar,
@@ -298,6 +298,15 @@ export function einstellungsansicht(u: Einstellungsumfeld): HTMLElement[] {
         : null,
       h('p', { class: 'fuss oben' }, 'Für die Vorhaltepauschale: Fallzahl je Hausarzt. Die beiden Angaben darunter zählen dort als Kriterien.'),
       schalter('praxis-bag', e.werte.praxisangaben.bag, 'Fachgleiche (Teil-)BAG oder angestellte Hausärzte', 'Dann gilt die Zusammenarbeit als erfüllt, auch ohne die 99305 (Qualitätszirkel).', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, bag: an } }, 'praxis-bag')),
+      bagVorschlag(e.werte.praxisangaben, u.lanrInDatei)
+        ? h(
+            'div',
+            { class: 'warnung leiste', id: 'bag-vorschlag', role: 'status' },
+            h('span', {}, `In der aktiven Version haben ${u.lanrInDatei.toLocaleString('de-DE')} LANR Leistungen. Arbeiten sie als fachgleiche BAG oder angestellt zusammen, gilt das Kriterium „Zusammenarbeit“ der Vorhaltepauschale als erfüllt.`),
+            h('button', { class: 'knopf', id: 'bag-uebernehmen', click: () => setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, bag: true }) }, 'praxis-bag') }, 'Haken setzen'),
+            h('button', { class: 'knopf', id: 'bag-lassen', click: () => setze({ ...e.werte, praxisangaben: lesePraxisangaben({ ...e.werte.praxisangaben, bagBestaetigt: true }) }, 'praxis-bag') }, 'Trifft nicht zu')
+          )
+        : null,
       schalter('praxis-sprechzeiten', e.werte.praxisangaben.sprechzeiten, 'Die Praxis bietet die geforderten Sprechzeiten an', 'Personenbezogene Sprechzeiten, gemeldet im Mitgliederportal der KVWL.', (an) => setze({ ...e.werte, praxisangaben: { ...e.werte.praxisangaben, sprechzeiten: an } }, 'praxis-sprechzeiten')),
       profilfelder(e.werte.profil, (profil, fokus) => {
         aendereEinstellungen({ ...e.werte, profil })

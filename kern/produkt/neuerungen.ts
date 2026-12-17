@@ -541,6 +541,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Auf der Willkommensmaske lässt sich das Passwort mit „Anzeigen“ lesbar machen. Ist die Feststelltaste an, steht das unter dem Feld.',
   },
+  {
+    kennung: '2026-12-17-bag-vorschlag',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Nennt die Abrechnung mehrere LANR und fehlt der Haken „Fachgleiche BAG oder angestellte Hausärzte“, weist das Programm in den Einstellungen und in der Vorhaltepauschale darauf hin. Gesetzt wird der Haken nur von Ihnen.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

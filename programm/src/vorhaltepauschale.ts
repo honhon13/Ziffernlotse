@@ -16,7 +16,7 @@ import {
   qualitaetszirkelVermerkt,
   type Einstufung,
 } from '../../kern/kvabrechnung/vorhaltepauschale'
-import { hausaerzteVorschlag, type Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
+import { bagVorschlag, hausaerzteVorschlag, type Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
 import { h } from './dom'
 import { gemerktesQuartal, quartalsknoepfe, vergissQuartal } from './quartalswahl'
 
@@ -221,6 +221,14 @@ export function vorhalteansicht({
           h('span', {}, zusammen.erklaerung),
           h('span', {}, qzVermerkt ? `Erfüllt: Die ${QUALITAETSZIRKEL_KVWL} (Qualitätszirkel) steht in ${quartalAlsText(quartal)}.` : `Nachweis bei der KVWL: Symbolnummer ${QUALITAETSZIRKEL_KVWL} am letzten Tag des Quartals bei einem beliebigen GKV-Patienten (mindestens zwei Qualitätszirkel in 12 Monaten). In ${quartalAlsText(quartal)} steht sie nicht.`),
           angabe('vp-bag', a.bag, 'Fachgleiche (Teil-)Berufsausübungsgemeinschaft oder angestellte Hausärzte', 'praxis-bag'),
+          !zusammenarbeit && bagVorschlag(a, lanrInDatei)
+            ? h(
+                'span',
+                { class: 'vp-angabe', id: 'vp-bag-vorschlag' },
+                h('span', {}, `In der aktiven Version haben ${lanrInDatei.toLocaleString('de-DE')} LANR Leistungen — bei einer fachgleichen BAG oder angestellten Hausärzten ist dieses Kriterium erfüllt.`),
+                h('button', { class: 'textknopf', id: 'vp-bag-pruefen', click: () => zuDenEinstellungen('praxis-bag') }, 'In den Einstellungen prüfen')
+              )
+            : null,
         )
       ),
       h('td', {}, h('span', { class: `vp-marke ${zusammenarbeit ? 'vp-erfuellt' : 'vp-offen'}` }, zusammenarbeit ? 'erfüllt' : 'nicht angegeben'))

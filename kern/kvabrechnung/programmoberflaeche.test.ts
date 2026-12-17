@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PROGRAMMREITER, ebmWechsel, hausaerzteVorschlag, leseEinstellungen, setzeSichtbar, sichtbareReiter, standardeinstellungen, startreiter, verschiebe } from './programmoberflaeche'
+import { PROGRAMMREITER, bagVorschlag, ebmWechsel, hausaerzteVorschlag, leseEinstellungen, setzeSichtbar, sichtbareReiter, standardeinstellungen, startreiter, verschiebe } from './programmoberflaeche'
 
 describe('Einstellungen des Programms', () => {
   it('beginnt mit allen Reitern in der hinterlegten Reihenfolge', () => {
@@ -94,6 +94,17 @@ describe('Einstellungen des Programms', () => {
     expect(leseEinstellungen({ praxisangaben: { hausaerzte: 1, hausaerzteBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false, hausaerzteBestaetigt: true })
     expect(leseEinstellungen({ praxisangaben: { hausaerzte: 3, hausaerzteBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 3, bag: false, sprechzeiten: false })
     expect(leseEinstellungen({ praxisangaben: { hausaerzte: 1, hausaerzteBestaetigt: 'ja' } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false })
+  })
+
+  it('weist bei mehreren LANR auf den fehlenden BAG-Haken hin — bis er gesetzt oder abgelehnt ist', () => {
+    const vorgabe = { hausaerzte: 1, bag: false, sprechzeiten: false }
+    expect(bagVorschlag(vorgabe, 2)).toBe(true)
+    for (const zahl of [0, 1, 1.5, NaN]) expect(bagVorschlag(vorgabe, zahl)).toBe(false)
+    expect(bagVorschlag({ ...vorgabe, bag: true }, 3)).toBe(false)
+    expect(bagVorschlag({ ...vorgabe, bagBestaetigt: true }, 3)).toBe(false)
+    // Die Ablehnung gilt nur ohne Haken.
+    expect(leseEinstellungen({ praxisangaben: { bagBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 1, bag: false, sprechzeiten: false, bagBestaetigt: true })
+    expect(leseEinstellungen({ praxisangaben: { bag: true, bagBestaetigt: true } }).praxisangaben).toEqual({ hausaerzte: 1, bag: true, sprechzeiten: false })
   })
 
   it('führt die Praxisangaben der Vorhaltepauschale — tolerant gelesen, in Grenzen', () => {
