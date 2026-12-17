@@ -296,7 +296,7 @@ export default async function Startseite() {
             <div className="kachel">
               <h3>Was auf dem Rechner bleibt</h3>
               <ul>
-                <li>Die Probeabrechnungen als CON-Pakete mit allen Versionen — auf Wunsch gespeichert, unter Windows verschlüsselt, jederzeit löschbar.</li>
+                <li>Die Probeabrechnungen als CON-Pakete mit allen Versionen — auf Wunsch gespeichert, mit dem Schlüssel Ihres Kundenkontos verschlüsselt, jederzeit löschbar.</li>
                 <li>Ärzte mit LANR, die Angaben der Praxis für die Vorhaltepauschale, Ihre Einträge, Erledigt-Haken und Einstellungen.</li>
                 <li>Alles, was Sie den KI-Lotsen fragen, und seine Antworten. Das Gespräch wird nicht gespeichert.</li>
               </ul>

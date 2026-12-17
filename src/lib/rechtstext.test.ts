@@ -105,6 +105,14 @@ describe('Vorlagen', () => {
     expect(VORLAGEN.datenschutz).toContain('Download des Sprachmodells')
     expect(VORLAGEN.datenschutz).toContain('Helsinki')
   })
+
+  it('beschreiben die Verschlüsselung je Kundenkonto — nicht mehr den Schutz des Betriebssystems', () => {
+    const beide = VORLAGEN.agb + VORLAGEN.datenschutz
+    for (const alt of ['FileVault', 'Schutz des Benutzerkontos verschlüsselt', 'DPAPI']) expect(beide, alt).not.toContain(alt)
+    expect(VORLAGEN.datenschutz).toContain('AES-256-GCM')
+    expect(VORLAGEN.datenschutz).toContain('Wiederherstellungswert')
+    expect(VORLAGEN.agb).toContain('Schlüssel des Kundenkontos')
+  })
 })
 
 describe('Fassungen in der Datenbank', () => {
