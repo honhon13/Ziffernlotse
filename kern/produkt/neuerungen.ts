@@ -523,6 +523,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'In der Prüfung zeigt „Regel ansehen“ an jeder aufgeklappten Regel, was sie prüft und woher sie stammt. Das Regelwerk hat ein Suchfeld und ist nach Art der Hinweise gegliedert.',
   },
+  {
+    kennung: '2026-12-17-vorhalte-offene-zuerst',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Vorhaltepauschale: Die offenen Kriterien stehen jetzt oben, die erfüllten darunter. Die lange Ziffernliste je Kriterium ist eingeklappt und öffnet sich mit einem Klick.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

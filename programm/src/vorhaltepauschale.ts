@@ -176,7 +176,8 @@ export function vorhalteansicht({
     const stufe = einstufung(s)
     const aussicht = hoch?.kriterien.find((x) => x.nummer === s.nummer)
     const hinweise = [
-      h('span', { class: 'vp-ziffern' }, `Beinhaltet ${s.ziffern}`),
+      // Die Ziffernliste ist lang und selten gefragt: eingeklappt, ein Klick zeigt sie.
+      h('details', { class: 'vp-ziffern' }, h('summary', {}, 'Welche Ziffern zählen?'), h('span', {}, `Beinhaltet ${s.ziffern}`)),
       h('span', {}, `Erbracht: ${menge(s.anzahl, s.einheit)}; nötig bei ${zahl(k.faelle)} Behandlungsfällen: ${menge(s.noetig, s.einheit)}.`),
       aussicht && hoch && hoch.faelle > k.faelle
         ? h('span', {}, aussicht.fehlt === 0 ? `Reicht auch bei rund ${zahl(hoch.faelle)} Fällen bis Quartalsende.` : `Bei rund ${zahl(hoch.faelle)} Fällen bis Quartalsende (${hoch.basis ? `wie ${quartalAlsText(hoch.basis)}` : 'Stand heute'}) fehlen ${zahl(aussicht.fehlt)}.`)
@@ -247,12 +248,14 @@ export function vorhalteansicht({
     'section',
     { class: 'karte', id: 'vp-kriterien' },
     h('h2', {}, 'Übersicht aller Kriterien'),
+    h('p', { class: 'fuss', id: 'vp-reihenfolge' }, stand.erfuellt >= 10 ? 'Alle Kriterien sind erfüllt.' : `Oben stehen die ${10 - stand.erfuellt} offenen Kriterien, darunter die erfüllten.`),
     h('p', { class: 'hinweis' }, 'Anteil = abgerechnete Leistungen geteilt durch die hausärztlichen Behandlungsfälle des Quartals. Gezählt wird jede Leistung, nicht jede Person; je Kriterium genügt eine der genannten Ziffern. „Fehlt / darüber“ nennt die Leistungen, die bei der heutigen Fallzahl bis zum Ziel fehlen oder darüber hinaus erbracht sind.'),
     h(
       'table',
       { class: 'vp-tabelle' },
       h('thead', {}, h('tr', {}, h('th', { class: 'vp-name' }, 'Kriterium'), h('th', { class: 'zahl' }, 'Aktueller Wert'), h('th', { class: 'zahl' }, 'Benötigt'), h('th', { class: 'vp-differenz' }, 'Fehlt / darüber'), h('th', {}, 'Fortschritt'), h('th', { class: 'vp-stand' }, 'Stand'))),
-      h('tbody', {}, ...zeilen, ...angabezeilen)
+      // Offene Kriterien zuerst — das ist, woran noch zu arbeiten ist; die erfüllten folgen darunter. Innerhalb bleibt die Reihenfolge der KV.
+      h('tbody', {}, ...[...zeilen, ...angabezeilen].sort((x, y) => Number(x.classList.contains('vp-erfuellt')) - Number(y.classList.contains('vp-erfuellt'))))
     )
   )
 
