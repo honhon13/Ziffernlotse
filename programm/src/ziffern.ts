@@ -1033,7 +1033,7 @@ function grundlagenkarte(bild: Quartalsbild): HTMLElement {
   const karte = h(
     'details',
     { class: 'karte grundlage', id: 'grundlage' },
-    h('summary', {}, h('b', {}, 'Woher die Zeiten kommen'), bild.verbund.luecken.length > 0 ? h('span', { class: 'fuss' }, ` · ${bild.verbund.luecken.length === 1 ? '1 Ziffer' : `${bild.verbund.luecken.length} Ziffern`} ohne Prüfzeit`) : null),
+    h('summary', {}, h('span', { class: 'klapppfeil', 'aria-hidden': 'true' }, '▸'), h('b', {}, 'Woher die Zeiten kommen'), bild.verbund.luecken.length > 0 ? h('span', { class: 'fuss' }, ` · ${bild.verbund.luecken.length === 1 ? '1 Ziffer' : `${bild.verbund.luecken.length} Ziffern`} ohne Prüfzeit`) : null),
     h('p', { class: 'hinweis' }, `Die Leistungen der CON-Dateien des aktiven Pakets machen das Profil vollständig: wie oft jede Ziffer an jedem Tag steht — ohne Patientenbezug, ${z.arzt ? `nur die Leistungen von ${arztname(z.arzt)}` : 'über die ganze Praxis'}. Was Sie danach von Hand eintragen, kommt hinzu.`)
   )
   const g = bild.grundlage

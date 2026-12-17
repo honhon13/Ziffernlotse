@@ -18,6 +18,7 @@ import {
 } from '../../kern/kvabrechnung/vorhaltepauschale'
 import { bagVorschlag, hausaerzteVorschlag, type Praxisangaben } from '../../kern/kvabrechnung/programmoberflaeche'
 import { h } from './dom'
+import { leerkarte } from './menue'
 import { gemerktesQuartal, quartalsknoepfe, vergissQuartal } from './quartalswahl'
 
 /**
@@ -99,13 +100,7 @@ export function vorhalteansicht({
   }
   if (!aktiv || !bestand || bestand.quartale.length === 0) {
     return [
-      h(
-        'section',
-        { class: 'karte', id: 'vp-ohne-version' },
-        h('h2', {}, 'Keine Version aktiv'),
-        h('p', {}, 'Die Kriterien werden aus der aktiven Version eines CON-Pakets berechnet. Noch ist keine aktiv.'),
-        h('button', { class: 'knopf haupt oben', click: zumUpload }, 'Zum Dateiupload')
-      ),
+      leerkarte('vp-ohne-version', 'Die Kriterien werden aus der aktiven Version eines CON-Pakets berechnet.', zumUpload),
     ]
   }
 

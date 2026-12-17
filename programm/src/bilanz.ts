@@ -5,6 +5,7 @@ import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { tarif, type TarifId } from '../../kern/produkt/tarife'
 import { h } from './dom'
+import { leerkarte } from './menue'
 import { gemerktesQuartal, quartalsknoepfe } from './quartalswahl'
 
 /**
@@ -67,13 +68,7 @@ export function bilanzansicht({ tarifId, zeichne, zumUpload, zurPruefung }: { ta
   if (!bilanz) {
     if (!b.geladen) return [h('section', { class: 'karte', role: 'status' }, h('p', { class: 'hinweis ohne' }, 'Die Bilanz wird berechnet …'))]
     return [
-      h(
-        'section',
-        { class: 'karte', id: 'bilanz-ohne-version' },
-        h('h2', {}, 'Noch keine Version'),
-        h('p', {}, 'Die Bilanz rechnet mit den Versionen Ihrer CON-Pakete und den Haken „erledigt“ aus der Prüfung. Noch ist keine Version hochgeladen.'),
-        h('button', { class: 'knopf haupt oben', click: zumUpload }, 'Zum Dateiupload')
-      ),
+      leerkarte('bilanz-ohne-version', 'Die Bilanz rechnet mit den Versionen Ihrer CON-Pakete und den Haken „erledigt“ aus der Prüfung.', zumUpload, 'Noch keine Version', 'Noch ist keine Version hochgeladen.'),
     ]
   }
 

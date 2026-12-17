@@ -565,6 +565,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Ist in den Einstellungen kein Name der Praxis eingetragen, zeigt die Seitenleiste den Namen aus der Lizenz. Ein eigener Eintrag geht weiterhin vor.',
   },
+  {
+    kennung: '2026-12-17-kleinigkeiten',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Die Fällig-Liste hat wie die Prüfung ein Menü „Exportieren“ für CSV und Drucken. Reiter ohne aktive Version zeigen überall dieselbe Karte, und „Woher die Zeiten kommen“ ist als Aufklapper erkennbar.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

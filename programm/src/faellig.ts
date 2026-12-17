@@ -7,6 +7,7 @@ import { quartalAlsText, quartalVonDatum } from '../../kern/kvabrechnung/quartal
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
 import type { Profil } from '../../kern/produkt/regionen'
 import { h } from './dom'
+import { leerkarte, menue, schliesseMenues } from './menue'
 import { bereitePatientVor, eintragszahl, heutigerTag, personFuer, verbindeQuelle, ziffernBereit } from './ziffern'
 
 /**
@@ -141,13 +142,7 @@ export function faelligansicht(umgebung: Faelligumgebung): HTMLElement[] {
   const { bestand, paket, zeichne } = umgebung
   if (!paket || !bestand || bestand.quartale.length === 0) {
     return [
-      h(
-        'section',
-        { class: 'karte', id: 'faellig-ohne-version' },
-        h('h2', {}, 'Keine Version aktiv'),
-        h('p', {}, 'Die Fällig-Liste entsteht aus der Vorgeschichte der Patienten in der aktiven Version eines CON-Pakets. Noch ist keine aktiv.'),
-        h('button', { class: 'knopf haupt oben', click: umgebung.zumUpload }, 'Zum Dateiupload')
-      ),
+      leerkarte('faellig-ohne-version', 'Die Fällig-Liste entsteht aus der Vorgeschichte der Patienten in der aktiven Version eines CON-Pakets.', umgebung.zumUpload),
     ]
   }
   if (!ziffernBereit()) return [h('section', { class: 'karte' }, h('p', { class: 'hinweis ohne' }, 'Lade die gespeicherten Einträge …'))]
@@ -331,20 +326,39 @@ export function faelligansicht(umgebung: Faelligumgebung): HTMLElement[] {
       ? schalter('faellig-unsicher', f.mitUnsicheren, `Auch Vorsorge mit kurzer Vorgeschichte (${unsichere.toLocaleString('de-DE')})`, (an) => (f.mitUnsicheren = an), 'Gesundheitsuntersuchung, Hautkrebs-Screening und Krebsfrüherkennung haben Fristen über Jahre. Sind ältere Quartale nicht geladen, ist der Vorschlag nur ein Anhaltspunkt.')
       : null,
     ausgeblendete > 0 || f.mitAusgeblendeten ? schalter('faellig-ausgeblendete', f.mitAusgeblendeten, `Ausgeblendete zeigen (${ausgeblendete.toLocaleString('de-DE')})`, (an) => (f.mitAusgeblendeten = an)) : null,
-    h('button', { class: 'knopf', id: 'faellig-csv', disabled: sortiert.length === 0, click: () => speichereCsv(sortiert, name, geburt, tag) }, 'Als CSV speichern'),
-    h(
-      'button',
-      {
-        class: 'knopf',
-        id: 'faellig-drucken',
-        disabled: sortiert.length === 0,
-        click: () => {
-          f.alle = true
-          zeichne()
-          setTimeout(() => window.print(), 50)
+    // Wie in der Prüfung: ein Menü „Exportieren“ statt zweier Knöpfe in einer eigenen Zeile.
+    menue(
+      'faellig-ausgabe',
+      'Exportieren',
+      '',
+      h(
+        'button',
+        {
+          class: 'menuepunkt',
+          id: 'faellig-csv',
+          disabled: sortiert.length === 0,
+          click: () => {
+            schliesseMenues()
+            speichereCsv(sortiert, name, geburt, tag)
+          },
         },
-      },
-      'Drucken'
+        'Als CSV speichern'
+      ),
+      h(
+        'button',
+        {
+          class: 'menuepunkt',
+          id: 'faellig-drucken',
+          disabled: sortiert.length === 0,
+          click: () => {
+            schliesseMenues()
+            f.alle = true
+            zeichne()
+            setTimeout(() => window.print(), 50)
+          },
+        },
+        'Drucken'
+      )
     )
   )
 
