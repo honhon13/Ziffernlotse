@@ -287,7 +287,8 @@ function sichtbareZeilen(): Zeile[] {
 }
 
 /** Abgehakt-Stand einer Menge von Vorschlägen; der Prozentwert wird abgerundet, damit 100 % nur bei wirklich allem steht. */
-function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; prozent: number; offenCent: number } {
+function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; prozent: number; offenCent: number; streichCent: number; mehrCent: number } {
+  const offenCent = (wahl: (z: Zeile) => boolean) => zs.reduce((s, z) => s + (!z.erledigt && wahl(z) ? z.cent : 0), 0)
   const erledigt = zs.filter((z) => z.erledigt).length
   const gesamt = zs.length
   return {
@@ -295,7 +296,9 @@ function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; 
     erledigt,
     offen: gesamt - erledigt,
     prozent: gesamt === 0 ? 0 : Math.floor((erledigt / gesamt) * 100),
-    offenCent: zs.reduce((s, z) => s + (z.erledigt ? 0 : z.cent), 0),
+    offenCent: offenCent(() => true),
+    streichCent: offenCent((z) => z.kategorie === 'ENTFERNEN'),
+    mehrCent: offenCent((z) => z.kategorie !== 'ENTFERNEN'),
   }
 }
 
@@ -314,6 +317,11 @@ function fortschritt(imBlick: Zeile[]): HTMLElement {
   const s = stand(imBlick.filter((z) => imFilter(z.kategorie)))
   const auswahl = zustand.filter.size === 0 ? 'Alle Vorschläge' : KATEGORIEN.filter((k) => zustand.filter.has(k)).map((k) => KATEGORIE_UEBERSCHRIFT[k]).join(' + ')
   const eingeschraenkt = [zustand.suche.trim() && 'Suche', (zustand.von || zustand.bis) && 'Datum'].filter(Boolean)
+  // Zwei Summen statt einer: Was gestrichen würde, ist kein Honorar, das noch zu holen wäre.
+  const betraege = [s.streichCent > 0 && `Streichrisiko rund ${euro(s.streichCent)}`, s.mehrCent > 0 && `mögliches Mehrhonorar rund ${euro(s.mehrCent)}`].filter(Boolean)
+  // Die Prüfung läuft über die ganze Datei, die Bilanz nur über die eigene LANR — das steht hier, sobald es einen Unterschied macht.
+  const lanr = lanrInDatei().length
+  const praxisweit = angemeldeterArzt() && lanr >= 2 ? lanr : 0
   return h(
     'div',
     { class: `fortschritt${s.gesamt > 0 && s.offen === 0 ? ' fertig' : ''}` },
@@ -328,10 +336,11 @@ function fortschritt(imBlick: Zeile[]): HTMLElement {
           ? 'Keine Vorschläge in dieser Auswahl'
           : s.offen === 0
             ? `Alle ${s.gesamt.toLocaleString('de-DE')} abgehakt`
-            : `${s.erledigt.toLocaleString('de-DE')} abgehakt · ${s.offen.toLocaleString('de-DE')} offen${s.offenCent > 0 ? ` (rund ${euro(s.offenCent)})` : ''}`
+            : `${s.erledigt.toLocaleString('de-DE')} abgehakt · ${s.offen.toLocaleString('de-DE')} offen${betraege.length ? `: ${betraege.join(' · ')}` : ''}`
       )
     ),
-    balken(s.prozent, `${s.prozent} Prozent erledigt`)
+    balken(s.prozent, `${s.prozent} Prozent erledigt`),
+    praxisweit ? h('p', { class: 'fuss', id: 'pruefung-praxisweit' }, `Gezählt ist die ganze Praxisdatei (${praxisweit} LANR). Die Bilanz rechnet nur mit Ihren eigenen Leistungen.`) : null
   )
 }
 

@@ -499,6 +499,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Kontowechsel auf der Willkommensmaske: Konten, die dieser Rechner schon kennt, stehen zum Anklicken da – es fehlt nur noch das Passwort. Die Maske begrüßt dabei nicht mehr die zuletzt angemeldete Person.',
   },
+  {
+    kennung: '2026-12-17-summen-klarer',
+    datum: '2026-12-17',
+    art: 'fehlerbehebung',
+    kurz: 'Die Prüfung nennt Streichrisiko und mögliches Mehrhonorar getrennt statt in einer Summe. Die Bilanz zeigt vor dem ersten Haken, was möglich ist.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

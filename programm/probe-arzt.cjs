@@ -263,6 +263,14 @@ dienst.listen(0, '127.0.0.1', () => {
       const b = await js(`window.ziffernlotse.pakete.bilanz()`)
       pruefe(b.ok && JSON.stringify(b.lanr) === JSON.stringify([A]), `3. die Bilanz zählt nur für die LANR dieses Logins (${JSON.stringify(b.lanr)})`)
 
+      // Die Prüfung läuft über die ganze Datei (2 LANR), die Bilanz nur über die eigene — das steht in der Prüfung.
+      await reiter('pruefung')
+      await bis(`/ganze Praxisdatei \\(2 LANR\\)/.test(document.getElementById('pruefung-praxisweit')?.innerText ?? '')`, '3a. Prüfung: Hinweis, dass die Summen die ganze Praxisdatei meinen')
+      await bild('pruefung-summen')
+      await reiter('bilanz')
+      await bis(`!!document.getElementById('bilanz-kopf')`, '3a. Bilanz steht')
+      await bild('bilanz-anfang')
+
       // ── 3b. Zwei LANR in der Datei, bei den Hausärzten steht noch 1: Das Programm schlägt 2 vor ──
       await reiter('vorhaltepauschale')
       await bis(`/2 LANR/.test(document.getElementById('vp-hausaerzte-vorschlag')?.innerText ?? '')`, '3b. Vorhaltepauschale: Hinweis, dass die Datei 2 LANR nennt und 1 Hausarzt eingetragen ist')
