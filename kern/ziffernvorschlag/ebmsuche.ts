@@ -104,7 +104,7 @@ export function normalisiere(text: string): string {
  * Wie in der Praxis gesprochen wird → wie es im EBM steht. Bewusst kurz: Die
  * Liste soll die häufigen Wörter des Alltags treffen, kein Wörterbuch sein.
  */
-const SYNONYME: Record<string, string[]> = {
+export const SYNONYME: Readonly<Record<string, string[]>> = {
   grippe: ['influenza'],
   keuchhusten: ['pertussis'],
   guertelrose: ['zoster'],
@@ -256,6 +256,11 @@ export function sucheEbm(begriffe: readonly string[], hoechstens = 10, region: s
   }
   bewertet.sort((a, b) => b.punkte - a.punkte || a.l.gop.localeCompare(b.l.gop))
   return [...new Set([...direkt, ...bewertet.map((b) => b.l)])].slice(0, hoechstens)
+}
+
+/** Alle Ziffern, die die Suche für einen Bezirk kennt: hausärztlich abrechenbarer EBM und das Verzeichnis der KV. */
+export function alleLegenden(region: string = aktiveRegion()): Legende[] {
+  return [...LEGENDEN.values(), ...regionallegenden(region).values()]
 }
 
 /** Die Ziffern des hausärztlichen Kapitels — als feste Übersicht für den Auftrag an das Modell. */

@@ -666,6 +666,8 @@ function patientenzeile(): HTMLElement {
 
 /** Die Vorschläge, wie die Eingabe sie zuletzt gezeigt hat — der KI-Lotse erklärt genau diese. */
 let letzteVorschlaege: Patientenvorschlag[] = []
+/** Dazu: ob die Regelprüfung urteilen konnte und wie weit die Vorgeschichte reicht — `null`, solange kein Patient gewählt ist. */
+let letzteVorschlagslage: { ohneDaten: boolean; seit: string | null } | null = null
 /** Was der KI-Lotse beim letzten Zeichnen über die Lage wusste — für „Erklären". */
 let aktuellerKontext: Lotsenkontext | null = null
 
@@ -702,7 +704,8 @@ function lotsenkontext(bild: Quartalsbild, grenze: number, heute: string): Lotse
     region: quelle.profil.region,
     patient,
     auswahl: z.auswahl.map((a) => ({ gop: zielziffer(a), titel: a.bezeichnung })),
-    vorschlaege: z.patient ? letzteVorschlaege.map((v) => ({ gop: v.gop, titel: `${GRUPPENTITEL[v.gruppe]} · ${v.titel}`, text: v.text, fundstelle: v.fundstelle, unsicher: v.unsicher })) : [],
+    vorschlaege: z.patient ? letzteVorschlaege.map((v) => ({ gop: v.gop, titel: `${GRUPPENTITEL[v.gruppe]} · ${v.titel}`, text: v.text, fundstelle: v.fundstelle, unsicher: v.unsicher, eintragstag: v.eintragstag ?? null })) : [],
+    ...(z.patient && letzteVorschlagslage ? { vorschlagslage: letzteVorschlagslage.ohneDaten ? ('ohneDaten' as const) : ('geprueft' as const), vorgeschichteSeit: letzteVorschlagslage.seit } : {}),
     pruefzeit: {
       arzt: z.arzt ? arztname(z.arzt) : null,
       tag: alsDauer(t.minuten),
@@ -726,6 +729,7 @@ function vorschlagsliste(): HTMLElement | null {
   if (!nummer || !person) return null
   const ergebnis = vorschlaegeFuerPatient(nummer, person, quelle.bestand, alsPosten(z.auswahl), z.tag, quelle.profil)
   letzteVorschlaege = ergebnis.vorschlaege
+  letzteVorschlagslage = { ohneDaten: ergebnis.ohneDaten, seit: ergebnis.seit ? quartalAlsText(ergebnis.seit) : null }
   const kopf = h('h3', { class: 'vorschlagstitel' }, 'Vorschläge aus der Vorgeschichte')
   if (ergebnis.ohneDaten) {
     const warum = istAnonymerPatient(nummer) ? 'Für einen neu angelegten Patienten' : 'Ohne Geburtsdatum in der CON-Datei'
@@ -1195,6 +1199,7 @@ export function ziffernansicht(
 
   const grenze = bezug.quartalsgrenze ?? QUARTALSGRENZE
   letzteVorschlaege = []
+  letzteVorschlagslage = null
   const eintrag = eintragskarte(heute)
   const weitere = [tagesprofilkarte(bild, grenze, heute, zuPruefzeiten), grundlagenkarte(bild), ruecksetzkarte()]
   aktuellerKontext = lotsenkontext(bild, grenze, heute)

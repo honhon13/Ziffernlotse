@@ -87,6 +87,8 @@ export interface Patientenvorschlag {
   punkte: number
   /** Nur aus kurzer Vorgeschichte geschlossen (Vorsorge mit Frist über Jahre): Ältere Quartale sind nicht geladen. */
   unsicher: boolean
+  /** Der Tag, auf den die Regel die Ziffer legt — nur, wo der EBM ihn festlegt (`leistungstage.ts`). Sonst gilt der gewählte Tag. */
+  eintragstag?: string
 }
 
 export interface Vorschlagsergebnis {
@@ -185,7 +187,7 @@ export function vorschlaegeFuerPatient(
       for (const t of treffer) {
         const gop = eintragsziffer(regel.id, t.gop, fall, bestand)
         if (inAuswahl.has(grundziffer(gop)) || ergebnis.has(gop) || !zulaessig(gop)) continue
-        ergebnis.set(gop, { regel: regel.id, gruppe, titel: regel.titel, gop, text: text(t), fundstelle: regel.fundstelle, punkte: Math.max(0, Math.round(t.punkte)), unsicher })
+        ergebnis.set(gop, { regel: regel.id, gruppe, titel: regel.titel, gop, text: text(t), fundstelle: regel.fundstelle, punkte: Math.max(0, Math.round(t.punkte)), unsicher, ...(t.eintragstag ? { eintragstag: t.eintragstag } : {}) })
       }
     }
     const reihenfolge: Vorschlagsgruppe[] = ['impfung', 'vorsorge', 'weitere']

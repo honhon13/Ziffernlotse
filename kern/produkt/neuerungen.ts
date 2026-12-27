@@ -571,6 +571,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Die Fällig-Liste hat wie die Prüfung ein Menü „Exportieren“ für CSV und Drucken. Reiter ohne aktive Version zeigen überall dieselbe Karte, und „Woher die Zeiten kommen“ ist als Aufklapper erkennbar.',
   },
+  {
+    kennung: '2026-12-27-ki-lotse-fragen',
+    datum: '2026-12-27',
+    art: 'funktion',
+    kurz: 'Der KI-Lotse beantwortet freie Fragen zu Ziffern, etwa nach Mindestminuten, Altersgrenzen oder „Welche Ziffern kann ich bei diesem Patienten noch setzen?“. Die Fakten kommen aus dem hinterlegten EBM und der Regelprüfung, und eine Antwort mit einer Ziffer, die dort nicht steht, wird nicht gezeigt.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#lotse-schalter',
+        titel: 'Den KI-Lotsen fragen',
+        text: 'Fragen Sie in eigenen Worten nach einer Leistung oder einer Ziffer. Über jeder Antwort stehen die Angaben aus den Daten des Programms mit Fundstelle.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

@@ -1,16 +1,23 @@
-import { anlasstext, baueAnfrage, preistext, vorgeschlageneInAntwort, type Anlass, type Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
+import { anlasstext, plane, preistext, verwerfungsgrund, vorgeschlageneInAntwort, type Anlass, type Faktenkarte, type Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
 import type { Antwortstueck, KiStand } from './bruecke'
 import { h } from './dom'
 
 /**
  * Der KI-Lotse in der Zifferneingabe — eine Spalte neben der Eingabe.
  *
- * Er erklärt die Vorschläge der Regelprüfung und beantwortet Rückfragen. Das
- * Sprachmodell läuft auf diesem Rechner (`programm/ki-lokal.cjs`); was es zu
- * lesen bekommt, baut `kern/ziffernvorschlag/lotse.ts`. Welche Ziffern in Frage
- * kommen, entscheidet nie das Modell: Übernommen wird nur per Klick, und nur
- * Ziffern, die die Regelprüfung vorgeschlagen hat — die Auswahlprüfung gilt
- * danach wie sonst.
+ * Er erklärt die Vorschläge der Regelprüfung und beantwortet freie Fragen zu
+ * Ziffern. Zu jeder Frage schlägt das Programm zuerst in seinen Daten nach
+ * (`kern/ziffernvorschlag/lotse.ts`, `plane`): Manche Antworten stehen damit
+ * fest und kommen ohne Sprachmodell (die Liste der Regelprüfung, Altersgrenzen,
+ * „dazu steht nichts in den Daten“). Sonst formuliert das Sprachmodell auf
+ * diesem Rechner (`programm/ki-lokal.cjs`) aus den nachgeschlagenen Fakten; die
+ * stehen als Karten über seiner Antwort.
+ *
+ * Nennt das Modell eine Ziffer, die es nicht zu lesen bekam, wird seine Antwort
+ * nicht gezeigt (`verwerfungsgrund`). Welche Ziffern in Frage kommen,
+ * entscheidet nie das Modell: Übernommen wird nur per Klick, und nur Ziffern,
+ * die die Regelprüfung vorgeschlagen hat — die Auswahlprüfung gilt danach wie
+ * sonst.
  *
  * Das Gespräch lebt, bis das Programm schließt, und wird nirgends gespeichert.
  * Wechselt der Patient oder der Tag, beginnt es neu.
@@ -26,6 +33,18 @@ interface Beitrag {
   status: string | null
   sekunden: number | null
   vollstaendig: boolean
+  /** Was das Programm zur Frage nachgeschlagen hat — steht über der Antwort. */
+  karten: Faktenkarte[]
+  /** Vorschläge der Regelprüfung, die diese Antwort zum Übernehmen anbietet. */
+  uebernehmbar: string[]
+  /** Die Antwort steht fest und kommt ohne Sprachmodell. */
+  ohneModell: boolean
+  /** Die Ziffern, die das Modell nennen darf — alles, was es zu lesen bekam. */
+  erlaubt: string[] | null
+  /** Ziffern, die das Modell genannt hat, ohne dass sie in den Daten zur Frage stehen: Die Antwort wird nicht gezeigt. */
+  gesperrt: string[] | null
+  /** Ein Satz des Programms unter den Karten (weitere Ziffern zum Stichwort). */
+  hinweis: string | null
 }
 
 export interface Lotsenaktionen {
@@ -141,38 +160,59 @@ function stelle(anlass: Anlass, kontext: Lotsenkontext): void {
   if (text === '') return
   k.meldung = null
   const id = Date.now()
-  const bisher = k.verlauf.filter((b) => b.zustand === 'fertig' && b.text.trim() !== '').map((b) => ({ rolle: b.rolle, text: b.text }))
-  const anfrage = baueAnfrage(kontext, [...bisher, { rolle: 'nutzer', text }], anlass)
+  // Fragen ohne brauchbare Antwort (Fehler, abgebrochen, verworfen) gehen nicht mit ins Gespräch.
+  const taub = new Set(k.verlauf.filter((b) => b.rolle === 'assistent' && (b.zustand !== 'fertig' || b.text.trim() === '')).map((b) => b.id))
+  const bisher = k.verlauf.filter((b) => !taub.has(b.id) && b.text.trim() !== '').map((b) => ({ rolle: b.rolle, text: b.text }))
+  const plan = plane(kontext, [...bisher, { rolle: 'nutzer', text }], anlass)
   const erklaert = anlass.art === 'erklaeren' ? anlass.gop : null
-  const leer = { status: null, sekunden: null, vollstaendig: true }
-  k.verlauf = [...k.verlauf, { id, rolle: 'nutzer', text, erklaert, zustand: 'fertig', ...leer }, { id, rolle: 'assistent', text: '', erklaert, zustand: 'laeuft', ...leer, status: 'Denkt nach …' }]
-  k.laeuft = id
+  const leer = { status: null, sekunden: null, vollstaendig: true, karten: [], uebernehmbar: [], ohneModell: false, erlaubt: null, gesperrt: null, hinweis: null }
+  const frage: Beitrag = { id, rolle: 'nutzer', text, erklaert, zustand: 'fertig', ...leer }
   k.frage = ''
   k.zumEnde = true
+  if (plan.art === 'fertig') {
+    // Die Antwort steht in den Daten des Programms — das Sprachmodell wird nicht gefragt.
+    k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: plan.text, karten: plan.karten, uebernehmbar: plan.uebernehmbar, ohneModell: true }]
+    return neuZeichnen('lotse-frage')
+  }
+  k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: '', zustand: 'laeuft', status: 'Denkt nach …', karten: plan.karten, erlaubt: plan.erlaubt, hinweis: plan.hinweis }]
+  k.laeuft = id
   neuZeichnen('lotse-frage')
-  void bruecke.ki.frage(id, anfrage).catch(() => nimmAntwort(id, { art: 'fehler', meldung: 'Die Frage ließ sich nicht stellen.' }))
+  void bruecke.ki.frage(id, { system: plan.system, nachrichten: plan.nachrichten }).catch(() => nimmAntwort(id, { art: 'fehler', meldung: 'Die Frage ließ sich nicht stellen.' }))
+}
+
+/** Nennt die Antwort eine Ziffer, die das Modell nicht zu lesen bekam? Dann gilt sie nicht — und das Modell muss nicht weiterschreiben. */
+function pruefeZiffern(b: Beitrag): void {
+  if (b.gesperrt || !b.erlaubt) return
+  const grund = verwerfungsgrund(b.text, b.erlaubt)
+  if (!grund) return
+  // Eine leere Liste heißt: Das Modell hat nur die Angaben abgeschrieben.
+  b.gesperrt = grund.art === 'ziffern' ? grund.ziffern : []
+  b.text = ''
+  b.status = null
+  if (b.zustand === 'laeuft') void window.ziffernlotse?.ki.abbrich(b.id).catch(() => {})
 }
 
 function nimmAntwort(id: number, stueck: Antwortstueck): void {
   const b = k.verlauf.find((x) => x.id === id && x.rolle === 'assistent')
   if (!b) return
-  if (stueck.art === 'status') b.status = stueck.text ?? null
+  if (stueck.art === 'status') b.status = b.gesperrt ? null : (stueck.text ?? null)
   else if (stueck.art === 'text') {
-    b.text += stueck.text ?? ''
+    if (!b.gesperrt) b.text += stueck.text ?? ''
     b.status = null
   } else if (stueck.art === 'ersetze') {
     // Der Motor hat Gezeigtes als Nachdenken des Modells erkannt: Es gilt nur noch dieser Text.
-    b.text = stueck.text ?? ''
+    if (!b.gesperrt) b.text = stueck.text ?? ''
   } else if (stueck.art === 'ende') {
     b.zustand = 'fertig'
     b.status = null
-    b.vollstaendig = stueck.vollstaendig !== false
+    b.vollstaendig = stueck.vollstaendig !== false || b.gesperrt !== null
     b.sekunden = stueck.sekunden ?? null
   } else if (stueck.art === 'fehler') {
     b.zustand = 'fehler'
     b.status = null
     k.meldung = stueck.meldung ?? 'Die Antwort ist ausgeblieben.'
   }
+  pruefeZiffern(b)
   if (b.zustand !== 'laeuft') {
     if (k.laeuft === id) k.laeuft = null
     if (!b.vollstaendig && b.text.trim() === '') b.zustand = 'fehler'
@@ -234,6 +274,23 @@ function faktenkasten(gop: string, kontext: Lotsenkontext): HTMLElement | null {
   )
 }
 
+/** Was das Programm zur Frage nachgeschlagen hat: je Ziffer eine Karte — vom Programm, nicht vom Modell geschrieben. */
+function faktenkarten(karten: readonly Faktenkarte[]): HTMLElement {
+  return h(
+    'div',
+    { class: 'lotse-karten' },
+    h('p', { class: 'lotse-herkunft' }, 'Aus den Daten des Programms (nicht von der KI)'),
+    ...karten.map((karte) =>
+      h(
+        'div',
+        { class: 'lotse-karte' },
+        h('div', { class: 'lotse-titel' }, h('span', { class: 'ziffer neutral' }, karte.gop), karte.titel),
+        h('dl', { class: 'lotse-fakten' }, ...karte.zeilen.flatMap((z) => [h('dt', {}, z.name), h('dd', {}, z.wert)]))
+      )
+    )
+  )
+}
+
 function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null): HTMLElement {
   const liste = h('div', { id: 'lotse-verlauf', class: 'lotse-verlauf', 'aria-live': 'polite' })
   for (const b of k.verlauf) {
@@ -249,17 +306,34 @@ function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null):
       const fakten = faktenkasten(b.erklaert, kontext)
       if (fakten) kasten.append(fakten)
     }
-    kasten.append(...antworttext(b.text))
+    // Bei einer fertigen Antwort ohne Modell leitet der Text ein, die Karten folgen; sonst stehen die Fakten vor der Antwort der KI.
+    if (b.ohneModell) kasten.append(...antworttext(b.text.split(/\n\n/)[0]))
+    if (b.karten.length > 0) kasten.append(faktenkarten(b.karten))
+    if (b.hinweis) kasten.append(h('p', { class: 'fuss lotse-hinweis' }, b.hinweis))
+    kasten.append(...antworttext(b.ohneModell ? b.text.split(/\n\n/).slice(1).join('\n\n') : b.text))
+    if (b.gesperrt) {
+      kasten.append(
+        h(
+          'p',
+          { class: 'lotse-achtung lotse-gesperrt', role: 'note' },
+          b.gesperrt.length === 0
+            ? `Die KI hat hier nur die Angaben des Programms abgeschrieben, statt zu antworten. Ihre Antwort wird deshalb nicht gezeigt. ${b.karten.length > 0 ? 'Verlässlich sind die Angaben oben.' : 'Bitte fragen Sie noch einmal, am besten mit der Ziffer.'}`
+            : `Die KI hat ${b.gesperrt.length === 1 ? 'eine Ziffer' : 'Ziffern'} genannt (${b.gesperrt.join(', ')}), die nicht in den Daten des Programms zu dieser Frage ${b.gesperrt.length === 1 ? 'steht' : 'stehen'}. Ihre Antwort wird deshalb nicht gezeigt. ${b.karten.length > 0 ? 'Verlässlich sind die Angaben oben.' : 'Bitte fragen Sie mit dem Namen der Leistung oder mit der Ziffer.'}`
+        )
+      )
+    }
     if (b.zustand === 'laeuft') kasten.append(h('p', { class: 'lotse-status' }, h('span', { class: 'lotse-punkte', 'aria-hidden': 'true' }), b.status ?? 'Schreibt …'))
-    if (b.zustand === 'fehler' && b.text === '') kasten.append(h('p', { class: 'fuss' }, 'Keine Antwort.'))
+    if (b.zustand === 'fehler' && b.text === '' && !b.gesperrt) kasten.append(h('p', { class: 'fuss' }, 'Keine Antwort.'))
     if (b.zustand === 'fertig') {
-      if (!b.vollstaendig) kasten.append(h('p', { class: 'fuss' }, 'Abgebrochen.'))
+      if (!b.vollstaendig && !b.gesperrt) kasten.append(h('p', { class: 'fuss' }, 'Abgebrochen.'))
       if (b.erklaert) kasten.append(h('p', { class: 'lotse-achtung' }, 'Nur ansetzen, was heute erbracht und in der Akte dokumentiert ist.'))
-      const ziffern = [...new Set([...(b.erklaert && kontext.vorschlaege.some((v) => v.gop === b.erklaert) ? [b.erklaert] : []), ...vorgeschlageneInAntwort(b.text, kontext)])]
+      const vorgeschlagen = (gop: string) => kontext.vorschlaege.some((v) => v.gop === gop)
+      const ziffern = [...new Set([...(b.erklaert && vorgeschlagen(b.erklaert) ? [b.erklaert] : []), ...b.uebernehmbar.filter(vorgeschlagen), ...vorgeschlageneInAntwort(b.text, kontext)])]
       if (aktionen && ziffern.length > 0) {
         kasten.append(h('div', { class: 'lotse-aktionen' }, ...ziffern.map((gop) => h('button', { class: 'knopf klein haupt', click: () => aktionen.inAuswahl(gop) }, `+ ${gop} in die Auswahl`))))
       }
-      if (b.sekunden) kasten.append(h('p', { class: 'lotse-zeit' }, `Antwort in ${b.sekunden} Sek. · auf diesem Rechner`))
+      if (b.ohneModell) kasten.append(h('p', { class: 'lotse-zeit' }, 'Aus den Daten des Programms · ohne Sprachmodell'))
+      else if (b.sekunden) kasten.append(h('p', { class: 'lotse-zeit' }, `Antwort in ${b.sekunden} Sek. · auf diesem Rechner`))
     }
     liste.append(kasten)
   }
@@ -282,7 +356,7 @@ function ladeteil(s: KiStand): HTMLElement {
 function einrichtung(s: KiStand): HTMLElement[] {
   const bruecke = window.ziffernlotse
   const teile: HTMLElement[] = [
-    h('p', { class: 'lotse-text' }, 'Der KI-Lotse erklärt die Vorschläge der Regelprüfung in einfachen Worten und beantwortet Rückfragen zum EBM. Er läuft vollständig auf diesem Rechner, ohne Internet.'),
+    h('p', { class: 'lotse-text' }, 'Der KI-Lotse erklärt die Vorschläge der Regelprüfung in einfachen Worten und beantwortet Fragen zu Ziffern aus dem hinterlegten EBM. Er läuft vollständig auf diesem Rechner, ohne Internet.'),
     h('p', { class: 'lotse-text' }, `Dafür lädt das Programm einmalig das Sprachmodell ${s.modell} herunter (${GB(s.gesamt)}, ${s.herkunft}). Dabei werden keine Daten gesendet.`),
   ]
   if (s.zustand === 'laedt') {
@@ -316,10 +390,11 @@ function einrichtung(s: KiStand): HTMLElement[] {
 /** Schnellfragen, die zur Lage passen. */
 function schnellfragen(kontext: Lotsenkontext): string[] {
   const fragen: string[] = []
+  if (kontext.patient) fragen.push('Welche Ziffern kann ich bei diesem Patienten noch setzen?')
   if (kontext.patient && kontext.vorschlaege.length > 1) fragen.push('Welcher Vorschlag ist heute am wichtigsten?')
   if (kontext.auswahl.length > 0) fragen.push(`Was muss für die ${kontext.auswahl[0].gop} dokumentiert sein?`)
+  if (!kontext.patient) fragen.push('Wie viele Minuten braucht das problemorientierte Gespräch?', 'Welche Ziffern gibt es ab 35 Jahren?')
   if (kontext.pruefzeit) fragen.push('Wie steht es um die Prüfzeit?')
-  if (!kontext.patient) fragen.push('Was rechne ich bei einem Hausbesuch ab?')
   return fragen.slice(0, 3)
 }
 
@@ -369,7 +444,9 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
       h(
         'div',
         { class: 'lotse-innen' },
-        h('p', { class: 'lotse-text' }, kontext.vorschlaege.length > 0 ? 'Bei jedem Vorschlag steht „Erklären“. Oder fragen Sie unten in eigenen Worten.' : 'Fragen Sie in eigenen Worten nach einer Ziffer oder Regel. Mit gewähltem Patienten erklärt der Lotse auch seine Vorschläge.')
+        h('p', { class: 'lotse-text' }, kontext.vorschlaege.length > 0
+            ? 'Bei jedem Vorschlag steht „Erklären“. Oder fragen Sie unten in eigenen Worten, zum Beispiel: „Welche Ziffern kann ich bei diesem Patienten noch setzen?“'
+            : 'Fragen Sie in eigenen Worten nach einer Ziffer, zum Beispiel: „Was ist die Palliativziffer?“ oder „Welche Ziffern gibt es ab 35 Jahren?“. Mit gewähltem Patienten nennt der Lotse auch, was die Regelprüfung für ihn vorschlägt.')
       )
     )
   }
@@ -386,7 +463,7 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
     id: 'lotse-frage',
     rows: 2,
     maxlength: 1500,
-    placeholder: kontext.patient ? 'Rückfrage zu diesem Patienten …' : 'Frage zu einer Ziffer oder Regel …',
+    placeholder: kontext.patient ? 'Frage zu diesem Patienten oder zu einer Ziffer …' : 'Frage zu einer Ziffer oder Regel …',
     'aria-label': 'Frage an den KI-Lotsen',
     input: (e) => (k.frage = (e.target as HTMLTextAreaElement).value),
     keydown: (e) => {
@@ -429,7 +506,7 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
             )
           : null
       ),
-      h('p', { class: 'fuss' }, 'Die KI erklärt nur und nennt die Fundstelle im EBM. Nichts wird ohne Ihren Klick eingetragen.')
+      h('p', { class: 'fuss' }, 'Antworten stützen sich nur auf die Daten des Programms; jede Ziffer in einer Antwort der KI wird dagegen geprüft. Nichts wird ohne Ihren Klick eingetragen.')
     )
   )
   return spalte

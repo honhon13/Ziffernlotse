@@ -805,11 +805,17 @@ function inListe(ziele: readonly string[], gop: string): boolean {
   return ziele.some((z) => (z.length === 11 ? gop >= z.slice(0, 5) && gop <= z.slice(6) : z === gop))
 }
 
-type Tabellenbezug = 'sitzung' | 'tag' | 'fall' | 'krankheitsfall'
+export type Tabellenbezug = 'sitzung' | 'tag' | 'fall' | 'krankheitsfall'
 
 /** Schließt der Wortlaut von `a` die Ziffer `b` im Bezug aus — oder umgekehrt? */
 function schliesstAus(a: string, b: string, bezug: Tabellenbezug): boolean {
   return inListe(EBM_TABELLE.get(a)?.[bezug] ?? [], b) || inListe(EBM_TABELLE.get(b)?.[bezug] ?? [], a)
+}
+
+/** Der strengste Bezug, in dem sich zwei Ziffern laut Tabelle ausschließen — `null`: Die Tabelle nennt keinen Ausschluss. */
+export function ausschlussbezug(a: string, b: string): Tabellenbezug | null {
+  const [x, y] = [tabellenziffer(a), tabellenziffer(b)]
+  return (['krankheitsfall', 'fall', 'tag', 'sitzung'] as const).find((bezug) => schliesstAus(x, y, bezug)) ?? null
 }
 
 /**
