@@ -10,7 +10,8 @@
  * Attrappe feste Sätze (`ki-lokal.cjs`, nur im Entwicklungslauf). Geprüft wird
  * der Weg einer Praxis: KI-Lotse öffnen, Sprachmodell laden (ein angefangener
  * Download setzt fort), einen Vorschlag erklären lassen, die Ziffer in die
- * Auswahl nehmen, nachfragen, Sprachmodell in den Einstellungen entfernen — und dass das Fenster
+ * Auswahl nehmen, nachfragen, freie Fragen zu Ziffern stellen (Fakten aus den Daten,
+ * erfundene Ziffern werden verworfen), Sprachmodell in den Einstellungen entfernen — und dass das Fenster
  * selbst weiter kein Netz hat.
  *
  * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
@@ -244,12 +245,62 @@ nachbau.listen(0, '127.0.0.1', () => {
         await bis(`[...document.querySelectorAll('.auswahl li')].some((li) => li.innerText.includes('03220'))`, 'ein Klick nimmt die 03220 in die Auswahl')
 
         // ── Nachfragen ──
-        await tippe('#lotse-frage', 'Und was ist mit der 03221?')
+        await tippe('#lotse-frage', 'Und was ist mit der 03230?')
         await taste('#lotse-frage', 'Enter')
         await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('(3 Nachrichten)')`, 'die Nachfrage geht mit dem bisherigen Gespräch an das Modell')
-        pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent === '+ 03221 in die Auswahl')`)), 'eine Ziffer, die die Regelprüfung nicht vorschlägt, bekommt keinen Knopf')
+        pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent === '+ 03230 in die Auswahl')`)), 'eine Ziffer, die die Regelprüfung nicht vorschlägt, bekommt keinen Knopf')
         pruefe(fs.readdirSync(ordner).filter((n) => n.endsWith('.json')).every((n) => !fs.readFileSync(path.join(ordner, n), 'utf8').includes('Beispielantwort')), 'vom Gespräch wird nichts gespeichert')
         await bild('nachgefragt')
+
+        // ── Freie Fragen: Die Fakten kommen aus den Daten des Programms ──
+        const verlauf = () => js(`document.getElementById('lotse-verlauf')?.innerText ?? ''`)
+        // Fürs Bildschirmfoto: den Anfang der letzten Antwort zeigen.
+        const anfang = () => js(`(() => { const v = document.getElementById('lotse-verlauf'); const l = [...v.querySelectorAll('.lotse-karten')].at(-1) ?? v.lastElementChild; v.scrollTop += l.getBoundingClientRect().top - v.getBoundingClientRect().top - 90 })()`)
+        const stelle = async (text) => {
+          // Erst fragen, wenn die Antwort davor fertig ist.
+          for (let t = 0; t < 8000 && (await js(`!!document.querySelector('#lotse-verlauf .lotse-status')`)); t += 100) await warte(100)
+          await tippe('#lotse-frage', text)
+          await taste('#lotse-frage', 'Enter')
+        }
+        await stelle('Wie viel Minuten beträgt die Psychosomathische Gesprächsziffer?')
+        await bis(`document.querySelectorAll('#lotse-verlauf .lotse-karte').length >= 2 && document.getElementById('lotse-verlauf').innerText.includes('Antwort in')`, 'zur Gesprächsziffer zeigt der Lotse Karten aus den Daten')
+        const minuten = await verlauf()
+        pruefe(minuten.includes('35100') && minuten.includes('35110') && minuten.includes('mindestens 15 Minuten'), 'die Karten nennen 35100 und 35110 mit mindestens 15 Minuten')
+        pruefe(minuten.includes('Aus den Daten des Programms'), 'über den Karten steht, dass sie nicht von der KI stammen')
+        await anfang()
+        await bild('frage-minuten')
+
+        await stelle('Welche Ziffern kann ich anhand des Regelwerks bei diesem Patienten noch setzen?')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Aus den Daten des Programms · ohne Sprachmodell')`, 'die Frage nach dem Patienten beantwortet das Programm ohne Sprachmodell')
+        const liste = await verlauf()
+        pruefe(liste.includes('Quelle: Regelprüfung des Programms'), 'die Liste nennt die Regelprüfung als Quelle')
+        pruefe(liste.includes('Eintragen') && liste.includes('Fundstelle') && liste.includes('Begründung'), 'jeder Vorschlag steht mit Begründung, Eintragstag und Fundstelle da')
+        pruefe(await js(`[...document.querySelectorAll('#lotse button')].some((b) => /^\\+ \\d{5}\\w? in die Auswahl$/.test(b.textContent))`), 'die Vorschläge lassen sich per Klick übernehmen')
+        await anfang()
+        await bild('frage-patient')
+
+        await stelle('Welche Ziffern kann man ab 35 oder unter 30 Jahren setzen?')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Ziffern mit Altersgrenze unter 30 Jahren')`, 'die Altersfrage bekommt eine Liste aus den Daten')
+        pruefe((await verlauf()).includes('01732'), 'die Gesundheitsuntersuchung steht in der Liste ab 35')
+        await anfang()
+        await bild('frage-alter')
+
+        await stelle('Was ist die Palliativziffer?')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Dazu stehen im hinterlegten EBM 4 Ziffern')`, 'zur Palliativziffer nennt das Programm alle vier Ziffern')
+        await anfang()
+        await bild('frage-palliativ')
+
+        await stelle('Was ist ein Botox-Zuschlag?')
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Dazu finde ich nichts')`, 'ohne Treffer sagt der Lotse das, statt zu raten')
+
+        // Die Attrappe „erfindet" auf dieses Stichwort eine Ziffer (03999), die es nicht gibt.
+        await stelle('Wie viele Minuten braucht das problemorientierte Gespräch? Probe: erfinde')
+        await bis(`!!document.querySelector('#lotse-verlauf .lotse-gesperrt')`, 'eine Antwort mit erfundener Ziffer wird nicht gezeigt')
+        pruefe((await js(`document.querySelector('#lotse-verlauf .lotse-gesperrt').innerText`)).includes('03999'), 'der Hinweis nennt die erfundene Ziffer')
+        pruefe((await verlauf()).includes('mindestens 10 Minuten'), 'die Karte der 03230 bleibt stehen')
+        pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent.includes('03999'))`)), 'die erfundene Ziffer lässt sich nicht übernehmen')
+        await anfang()
+        await bild('frage-erfunden')
 
         // ── Patient wechseln: neues Gespräch ──
         await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('anderen wählen')).click()`)

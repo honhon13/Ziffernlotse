@@ -400,7 +400,11 @@ const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms))
 
 /** Nur im Entwicklungslauf: feste Sätze statt eines Modells — die Probe prüft damit Brücke und Oberfläche. */
 async function attrappe(anfrage, sende, signal) {
-  const ziffer = /\*\*(\d{5}[A-Z]?)\*\*/.exec(anfrage.system)?.[1] ?? /\b(\d{5})\b/.exec(anfrage.nachrichten.at(-1).text)?.[1] ?? '—'
+  // „Probe: erfinde“ — die Attrappe nennt eine Ziffer, die es nicht gibt: Der Lotse darf die Antwort nicht zeigen.
+  const erfunden = /Probe: erfinde/.test(anfrage.nachrichten.at(-1).text)
+  const ziffer = erfunden
+    ? '03999'
+    : /\b(\d{5})\b/.exec(anfrage.nachrichten.at(-1).text)?.[1] ?? /\*\*(\d{5}[A-Z]?)\*\*/.exec(anfrage.system)?.[1] ?? '—'
   const teile = ['Die **', ziffer, '** kommt in Frage, weil die Regelprüfung ihre Bedingungen ', 'bei diesem Patienten erfüllt sieht.\n\n', '- Ansetzen nur, wenn die Leistung heute erbracht und dokumentiert ist\n\n', `Quelle: Beispielantwort ohne Sprachmodell (${anfrage.nachrichten.length} Nachrichten)`]
   for (const t of teile) {
     if (signal.aborted) return

@@ -884,6 +884,12 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
 .lotse-fakten { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 8px; padding: 8px 10px; background: var(--gruen-hell); border: 1px solid var(--gruen-rand); border-radius: var(--ecke); font-size: 12.5px; }
 .lotse-fakten dt { color: var(--gruen-tinte); font-weight: 600; }
 .lotse-fakten dd { margin: 0; }
+.lotse-karten { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.lotse-herkunft { font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--gruen-tinte); margin: 0 !important; }
+.lotse-karte .lotse-titel { align-items: flex-start; font-size: 13px; margin-bottom: 4px; }
+.lotse-karte .lotse-titel .ziffer { flex: none; }
+.lotse-karte .lotse-fakten { margin: 0; }
+.lotse-gesperrt { margin-top: 8px !important; }
 .lotse-quelle { margin-top: 8px !important; padding-top: 8px; border-top: 1px dashed var(--linie); font-size: 12px; color: var(--tinte-3); }
 .lotse-achtung { font-size: 12.5px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: var(--ecke); padding: 6px 9px; margin-top: 8px !important; }
 .lotse-aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
