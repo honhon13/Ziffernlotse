@@ -54,7 +54,7 @@ jobs:
       - name: Repository holen
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
 
       - name: Node einrichten
         uses: actions/setup-node@v4
@@ -74,6 +74,10 @@ jobs:
           EBM_ERZWINGEN: ${{ inputs.erzwingen && '1' || '' }}
         run: npx tsx werkzeuge/ebm-aktualisieren.ts
 
+      - name: TEMP Text und Daten ablegen
+        run: mkdir aus && cp /tmp/ebm-*/ebm.txt kern/ziffernvorschlag/ebm*.daten.ts kern/kvabrechnung/ebmregeln.daten.ts aus/
+      - uses: actions/upload-artifact@v4
+        with: { name: ebm-roh, path: aus, retention-days: 1 }
       - name: Tests
         if: steps.ebm.outputs.geaendert == 'true'
         run: npx vitest run kern/ziffernvorschlag kern/kvabrechnung
@@ -101,7 +105,9 @@ jobs:
             exit 0
           fi
           git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
-          git push origin HEAD:main
+          git push origin "HEAD:${GITHUB_REF}"
+          # Auf einem Zweig von Hand gestartet: Das Ergebnis liegt dort zur Ansicht, ausgerollt wird nichts.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then exit 0; fi
           # Der Dienst (Website, KI-Frage) bekommt den neuen EBM über Staging; nach Prod wie immer auf Knopfdruck.
           gh workflow run dienst.yml --repo "$GITHUB_REPOSITORY" --ref main -f ziel=staging || echo "Ausrollen auf Staging ließ sich nicht starten — bitte von Hand."
           # Der Bau des Programms (programm.yml) läuft nur auf Knopfdruck. Hinweis in der Zusammenfassung des Laufs:
