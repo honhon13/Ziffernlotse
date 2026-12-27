@@ -15,6 +15,11 @@
  *   6. Gegenprobe: Weicht die Zahl der Ziffern um mehr als ein Zehntel vom
  *      Bisherigen ab, wird abgebrochen — dann hat sich das Layout geändert,
  *      nicht der EBM.
+ *   7. Ist es ein NEUES Quartal: festhalten, was in der bisherigen Fassung
+ *      anders war (`ebm-vorfassung.ts`) — damit prüft das Programm das alte
+ *      Quartal weiter nach dem EBM, der damals galt. Und die Ziffern nennen,
+ *      die entfallen sind: Jede davon gehört am Wortlaut oder an einem
+ *      Beschluss des Bewertungsausschusses belegt (docs/betrieb.md, Abschnitt 6).
  *
  * Aufgerufen wird das Skript vom Workflow `.github/workflows/ebm-aktualisieren.yml`
  * (wöchentlich und auf Knopfdruck aus den Einstellungen). Der prüft danach mit
@@ -25,7 +30,7 @@
  * Zum Ausprobieren ohne Netz: `EBM_SEITE_DATEI` (gespeicherte KBV-Seite) und
  * `EBM_PDF_DATEI` (schon geladenes PDF).
  *
- * Ändert nichts außer den drei erzeugten Dateien. Schlägt etwas fehl, bleiben
+ * Ändert nichts außer den erzeugten Dateien. Schlägt etwas fehl, bleiben
  * sie, wie sie waren.
  */
 import { execFileSync } from 'node:child_process'
@@ -35,6 +40,9 @@ import { join } from 'node:path'
 import { KBV_EBM_SEITE, istNeuer, leseKbvFassung } from '../kern/ziffernvorschlag/ebmstand'
 
 const DATEIEN = ['ebmzeiten.daten.ts', 'ebmlegenden.daten.ts', 'ebmpreise.daten.ts'].map((d) => join('kern/ziffernvorschlag', d))
+/** Werden mit erzeugt, aber nicht gegengezählt: die Regeltabelle und die Unterschiede zu früheren Fassungen. */
+const REGELDATEI = 'kern/kvabrechnung/ebmregeln.daten.ts'
+const VORFASSUNGSDATEI = 'kern/ziffernvorschlag/ebmvorfassung.daten.ts'
 const KENNUNG = { 'User-Agent': 'Ziffernlotse-EBM-Abgleich (liest die Gesamtfassung einmal je Woche)' }
 
 const melde = (schluessel: string, wert: string) => {
@@ -57,6 +65,7 @@ const zeilenzahl = (text: string) => text.split('\n').filter((z) => z.startsWith
 
 async function hauptprogramm() {
   const bisher = DATEIEN.map(hinterlegt)
+  const weitere = [REGELDATEI, VORFASSUNGSDATEI].map((datei) => ({ datei, inhalt: hinterlegt(datei) }))
   const standBisher = lies(bisher[0], 'EBM_STAND')
   const erstelltBisher = lies(bisher[0], 'EBM_ERSTELLT')
   console.log(`Hinterlegt: EBM ${standBisher}, erstellt am ${erstelltBisher || 'unbekannt'}.`)
@@ -112,8 +121,26 @@ async function hauptprogramm() {
       }
       console.log(`${datei}: ${vorher} → ${nachher} Zeilen.`)
     })
+
+    // 7. Ein neues Quartal: die Unterschiede zur bisherigen Fassung festhalten.
+    if (stand !== standBisher) {
+      const alt = [join(ordner, 'alt-zeiten.ts'), join(ordner, 'alt-preise.ts'), join(ordner, 'alt-regeln.ts')]
+      writeFileSync(alt[0], bisher[0])
+      writeFileSync(alt[1], bisher[2])
+      writeFileSync(alt[2], weitere[0].inhalt)
+      execFileSync('npx', ['tsx', 'werkzeuge/ebm-vorfassung.ts', ...alt], { stdio: 'inherit' })
+      const ziffern = (inhalt: string) => new Set([...inhalt.matchAll(/^  \["(\d{5}[A-Z]?)"/gm)].map((t) => t[1]))
+      const neu = ziffern(hinterlegt(DATEIEN[0]))
+      const entfallen = [...ziffern(bisher[0])].filter((gop) => !neu.has(gop))
+      if (entfallen.length > 0) {
+        const text = `Im EBM ${stand} stehen ${entfallen.length} Ziffern des EBM ${standBisher} nicht mehr: ${entfallen.join(', ')}. Bitte gegen die Beschlüsse des Bewertungsausschusses prüfen (docs/betrieb.md, Abschnitt 6) — ein geändertes Layout des PDF sähe genauso aus.`
+        console.log(text)
+        if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Entfallene Ziffern\n${text}\n`)
+      }
+    }
   } catch (fehler) {
     DATEIEN.forEach((datei, i) => writeFileSync(datei, bisher[i]))
+    for (const w of weitere) writeFileSync(w.datei, w.inhalt)
     abbruch(`${fehler instanceof Error ? fehler.message : 'Das Erzeugen ist gescheitert.'} Die hinterlegte Fassung bleibt.`)
   }
 

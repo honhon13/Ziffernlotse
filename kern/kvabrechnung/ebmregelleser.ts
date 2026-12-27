@@ -74,11 +74,13 @@ export function leseEbmregel(gop: string, text: string): Ebmregel {
 
   // ── Häufigkeit ────────────────────────────────────────────────────────────
   // (a) Die Abrechnungsbestimmung am Ende der Legende: „… einmal im Behandlungsfall Die Gebührenordnungsposition …"
+  //     — oder gefolgt von einer Anmerkung „Die Berechnung der Gebührenordnungsposition … ist … zu dokumentieren"
+  //     (seit dem EBM 1/2027 bei vielen Ziffern).
   // (b) Ein eigener Satz: „Die Gebührenordnungsposition X ist im Behandlungsfall höchstens zweimal berechnungsfähig."
   const zahl = '(einmal|zweimal|dreimal|viermal|fünfmal|sechsmal|achtmal|zehnmal)'
   const bezug = '(im Behandlungsfall|am Behandlungstag|im Krankheitsfall)'
   const formen = [
-    new RegExp(`(?<!mindestens )(?<!jeweils )(?:höchstens )?${zahl} ${bezug}(?= Die Gebührenordnungsposition| Der Höchstwert| Abrechnungs|$)`),
+    new RegExp(`(?<!mindestens )(?<!jeweils )(?:höchstens )?${zahl} ${bezug}(?= Die Gebührenordnungsposition| Die Berechnung der Gebührenordnungsposition| Der Höchstwert| Abrechnungs|$)`),
     new RegExp(`Die Gebührenordnungsposition ${gop} ist ${bezug} (?:nur |höchstens )?${zahl} berechnungsfähig\\.`),
     new RegExp(`Die Gebührenordnungsposition ${gop} ist (?:nur |höchstens )?${zahl} ${bezug} berechnungsfähig\\.`),
   ]

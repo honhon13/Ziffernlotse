@@ -9,9 +9,16 @@
 # „Run workflow" drücken, erst dann kommt die neue Fassung als Update zu den
 # Praxen.
 #
+# Bei einem neuen Quartal hält er zusätzlich fest, was in der bisherigen Fassung
+# anders war (kern/ziffernvorschlag/ebmvorfassung.daten.ts): Das alte Quartal
+# prüft das Programm weiter nach dem EBM, der damals galt. Welche Ziffern
+# entfallen sind, steht in der Zusammenfassung des Laufs.
+#
 # ── Wann ────────────────────────────────────────────────────────────────────
 #   · jeden Montag früh von selbst;
-#   · auf Knopfdruck unter Actions → „Run workflow".
+#   · auf Knopfdruck unter Actions → „Run workflow". Wer dort statt `main`
+#     einen anderen Zweig wählt, probiert die Skripte dieses Zweigs aus: Das
+#     Ergebnis landet auf dem Zweig, ausgerollt wird nichts.
 #
 # ── Was schiefgehen kann — und dann passiert ────────────────────────────────
 # Ändert die KBV den Aufbau des PDF oder ihrer Seite, versteht das Skript eine
@@ -20,7 +27,7 @@
 # rot unter „Actions". Die Skripte sind dann anzupassen
 # (werkzeuge/ebm-pruefzeiten.ts, werkzeuge/ebm-legenden.ts).
 #
-# Der Lauf liest zwei öffentliche Adressen der KBV und schreibt vier Dateien
+# Der Lauf liest zwei öffentliche Adressen der KBV und schreibt fünf Dateien
 # im Repository. Daten einer Praxis kommen darin nicht vor.
 
 name: EBM aktualisieren
@@ -54,7 +61,8 @@ jobs:
       - name: Repository holen
         uses: actions/checkout@v4
         with:
-          ref: main
+          # Von selbst (montags) immer `main`; von Hand der gewählte Zweig.
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
 
       - name: Node einrichten
         uses: actions/setup-node@v4
@@ -95,12 +103,18 @@ jobs:
           # Die Adresse gehört zum Konto des Repositorys: So zählt der Commit als einer des Kontos.
           git config user.name "Ziffernlotse Automatik"
           git config user.email "156366147+honhon13@users.noreply.github.com"
-          git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
+          git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/ziffernvorschlag/ebmvorfassung.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
           if git diff --cached --quiet; then
             echo "Die erzeugten Dateien sind unverändert."
             exit 0
           fi
           git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
+          # Von Hand auf einem anderen Zweig gestartet: Das Ergebnis liegt dort zur Ansicht, ausgerollt wird nichts.
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            git push origin "HEAD:${GITHUB_REF}"
+            echo "### EBM ${STAND} auf dem Zweig ${GITHUB_REF_NAME} erzeugt" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           git push origin HEAD:main
           # Der Dienst (Website, KI-Frage) bekommt den neuen EBM über Staging; nach Prod wie immer auf Knopfdruck.
           gh workflow run dienst.yml --repo "$GITHUB_REPOSITORY" --ref main -f ziel=staging || echo "Ausrollen auf Staging ließ sich nicht starten — bitte von Hand."

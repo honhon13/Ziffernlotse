@@ -1,7 +1,7 @@
 import { region as regionVon } from '../produkt/regionen'
 import { ebmPreisCent } from './ebmpreise'
 import { fundstelle, legende } from './ebmsuche'
-import { EBM_STAND } from './ebmzeiten'
+import { EBM_STAND, gestrichen } from './ebmzeiten'
 import { alterstext, ausgeschlosseneZiffern, ausschlussfakten, ausschlusstext, kurztitel, verstehe, zifferfakten, ziffernNachAlter, type Altersangabe, type Frageverstaendnis } from './lotsenwissen'
 import { alsEuro } from './zeitprofil'
 
@@ -327,6 +327,12 @@ function altersantwort(v: Frageverstaendnis, kontext: Lotsenkontext): Lotsenplan
 function nichtsantwort(v: Frageverstaendnis, kontext: Lotsenkontext): Lotsenplan {
   const r = regionVon(kontext.region)
   const wo = `im hinterlegten EBM ${EBM_STAND} (die Kapitel, die eine Hausarztpraxis abrechnen kann)${r ? ` und im Verzeichnis der ${r.kurz}` : ''}`
+  // Eine Ziffer, die es bis vor Kurzem gab: Das steht in den Daten, also sagt der Lotse es.
+  const weg = v.unbekannteZiffern.flatMap((g) => {
+    const z = gestrichen(g)
+    return z ? [`Die **${g.slice(0, 5)}** (${z.bezeichnung}) ist gestrichen: Sie stand zuletzt im EBM ${z.letzterStand} und fehlt im hinterlegten EBM ${EBM_STAND}. Für Leistungstage bis zum Ende des Quartals ${z.letzterStand} war sie noch berechnungsfähig; seither nicht mehr. Welche Ziffer stattdessen in Frage kommt, steht nicht in den Daten.`] : []
+  })
+  if (weg.length > 0 && weg.length === v.unbekannteZiffern.length) return { art: 'fertig', text: `${weg.join('\n\n')}\n\nQuelle: EBM ${EBM_STAND} und die Fassung davor (Gesamtfassungen der KBV)`, karten: [], uebernehmbar: [] }
   const text =
     v.unbekannteZiffern.length > 0
       ? `Die ${v.unbekannteZiffern.length === 1 ? 'Ziffer' : 'Ziffern'} ${v.unbekannteZiffern.map((g) => `**${g}**`).join(', ')} ${v.unbekannteZiffern.length === 1 ? 'steht' : 'stehen'} nicht ${wo}. Entweder gibt es sie nicht, oder sie gehört zu einer anderen Fachgruppe oder einem anderen KV-Bezirk. Dazu kann ich nichts Verlässliches sagen.`

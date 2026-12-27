@@ -31,6 +31,8 @@ describe('Leser des EBM-Wortlauts', () => {
     expect(lies('02300', 'Kleinchirurgischer Eingriff I einmal am Behandlungstag').haeufigkeit).toEqual({ hoechstens: 1, bezug: 'tag' })
     expect(lies('30790', 'Eingangsdiagnostik einmal im Krankheitsfall Die Gebührenordnungsposition 30790 ist …').haeufigkeit).toEqual({ hoechstens: 1, bezug: 'krankheitsfall' })
     expect(lies('01234', 'Leistung Die Gebührenordnungsposition 01234 ist im Behandlungsfall höchstens dreimal berechnungsfähig.').haeufigkeit).toEqual({ hoechstens: 3, bezug: 'fall' })
+    // Seit dem EBM 1/2027 folgt auf die Abrechnungsbestimmung oft eine Anmerkung zur Zusatzkennzeichnung.
+    expect(lies('19506', 'Biomarkerbasierter Test, einmal im Krankheitsfall Die Berechnung der Gebührenordnungsposition 19506 bei Patientinnen mit primärem Mammakarzinom ist durch Angabe einer bundeseinheitlich kodierten Zusatzkennzeichnung zu dokumentieren.').haeufigkeit).toEqual({ hoechstens: 1, bezug: 'krankheitsfall' })
   })
 
   it('verwirft, was es nicht sicher versteht', () => {

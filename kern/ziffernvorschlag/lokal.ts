@@ -140,8 +140,9 @@ export function quartalsgrenzen(quartal: Quartal): { beginn: string; ende: strin
 }
 
 /** Die Zeit einer Ziffer: aus dem EBM, sonst die der Praxis. `undefined`: unbekannt — oder eine Versichertenpauschale ohne Altersklasse. */
-export function zeitVon(stand: LokalerStand, gop: string): LokaleZeit | undefined {
-  return istEbmZiffer(gop) ? ebmZeit(gop) : stand.zeiten[gop]
+export function zeitVon(stand: LokalerStand, gop: string, quartal?: Quartal | null): LokaleZeit | undefined {
+  // Mit Quartal: nach dem EBM, der damals galt — eine seither gestrichene Ziffer hat dort noch ihre Zeit.
+  return istEbmZiffer(gop, quartal) ? ebmZeit(gop, undefined, quartal) : stand.zeiten[gop]
 }
 
 /**
@@ -196,7 +197,7 @@ export function quartalsbild(stand: LokalerStand, quartal: Quartal, heute: strin
   // Früher übernommene Zählwerte gelten für die ganze Praxis — für einen einzelnen Arzt passen sie nicht.
   const grundlage = arzt.lanr ? (ausPaket && ausPaket.ziffern.length > 0 ? ausPaket : null) : grundlageVon(stand, quartal, ausPaket)
   const eigene = stand.eintraege.filter((e) => e.tag >= beginn && e.tag <= ende && zaehltFuer(e, arzt.lanr ?? null))
-  const verbund = verbinde(grundlage?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop) }, eigene, grundlage?.stand ?? null)
+  const verbund = verbinde(grundlage?.ziffern ?? [], { get: (gop) => zeitVon(stand, gop, quartal) }, eigene, grundlage?.stand ?? null)
   // Vollständig ist das Profil bis zum jüngsten Tag, für den etwas vorliegt.
   const juengster = verbund.posten.reduce<string | null>((max, p) => (max === null || p.tag > max ? p.tag : max), verbund.abgedecktBis)
   return { quartal, beginn, ende, verbund, stand: bewerte(verbund.posten, beginn, ende, heute, verbund.abgedecktBis && juengster ? juengster : heute, arzt.quartalsgrenze), grundlage }
@@ -255,7 +256,7 @@ export function vorschaubasis(stand: LokalerStand, tag: string, heute: string, a
 export function trageEin(stand: LokalerStand, tag: string, posten: readonly Uebernahmeposten[], neueId: () => string, jetzt: Date = new Date(), patient: string | null = null, lanr: string | null = null): LokalerStand {
   const zeiten = { ...stand.zeiten }
   for (const p of posten) {
-    if (!istEbmZiffer(p.gop)) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
+    if (!istEbmZiffer(p.gop, quartalVonDatum(tag))) zeiten[p.gop] = { bezeichnung: p.bezeichnung, pruefzeitMinuten: p.pruefzeitMinuten, eignung: p.eignung }
   }
   const person = patient !== null && istPatientennummer(patient) ? { patient } : {}
   const arzt = istLanr(lanr) ? { lanr } : {}

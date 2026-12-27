@@ -9,7 +9,7 @@ import { ALTERSKLASSEN, ALTERSZIFFERN, zaehleLeistungen, type Tagesziffer } from
 import { ebmPreisCent } from '../../kern/ziffernvorschlag/ebmpreise'
 import { sucheEbm } from '../../kern/ziffernvorschlag/ebmsuche'
 import { STANDARDPROFIL, aktiveRegion, region, type Profil } from '../../kern/produkt/regionen'
-import { EBM_STAND, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
+import { EBM_STAND, ebmStandFuer, istEbmZiffer } from '../../kern/ziffernvorschlag/ebmzeiten'
 import type { Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
 import {
   anonymePatienten,
@@ -294,6 +294,9 @@ function aendereStand(neu: LokalerStand): void {
 
 // ── Auswahl ──────────────────────────────────────────────────────────────────
 
+/** Das Quartal des gewählten Tags: Danach richtet sich, welche Fassung des EBM für die Auswahl gilt. */
+const tagesquartal = () => quartalVonDatum(z.tag)
+
 const istAltersziffer = (gop: string) => (ALTERSZIFFERN as readonly string[]).includes(gop)
 /** Die Ziffer, die eingetragen wird: die Versichertenpauschale mit ihrer Altersklasse. */
 const zielziffer = (a: Auswahlzeile) => (istAltersziffer(a.gop) && a.klasse ? `${a.gop.slice(0, 4)}${a.klasse}` : a.gop)
@@ -302,9 +305,9 @@ const zielziffer = (a: Auswahlzeile) => (istAltersziffer(a.gop) && a.klasse ? `$
 function postenVon(a: Auswahlzeile): { posten: Uebernahmeposten } | { fehlt: string } {
   if (istAltersziffer(a.gop) && !a.klasse) return { fehlt: `Bei der ${a.gop} bitte das Alter wählen — ihre Prüfzeit hängt davon ab.` }
   const gop = zielziffer(a)
-  const zeit = zeitVon(z.stand, gop)
-  if (istEbmZiffer(gop)) {
-    if (!zeit) return { fehlt: `Für die ${gop} ist im EBM ${EBM_STAND} keine Prüfzeit hinterlegt.` }
+  const zeit = zeitVon(z.stand, gop, tagesquartal())
+  if (istEbmZiffer(gop, tagesquartal())) {
+    if (!zeit) return { fehlt: `Für die ${gop} ist im EBM ${ebmStandFuer(tagesquartal())} keine Prüfzeit hinterlegt.` }
     return { posten: { gop, bezeichnung: zeit.bezeichnung, anzahl: a.anzahl, pruefzeitMinuten: zeit.pruefzeitMinuten, eignung: zeit.eignung } }
   }
   const minuten = Number(a.minuten)
@@ -336,7 +339,7 @@ function nurZulaessig(neu: Auswahlzeile[], betrifft: string): boolean {
 function fuegeHinzu(gop: string, bezeichnung = ''): boolean {
   const sauber = gop.toUpperCase()
   z.meldung = null
-  const einzeln = pruefeZiffer(sauber)
+  const einzeln = pruefeZiffer(sauber, tagesquartal())
   if (einzeln.sperre) {
     z.meldung = { gut: false, text: einzeln.sperre }
     return false
@@ -347,7 +350,7 @@ function fuegeHinzu(gop: string, bezeichnung = ''): boolean {
     schon.anzahl++
     return true
   }
-  const zeit = zeitVon(z.stand, sauber)
+  const zeit = zeitVon(z.stand, sauber, tagesquartal())
   const zeile: Auswahlzeile = {
     nr: z.naechste++,
     gop: sauber,
@@ -413,7 +416,7 @@ function balken(wert: number, grenze: number): HTMLElement {
 }
 
 function preisText(gop: string, anzahl: number): string {
-  const cent = ebmPreisCent(gop)
+  const cent = ebmPreisCent(gop, tagesquartal())
   if (cent === null) return ''
   return anzahl > 1 ? ` · ${anzahl} × ${alsEuro(cent)} = ${alsEuro(cent * anzahl)}` : ` · ${alsEuro(cent)}`
 }
@@ -428,7 +431,7 @@ function suchtreffer(): HTMLElement | null {
     const zeit = l.zeit
     const cent = ebmPreisCent(l.gop) ?? l.preisCent ?? null
     // Was die Praxis nicht abrechnen darf, steht in der Liste — ausgegraut und mit dem Grund.
-    const sperre = pruefeZiffer(l.gop).sperre
+    const sperre = pruefeZiffer(l.gop, tagesquartal()).sperre
     if (sperre) {
       liste.append(h('li', { class: 'gesperrt' }, h('span', { class: 'ziffer neutral' }, l.gop), h('span', { class: 'was' }, h('b', {}, l.titel), h('span', {}, sperre))))
       continue
@@ -455,7 +458,7 @@ function suchtreffer(): HTMLElement | null {
   }
   // Eine eingetippte Ziffer, die die Suche nicht kennt: Für den EBM gibt es sie dann nicht — das sagt die
   // Meldung beim Übernehmen. Nur eine regionale Nummer (8…, 9…) lässt sich von Hand eintragen.
-  const einwand = direkt && !treffer.some((l) => l.gop === direkt) ? pruefeZiffer(direkt) : null
+  const einwand = direkt && !treffer.some((l) => l.gop === direkt) ? pruefeZiffer(direkt, tagesquartal()) : null
   if (einwand?.sperre && liste.childElementCount === 0) return h('p', { class: 'fehler' }, einwand.sperre)
   if (direkt && einwand && !einwand.sperre) {
     liste.append(
@@ -487,8 +490,8 @@ function auswahlliste(): HTMLElement | null {
   const liste = h('ul', { class: 'auswahl', 'aria-label': 'Ausgewählte Ziffern' })
   for (const a of z.auswahl) {
     const gop = zielziffer(a)
-    const fest = istEbmZiffer(gop)
-    const zeit = zeitVon(z.stand, gop)
+    const fest = istEbmZiffer(gop, tagesquartal())
+    const zeit = zeitVon(z.stand, gop, tagesquartal())
     const aendere = (teil: Partial<Auswahlzeile>, fokus?: string) => {
       Object.assign(a, teil)
       z.meldung = null

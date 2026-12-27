@@ -265,6 +265,8 @@ export function hinweistext(regelId: string, gop: string, angaben: Hinweisangabe
       return `Die ${gop} steht an ${a.tage ?? 1} Tag(en) neben der ${a.neben ?? 'ausgeschlossenen Ziffer'} — in derselben Sitzung nicht nebeneinander berechnungsfähig.`
     case 'EBM_HAEUFIGKEIT':
       return `Die ${gop} steht ${a.anzahl ?? 1}-mal öfter in der Datei, als die Legende zulässt (höchstens ${a.grenze ?? 1}-mal).`
+    case 'EBM_GESTRICHEN':
+      return `Die ${gop} steht ${a.anzahl ?? 1}-mal im Fall, der EBM führt sie in diesem Quartal aber nicht mehr — sie stand zuletzt im EBM ${bezug} und ist seither gestrichen.`
     case 'EBM_ZUSCHLAG_OHNE_GRUNDLEISTUNG':
       return `Die ${gop} ist ein Zuschlag zur ${a.neben ?? 'Grundleistung'}, die im Quartal fehlt.`
     case 'DMP_DOKU_MEHRFACH':
