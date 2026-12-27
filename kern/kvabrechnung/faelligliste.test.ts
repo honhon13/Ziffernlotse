@@ -127,5 +127,6 @@ describe('Fällig-Liste', () => {
     const l = faelligliste(gross, TAG)
     expect(l.personen).toHaveLength(3000)
     expect(Date.now() - beginn).toBeLessThan(15_000)
-  })
+    // Die Grenze steht oben; die übliche Zeitgrenze von 5 s je Test reißt ein langsamer Bau-Rechner schon vorher.
+  }, 30_000)
 })
