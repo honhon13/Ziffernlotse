@@ -102,7 +102,7 @@ describe('EBM-Wechsel: Zifferneingabe', () => {
 
 describe('EBM-Wechsel: KI-Lotse', () => {
   it('sagt zu einer gestrichenen Ziffer, dass und seit wann sie gestrichen ist — ohne Sprachmodell', () => {
-    const kontext: Lotsenkontext = { tag: '2027-01-11', region: 'kvwl', patient: null, auswahl: [], vorschlaege: [] }
+    const kontext: Lotsenkontext = { tag: '2027-01-11', region: 'kvwl', patient: null, pruefzeit: null, auswahl: [], vorschlaege: [] }
     const plan = plane(kontext, [{ rolle: 'nutzer', text: 'Kann ich die 03008 noch abrechnen?' }], { art: 'frage', text: 'Kann ich die 03008 noch abrechnen?' })
     expect(plan.art).toBe('fertig')
     if (plan.art !== 'fertig') return
