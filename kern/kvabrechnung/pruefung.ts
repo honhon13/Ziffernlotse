@@ -2,6 +2,7 @@ import { leistungstage } from './leistungstage'
 import { verschiebeQuartal } from './quartal'
 import { REGELN, giltIm, type Bestand, type Treffer } from './regeln'
 import { STANDARDPROFIL, giltFuer, mitRegion, type Profil } from '../produkt/regionen'
+import { gestrichen } from '../ziffernvorschlag/ebmzeiten'
 import type { Dateiinhalt, Fall, Hinweis, Personenname, Quartal } from './typen'
 
 /**
@@ -123,7 +124,12 @@ function pruefeImBezirk(bestand: Bestand, pruefquartale: readonly Quartal[], pro
     for (const r of regeln) {
       if (r.pruefe) {
         for (const fall of faelle) {
-          for (const t of r.pruefe(fall, bestand)) merke(r.id, fall.patientennummer, quartal, t, fall)
+          for (const t of r.pruefe(fall, bestand)) {
+            // Eine Ziffer, die der EBM im Quartal nicht mehr führt, meldet EBM_GESTRICHEN — ein zweiter
+            // Hinweis zu ihr (Frist, Ausschluss) wäre gegenstandslos.
+            if (r.id !== 'EBM_GESTRICHEN' && r.kategorie !== 'NACHTRAGEN' && r.kategorie !== 'POTENZIAL' && gestrichen(t.gop, quartal)) continue
+            merke(r.id, fall.patientennummer, quartal, t, fall)
+          }
         }
       }
       if (r.pruefePraxis) {

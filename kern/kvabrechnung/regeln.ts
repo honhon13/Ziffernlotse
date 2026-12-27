@@ -18,6 +18,9 @@ import { AUTOMATISCH, BGAT_HYPOS, CGM_SCHULUNGEN, DMP_PROGRAMME, DMP_SCHULUNGEN,
 import { aktiveRegion, region } from '../produkt/regionen'
 import { EBM_REGELN } from './ebmregeln.daten'
 import { ebmPreisCent } from '../ziffernvorschlag/ebmpreise'
+import { ueberlagert } from '../ziffernvorschlag/ebmvorfassung'
+import { gestrichen } from '../ziffernvorschlag/ebmzeiten'
+import type { Ebmregelzeile } from './ebmregelleser'
 import type { Diagnose, Fall, Hinweisangaben, Hinweiskategorie, Leistung, Quartal } from './typen'
 
 /**
@@ -779,19 +782,29 @@ interface Tabellenzeile {
 }
 
 const liste = (text: string) => (text ? text.split(' ') : [])
-const EBM_TABELLE: ReadonlyMap<string, Tabellenzeile> = new Map(
-  EBM_REGELN.map(([gop, punkte, h, s, tg, f, k, z]) => [
-    gop,
-    {
-      punkte,
-      haeufigkeit: h ? { hoechstens: Number(h.slice(0, -1)), bezug: h.slice(-1) as 'f' | 't' | 'k' } : null,
-      sitzung: liste(s),
-      tag: liste(tg),
-      fall: liste(f),
-      krankheitsfall: liste(k),
-      zuschlagZu: liste(z),
-    },
-  ])
+const alsTabellenzeile = ([gop, punkte, h, s, tg, f, k, z]: Ebmregelzeile): [string, Tabellenzeile] => [
+  gop,
+  {
+    punkte,
+    haeufigkeit: h ? { hoechstens: Number(h.slice(0, -1)), bezug: h.slice(-1) as 'f' | 't' | 'k' } : null,
+    sitzung: liste(s),
+    tag: liste(tg),
+    fall: liste(f),
+    krankheitsfall: liste(k),
+    zuschlagZu: liste(z),
+  },
+]
+type Tabelle = ReadonlyMap<string, Tabellenzeile>
+const EBM_TABELLE: Tabelle = new Map(EBM_REGELN.map(alsTabellenzeile))
+/**
+ * Die Tabelle, wie sie in einem Quartal galt (`ebmvorfassung.ts`): Ein Fall aus
+ * 4/2026 wird nach dem EBM 4/2026 geprüft, auch wenn schon der EBM 1/2027
+ * hinterlegt ist. Ohne Quartal: die aktuelle Fassung.
+ */
+const tabelleIm = ueberlagert(
+  EBM_TABELLE,
+  (v) => v.regeln.map(alsTabellenzeile),
+  (v) => [...v.neu, ...v.ohneRegel]
 )
 
 /** Die Ziffer, unter der die Tabelle sie führt: Altersklassen der Versichertenpauschale stehen unter 03000/04000. */
@@ -808,14 +821,15 @@ function inListe(ziele: readonly string[], gop: string): boolean {
 export type Tabellenbezug = 'sitzung' | 'tag' | 'fall' | 'krankheitsfall'
 
 /** Schließt der Wortlaut von `a` die Ziffer `b` im Bezug aus — oder umgekehrt? */
-function schliesstAus(a: string, b: string, bezug: Tabellenbezug): boolean {
-  return inListe(EBM_TABELLE.get(a)?.[bezug] ?? [], b) || inListe(EBM_TABELLE.get(b)?.[bezug] ?? [], a)
+function schliesstAus(t: Tabelle, a: string, b: string, bezug: Tabellenbezug): boolean {
+  return inListe(t.get(a)?.[bezug] ?? [], b) || inListe(t.get(b)?.[bezug] ?? [], a)
 }
 
 /** Der strengste Bezug, in dem sich zwei Ziffern laut Tabelle ausschließen — `null`: Die Tabelle nennt keinen Ausschluss. */
-export function ausschlussbezug(a: string, b: string): Tabellenbezug | null {
+export function ausschlussbezug(a: string, b: string, quartal?: Quartal | null): Tabellenbezug | null {
   const [x, y] = [tabellenziffer(a), tabellenziffer(b)]
-  return (['krankheitsfall', 'fall', 'tag', 'sitzung'] as const).find((bezug) => schliesstAus(x, y, bezug)) ?? null
+  const t = tabelleIm(quartal)
+  return (['krankheitsfall', 'fall', 'tag', 'sitzung'] as const).find((bezug) => schliesstAus(t, x, y, bezug)) ?? null
 }
 
 /**
@@ -826,7 +840,8 @@ export function ausschlussbezug(a: string, b: string): Tabellenbezug | null {
 function intensivAusschluss(fall: Fall): string | undefined {
   const eigene = ['01630', '32779'].find((g) => hat(fall, g))
   if (eigene) return eigene
-  return fall.leistungen.map((l) => tabellenziffer(l.gop)).find((g) => g !== CHRONIKER_INTENSIV && schliesstAus(g, CHRONIKER_INTENSIV, 'fall'))
+  const t = tabelleIm(fall.quartal)
+  return fall.leistungen.map((l) => tabellenziffer(l.gop)).find((g) => g !== CHRONIKER_INTENSIV && schliesstAus(t, g, CHRONIKER_INTENSIV, 'fall'))
 }
 
 /**
@@ -847,8 +862,8 @@ function handgeprueft(a: string, b: string): boolean {
 }
 
 /** Punkte einer Ziffer für den Betrag eines Hinweises — aus der Tabelle, sonst aus der Handliste. */
-function tabellenpunkte(gop: string, jahre: number | null): number {
-  return EBM_TABELLE.get(gop)?.punkte ?? punkteVon(gop, jahre)
+function tabellenpunkte(t: Tabelle, gop: string, jahre: number | null): number {
+  return t.get(gop)?.punkte ?? punkteVon(gop, jahre)
 }
 
 /**
@@ -856,9 +871,9 @@ function tabellenpunkte(gop: string, jahre: number | null): number {
  * geringer bewertete. So nennt der Hinweis den kleineren Verlust — welche
  * weicht, entscheidet die Praxis.
  */
-function geringere(a: string, b: string, jahre: number | null): [gemeldet: string, neben: string] {
-  const pa = tabellenpunkte(a, jahre)
-  const pb = tabellenpunkte(b, jahre)
+function geringere(t: Tabelle, a: string, b: string, jahre: number | null): [gemeldet: string, neben: string] {
+  const pa = tabellenpunkte(t, a, jahre)
+  const pb = tabellenpunkte(t, b, jahre)
   return pa < pb || (pa === pb && a > b) ? [a, b] : [b, a]
 }
 
@@ -886,8 +901,9 @@ export interface Hoechstzahl {
  * Regeln: die Listen mit eigener Regel (EINMAL_IM_FALL, EINMAL_AM_TAG,
  * Versichertenpauschale, 33042) und sonst die Tabelle aus dem Wortlaut des EBM.
  * `null`: Der EBM nennt keine Höchstzahl, die sich sicher lesen ließ.
+ * Mit `quartal`: nach der Fassung des EBM, die damals galt.
  */
-export function hoechstzahl(gop: string): Hoechstzahl | null {
+export function hoechstzahl(gop: string, quartal?: Quartal | null): Hoechstzahl | null {
   const g = tabellenziffer(gop)
   if (!inTabelle(g)) return null
   if (g === '03000' || g === '04000') return { hoechstens: 1, bezug: 'f', zaehlziffer: g }
@@ -895,7 +911,7 @@ export function hoechstzahl(gop: string): Hoechstzahl | null {
   if ((EINMAL_AM_TAG as readonly string[]).includes(g)) return { hoechstens: 1, bezug: 't', zaehlziffer: g }
   if (g === '33042') return { hoechstens: 2, bezug: 'f', zaehlziffer: g }
   if (istKostenziffer(g)) return null
-  const h = EBM_TABELLE.get(g)?.haeufigkeit
+  const h = tabelleIm(quartal).get(g)?.haeufigkeit
   return h ? { ...h, zaehlziffer: g } : null
 }
 
@@ -1136,7 +1152,7 @@ export const REGELN: readonly Regel[] = [
     gueltigAb: verschiebeQuartal(VERSORGUNGSPAUSCHALE_AB, 1),
     fundstelle: 'EBM 3.2.1.1, GOP 03100: Halbjahrespauschale; Ausschluss jeweils in der Legende der genannten Ziffer',
     beschreibung:
-      'Im Vorquartal wurde die Versorgungspauschale 03100 abgerechnet. Sie gilt für zwei Quartale — Versicherten-, Chroniker- und Versorgungspauschale sind in diesem Quartal bereits abgegolten, ebenso 03030, Verwaltungskomplex und Wiederholungsrezept (01430, 01431), 01435, 01437, 01600, 01601, 01610, 01630, 01700, 01701 und die Leistungen, die schon neben der 03100 ausgeschlossen sind. Bei intensivem Betreuungsbedarf gibt es stattdessen den Zuschlag 03110; die Zuschläge 03008 und 03020 bleiben berechnungsfähig.',
+      'Im Vorquartal wurde die Versorgungspauschale 03100 abgerechnet. Sie gilt für zwei Quartale — Versicherten-, Chroniker- und Versorgungspauschale sind in diesem Quartal bereits abgegolten, ebenso 03030, Verwaltungskomplex und Wiederholungsrezept (01430, 01431), 01435, 01437, 01600, 01601, 01610, 01630, 01700, 01701 und die Leistungen, die schon neben der 03100 ausgeschlossen sind. Bei intensivem Betreuungsbedarf gibt es stattdessen den Zuschlag 03110; die Zuschläge 03008 und 03020 blieben bis 4/2026 berechnungsfähig (beide sind zum 1. Januar 2027 gestrichen).',
     pruefe: (fall, bestand) => {
       if (!vomVorquartalAbgedeckt(fall, bestand)) return []
       const bezug = verschiebeQuartal(fall.quartal, -1)
@@ -1495,6 +1511,8 @@ export const REGELN: readonly Regel[] = [
     id: 'VERMITTLUNG_OHNE_FACHARZT',
     fassung: 1,
     titel: 'Vermittlungszuschlag 03008 ohne Betriebsstätte des Facharztes',
+    // Die 03008 ist zum 1. Januar 2027 gestrichen (Bewertungsausschuss, 848. Sitzung) — ab dann meldet EBM_GESTRICHEN sie.
+    gueltigBis: '2026-4',
     kategorie: 'PRUEFEN',
     fundstelle: 'EBM 3.2.1, GOP 03008; KVDT-Feld 5003',
     beschreibung:
@@ -1761,7 +1779,7 @@ export const REGELN: readonly Regel[] = [
     fassung: 1,
     titel: 'Wiederholungsrezept 01820 neben anderer Leistung',
     kategorie: 'ENTFERNEN',
-    fundstelle: 'EBM 1.8, GOP 01820: außer der 01431 nicht neben anderen Gebührenordnungspositionen',
+    fundstelle: 'EBM 1.8, GOP 01820: nicht neben anderen Gebührenordnungspositionen (bis 4/2026: außer der 01431, die zum 1. Januar 2027 gestrichen ist)',
     beschreibung:
       'Die 01820 steht am selben Tag wie eine andere Leistung des EBM. Sie ist nur für den Tag gedacht, an dem sonst nichts abgerechnet wird. Kostenpauschalen (Kapitel 40) und regionale Kennziffern bleiben außer Betracht.',
     pruefe: (fall) => {
@@ -2076,31 +2094,32 @@ export const REGELN: readonly Regel[] = [
       'Zwei Ziffern stehen zusammen, obwohl die Legende der einen die andere ausdrücklich ausschließt — im selben Quartal, am selben Tag oder im Krankheitsfall (dieses Quartal und die drei geladenen davor). Die Ausschlüsse sind automatisch aus dem Wortlaut des EBM gelesen; Sätze mit Bedingungen oder Ausnahmen bleiben außen vor. Gemeldet wird die geringer bewertete Ziffer — welche weicht, entscheidet die Praxis. Paare, die eine eigene Regel prüft, erscheinen hier nicht.',
     pruefe: (fall, bestand) => {
       const jahre = alter(fall)
+      const t = tabelleIm(fall.quartal)
       const treffer = new Map<string, Treffer>()
       const melde = (a: string, b: string) => {
         if (handgeprueft(a, b)) return
-        const [gop, neben] = geringere(a, b, jahre)
-        if (!treffer.has(gop)) treffer.set(gop, { gop, punkte: tabellenpunkte(gop, jahre), angaben: { neben } })
+        const [gop, neben] = geringere(t, a, b, jahre)
+        if (!treffer.has(gop)) treffer.set(gop, { gop, punkte: tabellenpunkte(t, gop, jahre), angaben: { neben } })
       }
       const imFall = [...new Set(fall.leistungen.map((l) => tabellenziffer(l.gop)).filter(inTabelle))]
       for (let i = 0; i < imFall.length; i++) {
         for (let j = i + 1; j < imFall.length; j++) {
-          if (schliesstAus(imFall[i], imFall[j], 'fall') || schliesstAus(imFall[i], imFall[j], 'krankheitsfall')) melde(imFall[i], imFall[j])
+          if (schliesstAus(t, imFall[i], imFall[j], 'fall') || schliesstAus(t, imFall[i], imFall[j], 'krankheitsfall')) melde(imFall[i], imFall[j])
         }
       }
       for (const leistungen of jeTag(fall).values()) {
         const amTag = [...new Set(leistungen.map((l) => tabellenziffer(l.gop)).filter(inTabelle))]
-        for (let i = 0; i < amTag.length; i++) for (let j = i + 1; j < amTag.length; j++) if (schliesstAus(amTag[i], amTag[j], 'tag')) melde(amTag[i], amTag[j])
+        for (let i = 0; i < amTag.length; i++) for (let j = i + 1; j < amTag.length; j++) if (schliesstAus(t, amTag[i], amTag[j], 'tag')) melde(amTag[i], amTag[j])
       }
       // Krankheitsfall: die Gegenziffer kann in einem der drei Vorquartale stehen.
       for (const gop of imFall) {
-        const verboten = EBM_TABELLE.get(gop)?.krankheitsfall ?? []
+        const verboten = t.get(gop)?.krankheitsfall ?? []
         if (verboten.length === 0 || treffer.has(gop)) continue
         for (let zurueck = 1; zurueck <= 3; zurueck++) {
           const damals = bestand.fall(fall.patientennummer, verschiebeQuartal(fall.quartal, -zurueck))
           const neben = damals?.leistungen.map((l) => tabellenziffer(l.gop)).find((g) => inListe(verboten, g))
           if (neben && !handgeprueft(gop, neben)) {
-            treffer.set(gop, { gop, punkte: tabellenpunkte(gop, jahre), angaben: { neben, bezug: verschiebeQuartal(fall.quartal, -zurueck) } })
+            treffer.set(gop, { gop, punkte: tabellenpunkte(t, gop, jahre), angaben: { neben, bezug: verschiebeQuartal(fall.quartal, -zurueck) } })
             break
           }
         }
@@ -2118,19 +2137,20 @@ export const REGELN: readonly Regel[] = [
       'Zwei Ziffern stehen am selben Tag, obwohl die Legende der einen die andere ausschließt. Ohne weiteren Zusatz gilt ein solcher Ausschluss für dieselbe Sitzung: Lagen zwei getrennte Kontakte an dem Tag vor, sind beide berechnungsfähig — dann gehört die Uhrzeit (Feld 5006) in die Abrechnung. Führt die Datei an beiden Ziffern verschiedene Uhrzeiten, schweigt die Regel; sonst ist es ein Prüfauftrag. Automatisch aus dem Wortlaut des EBM gelesen; gemeldet wird die geringer bewertete Ziffer.',
     pruefe: (fall) => {
       const jahre = alter(fall)
+      const t = tabelleIm(fall.quartal)
       const treffer = new Map<string, Treffer>()
       for (const leistungen of jeTag(fall).values()) {
         const amTag = [...new Set(leistungen.map((l) => tabellenziffer(l.gop)).filter(inTabelle))]
         for (let i = 0; i < amTag.length; i++) {
           for (let j = i + 1; j < amTag.length; j++) {
             const [a, b] = [amTag[i], amTag[j]]
-            if (!schliesstAus(a, b, 'sitzung') || handgeprueft(a, b) || getrennteSitzungen(leistungen, [a], [b])) continue
+            if (!schliesstAus(t, a, b, 'sitzung') || handgeprueft(a, b) || getrennteSitzungen(leistungen, [a], [b])) continue
             // Was schon für das ganze Quartal oder den Tag ausgeschlossen ist, meldet EBM_AUSSCHLUSS.
-            if (schliesstAus(a, b, 'fall') || schliesstAus(a, b, 'tag') || schliesstAus(a, b, 'krankheitsfall')) continue
-            const [gop, neben] = geringere(a, b, jahre)
+            if (schliesstAus(t, a, b, 'fall') || schliesstAus(t, a, b, 'tag') || schliesstAus(t, a, b, 'krankheitsfall')) continue
+            const [gop, neben] = geringere(t, a, b, jahre)
             const bisher = treffer.get(gop)
             if (bisher) bisher.angaben = { ...bisher.angaben, tage: (bisher.angaben?.tage ?? 1) + 1 }
-            else treffer.set(gop, { gop, punkte: tabellenpunkte(gop, jahre), angaben: { neben, tage: 1 } })
+            else treffer.set(gop, { gop, punkte: tabellenpunkte(t, gop, jahre), angaben: { neben, tage: 1 } })
           }
         }
       }
@@ -2147,10 +2167,11 @@ export const REGELN: readonly Regel[] = [
       'Eine Ziffer steht öfter in der Datei, als ihre Legende erlaubt — im Quartal, an einem Tag oder im Krankheitsfall (dieses Quartal und die drei geladenen davor). Die Höchstzahlen sind automatisch aus dem Wortlaut des EBM gelesen. Bei einem Kassenwechsel im Quartal sind es zwei Behandlungsfälle; solche Fälle werden für die Zählung im Quartal nicht gemeldet. Ziffern mit eigener Regel erscheinen hier nicht.',
     pruefe: (fall, bestand) => {
       const jahre = alter(fall)
+      const t = tabelleIm(fall.quartal)
       const treffer: Treffer[] = []
       const eigene = new Set<string>([...EINMAL_IM_FALL, ...EINMAL_AM_TAG, '33042', '03000', '04000'])
       for (const gop of new Set(fall.leistungen.map((l) => tabellenziffer(l.gop)).filter(inTabelle))) {
-        const h = EBM_TABELLE.get(gop)?.haeufigkeit
+        const h = t.get(gop)?.haeufigkeit
         if (!h || eigene.has(gop) || istKostenziffer(gop)) continue
         const zaehle = (f: Fall) => f.leistungen.filter((l) => tabellenziffer(l.gop) === gop).reduce((s, l) => s + l.anzahl, 0)
         let zuviel = 0
@@ -2171,7 +2192,7 @@ export const REGELN: readonly Regel[] = [
           // Höchstens so viele melden, wie in DIESEM Quartal stehen.
           zuviel = Math.min(gesamt - h.hoechstens, zaehle(fall))
         }
-        if (zuviel > 0) treffer.push({ gop, punkte: zuviel * tabellenpunkte(gop, jahre), angaben: { anzahl: zuviel, grenze: h.hoechstens } })
+        if (zuviel > 0) treffer.push({ gop, punkte: zuviel * tabellenpunkte(t, gop, jahre), angaben: { anzahl: zuviel, grenze: h.hoechstens } })
       }
       return treffer
     },
@@ -2185,17 +2206,40 @@ export const REGELN: readonly Regel[] = [
     beschreibung:
       'Eine Ziffer ist laut Legende ein Zuschlag zu einer anderen, und keine der genannten Grundleistungen steht im Quartal. Manche Zuschläge dürfen in einem späteren Quartal folgen oder setzt die KV selbst zu — deshalb ein Prüfauftrag. Automatisch aus dem Wortlaut des EBM gelesen; Zuschläge zur Versicherten- und Versorgungspauschale und solche mit eigener Regel bleiben außen vor.',
     pruefe: (fall) => {
+      const t = tabelleIm(fall.quartal)
       const imFall = new Set(fall.leistungen.map((l) => tabellenziffer(l.gop)))
       const eigene = new Set(['03221', '01734', '01746', '03110', '03040', '03222', '04040', '04222'])
       const treffer: Treffer[] = []
       for (const gop of imFall) {
-        const grund = EBM_TABELLE.get(gop)?.zuschlagZu ?? []
+        const grund = t.get(gop)?.zuschlagZu ?? []
         if (grund.length === 0 || eigene.has(gop) || istKostenziffer(gop)) continue
         if (grund.some((g) => /^0[34]000$|^03100$|^03030$|^04030$/.test(g.slice(0, 5)))) continue
         if ([...imFall].some((g) => inListe(grund, g))) continue
-        treffer.push({ gop, punkte: tabellenpunkte(gop, alter(fall)), angaben: { neben: grund[0].slice(0, 5) } })
+        treffer.push({ gop, punkte: tabellenpunkte(t, gop, alter(fall)), angaben: { neben: grund[0].slice(0, 5) } })
       }
       return treffer
+    },
+  },
+  {
+    id: 'EBM_GESTRICHEN',
+    fassung: 1,
+    titel: 'Ziffer steht nicht mehr im EBM',
+    kategorie: 'ENTFERNEN',
+    gueltigAb: '2027-1',
+    fundstelle:
+      'EBM-Gesamtfassung der KBV für das Quartal: Die Ziffer steht nicht mehr darin. Zum 1. Januar 2027: Beschlüsse des Bewertungsausschusses in der 848. und 864. Sitzung und des Erweiterten Bewertungsausschusses in der 88. Sitzung (GKV-Beitragssatzstabilisierungsgesetz)',
+    beschreibung:
+      'Im Fall steht eine Ziffer, die der EBM in diesem Quartal nicht mehr führt: Sie stand in einer früheren Fassung und ist seither gestrichen. Zum 1. Januar 2027 sind das unter anderem der Vermittlungszuschlag 03008, die Beratung zur Organspende 01480 und die ePA-Pauschalen 01431, 01647 und 01648. Für Leistungstage bis zum Ende des Vorquartals bleibt die Ziffer berechnungsfähig — das prüft die Regel nicht, sie sieht nur das Quartal des Falls. Ob stattdessen eine andere Ziffer in Frage kommt, sagt der EBM nicht.',
+    pruefe: (fall) => {
+      const jeZiffer = new Map<string, number>()
+      for (const l of fall.leistungen) {
+        const g = grundziffer(l.gop)
+        if (inTabelle(g) && gestrichen(g, fall.quartal)) jeZiffer.set(g, (jeZiffer.get(g) ?? 0) + l.anzahl)
+      }
+      return [...jeZiffer].map(([gop, anzahl]) => {
+        const zuletzt = gestrichen(gop, fall.quartal)!.bis as Quartal
+        return { gop, punkte: anzahl * tabellenpunkte(tabelleIm(zuletzt), gop, alter(fall)), angaben: { anzahl, bezug: zuletzt } }
+      })
     },
   },
   {

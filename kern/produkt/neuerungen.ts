@@ -585,6 +585,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-27-ebm-1-2027',
+    datum: '2026-12-27',
+    art: 'regeln',
+    kurz: 'Der EBM 1/2027 ist hinterlegt: Ab dem Quartal 1/2027 meldet die Prüfung die zum 1. Januar gestrichenen Ziffern (unter anderem 03008, 01480, 01431, 01647 und 01648), und die Zifferneingabe nimmt sie für Tage ab dem 1. Januar nicht mehr an. Das Quartal 4/2026 prüft und rechnet das Programm weiter nach dem EBM 4/2026.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

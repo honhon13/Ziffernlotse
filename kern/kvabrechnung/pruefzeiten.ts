@@ -20,7 +20,7 @@ import { AUFFAELLIGE_TAGE, QUARTALSGRENZE, TAGESGRENZE, rechneQuartalHoch, type 
  * Quelle: kbv.de → Rechtsquellen → Richtlinien zur Abrechnung →
  * rl_106d_abrechnungspruefung.pdf. Welche Ziffer mit
  * welcher Prüfzeit in welches Profil zählt, steht im Anhang 3 des EBM
- * (`ebmzeiten.ts`, Stand dort). Eine Überschreitung ist kein Fehler, sondern
+ * (`ebmzeiten.ts`, Stand dort; ein älteres Quartal nach der Fassung, die damals galt). Eine Überschreitung ist kein Fehler, sondern
  * ein Anlass für die KV, genauer hinzusehen.
  *
  * ── Was gerechnet wird ──────────────────────────────────────────────────────
@@ -85,12 +85,13 @@ export function grenzenFuer(umfang: number, aerzte = 1): Grenzen {
 export { AUFFAELLIGE_TAGE }
 
 /** Die Zeile des Anhangs 3 — für die 03000 die der Altersklasse. */
-function zeitVon(gop: string, alter: number | null) {
+function zeitVon(gop: string, alter: number | null, quartal: Quartal) {
+  // Nach der Fassung des EBM, die im Quartal galt: Eine seither gestrichene Ziffer behält dort ihre Zeit.
   if (gop === '03000' && alter !== null) {
     const klasse = alter < 4 ? '03001' : alter < 18 ? '03002' : alter < 54 ? '03003' : alter < 75 ? '03004' : '03005'
-    return ebmZeit(klasse)
+    return ebmZeit(klasse, undefined, quartal)
   }
-  return ebmZeit(gop)
+  return ebmZeit(gop, undefined, quartal)
 }
 
 /** Alle LANR, die im Quartal Leistungen erbracht haben, nach Zahl der Leistungen absteigend. */
@@ -116,7 +117,7 @@ export function pruefzeiten(bestand: Bestand, quartal: Quartal, lanr: string | n
       if (l.datum && (bisTag === null || l.datum > bisTag)) bisTag = l.datum
       if (lanr && l.lanr !== lanr) continue
       const gop = grundziffer(l.gop)
-      const zeit = zeitVon(gop, alter)
+      const zeit = zeitVon(gop, alter, quartal)
       if (!zeit) {
         ohneZeit.add(gop)
         continue

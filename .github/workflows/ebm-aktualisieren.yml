@@ -9,9 +9,16 @@
 # „Run workflow" drücken, erst dann kommt die neue Fassung als Update zu den
 # Praxen.
 #
+# Bei einem neuen Quartal hält er zusätzlich fest, was in der bisherigen Fassung
+# anders war (kern/ziffernvorschlag/ebmvorfassung.daten.ts): Das alte Quartal
+# prüft das Programm weiter nach dem EBM, der damals galt. Welche Ziffern
+# entfallen sind, steht in der Zusammenfassung des Laufs.
+#
 # ── Wann ────────────────────────────────────────────────────────────────────
 #   · jeden Montag früh von selbst;
-#   · auf Knopfdruck unter Actions → „Run workflow".
+#   · auf Knopfdruck unter Actions → „Run workflow". Wer dort statt `main`
+#     einen anderen Zweig wählt, probiert die Skripte dieses Zweigs aus: Das
+#     Ergebnis landet auf dem Zweig, ausgerollt wird nichts.
 #
 # ── Was schiefgehen kann — und dann passiert ────────────────────────────────
 # Ändert die KBV den Aufbau des PDF oder ihrer Seite, versteht das Skript eine
@@ -20,7 +27,7 @@
 # rot unter „Actions". Die Skripte sind dann anzupassen
 # (werkzeuge/ebm-pruefzeiten.ts, werkzeuge/ebm-legenden.ts).
 #
-# Der Lauf liest zwei öffentliche Adressen der KBV und schreibt vier Dateien
+# Der Lauf liest zwei öffentliche Adressen der KBV und schreibt fünf Dateien
 # im Repository. Daten einer Praxis kommen darin nicht vor.
 
 name: EBM aktualisieren
@@ -54,7 +61,8 @@ jobs:
       - name: Repository holen
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          # Von selbst (montags) immer `main`; von Hand der gewählte Zweig.
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
 
       - name: Node einrichten
         uses: actions/setup-node@v4
@@ -74,21 +82,6 @@ jobs:
           EBM_ERZWINGEN: ${{ inputs.erzwingen && '1' || '' }}
         run: npx tsx werkzeuge/ebm-aktualisieren.ts
 
-      - name: TEMP Belege ins Protokoll
-        run: |
-          T=$(ls /tmp/ebm-*/ebm.txt)
-          zeig() { echo "=== $1"; L=$(grep -nE "$2" $T | sed -n "${5:-1}p" | cut -d: -f1); [ -n "$L" ] && sed -n "$((L-$3)),$((L+$4))p" $T | cut -c1-200; }
-          zeig "01709 Kopf" '^ {7,11}01709 ' 2 60
-          zeig "19506 Kopf" '^ {7,11}19506 ' 3 70
-          zeig "24212 Kopf" '^ {7,11}24212 ' 3 45
-          zeig "34290 Kopf" '^ {7,11}34290 ' 3 40
-          echo "=== 40085-40130"; sed -n '40085,40130p' $T | cut -c1-200
-          echo "=== 3195x ueberall"; grep -nE '319[5-9][0-9]' $T | cut -c1-220 | head -60
-          echo "=== Hybrid-DRG Operateure"; grep -n -i 'für Operateure' $T | cut -c1-220 | head -20
-          echo "=== Anhang 3 um 31940"; B=$(grep -nE '^\s*3 Angaben für den zur Leistungserbringung' $T | tail -1 | cut -d: -f1); L=$(sed -n "${B},\$p" $T | grep -nE '^\s{15,25}319[0-4][0-9]' | tail -1 | cut -d: -f1); sed -n "$((B+L-4)),$((B+L+30))p" $T | cut -c1-200
-          echo "=== 31.2 Ueberschriften"; grep -nE '^ {5,13}31\.[0-9.]+\s+\S' $T | cut -c1-160 | head -80
-          echo "=== 3.2.1.2 Vorhaltung"; zeig "03040 Kopf" '^ {7,11}03040 ' 75 120
-          echo "=== ENDE BELEGE"
       - name: Tests
         if: steps.ebm.outputs.geaendert == 'true'
         run: npx vitest run kern/ziffernvorschlag kern/kvabrechnung
@@ -110,15 +103,19 @@ jobs:
           # Die Adresse gehört zum Konto des Repositorys: So zählt der Commit als einer des Kontos.
           git config user.name "Ziffernlotse Automatik"
           git config user.email "156366147+honhon13@users.noreply.github.com"
-          git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
+          git add kern/ziffernvorschlag/ebmzeiten.daten.ts kern/ziffernvorschlag/ebmlegenden.daten.ts kern/ziffernvorschlag/ebmpreise.daten.ts kern/ziffernvorschlag/ebmvorfassung.daten.ts kern/kvabrechnung/ebmregeln.daten.ts
           if git diff --cached --quiet; then
             echo "Die erzeugten Dateien sind unverändert."
             exit 0
           fi
           git commit -m "EBM ${STAND} hinterlegt (erstellt am ${ERSTELLT}, bisher ${BISHER})" -m "Automatisch aus der Gesamtfassung der KBV erzeugt: Prüfzeiten, Preise und Wortlaut. Siehe .github/workflows/ebm-aktualisieren.yml."
-          git push origin "HEAD:${GITHUB_REF}"
-          # Auf einem Zweig von Hand gestartet: Das Ergebnis liegt dort zur Ansicht, ausgerollt wird nichts.
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then exit 0; fi
+          # Von Hand auf einem anderen Zweig gestartet: Das Ergebnis liegt dort zur Ansicht, ausgerollt wird nichts.
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            git push origin "HEAD:${GITHUB_REF}"
+            echo "### EBM ${STAND} auf dem Zweig ${GITHUB_REF_NAME} erzeugt" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push origin HEAD:main
           # Der Dienst (Website, KI-Frage) bekommt den neuen EBM über Staging; nach Prod wie immer auf Knopfdruck.
           gh workflow run dienst.yml --repo "$GITHUB_REPOSITORY" --ref main -f ziel=staging || echo "Ausrollen auf Staging ließ sich nicht starten — bitte von Hand."
           # Der Bau des Programms (programm.yml) läuft nur auf Knopfdruck. Hinweis in der Zusammenfassung des Laufs:

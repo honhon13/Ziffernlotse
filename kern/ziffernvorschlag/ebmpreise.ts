@@ -1,4 +1,5 @@
 import { EBM_PREISE } from './ebmpreise.daten'
+import { ueberlagert } from './ebmvorfassung'
 import { regionalziffer } from './regional'
 
 /**
@@ -20,8 +21,19 @@ const PREISE: ReadonlyMap<string, number> = new Map(EBM_PREISE)
 
 export const PREISE_ANZAHL = PREISE.size
 
-/** Der Preis einer Ziffer in Cent — `null` für alles, was der EBM nicht oder ohne Preis führt. */
-export function ebmPreisCent(gop: string): number | null {
+/** Für ein altes Quartal: dazu die Preise der seither gestrichenen Ziffern, wie sie zuletzt im EBM standen. */
+const preiseIm = ueberlagert(
+  PREISE,
+  (v) => v.preise,
+  (v) => v.neu
+)
+
+/**
+ * Der Preis einer Ziffer in Cent — `null` für alles, was der EBM nicht oder ohne Preis führt.
+ * Mit `quartal` auch für Ziffern, die es damals noch gab. Für die übrigen bleibt es der Preis der
+ * aktuellen Fassung (mit dem Orientierungswert ihres Jahres) — die Zahl ist eine Größenordnung.
+ */
+export function ebmPreisCent(gop: string, quartal?: string | null): number | null {
   // Regionale Ziffern (Impfungen der KVWL) tragen ihre Vergütung selbst.
-  return PREISE.get(gop.slice(0, 5)) ?? regionalziffer(gop)?.preisCent ?? null
+  return preiseIm(quartal).get(gop.slice(0, 5)) ?? regionalziffer(gop)?.preisCent ?? null
 }

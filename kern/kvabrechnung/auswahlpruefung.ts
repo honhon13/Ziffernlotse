@@ -1,4 +1,4 @@
-import { EBM_STAND, istEbmZiffer } from '../ziffernvorschlag/ebmzeiten'
+import { ebmStandFuer, gestrichen, istEbmZiffer } from '../ziffernvorschlag/ebmzeiten'
 import { regionalvarianten, regionalziffer, verzeichnis } from '../ziffernvorschlag/regional'
 import { aktiveRegion, region } from '../produkt/regionen'
 import { hinweistext } from './konfiguration'
@@ -109,9 +109,11 @@ const istRegional = (gop: string) => /^[89]/.test(gop)
 
 /**
  * Darf die Ziffer überhaupt in eine Auswahl? `sperre`: nein, mit dem Grund.
- * `hinweis`: ja, aber nicht nachprüfbar.
+ * `hinweis`: ja, aber nicht nachprüfbar. Mit `quartal`: nach dem EBM, der an
+ * dem Tag galt — eine zum Jahreswechsel gestrichene Ziffer bleibt für einen
+ * Tag im alten Quartal eintragbar und ist für einen im neuen gesperrt.
  */
-export function pruefeZiffer(gop: string): { sperre?: string; hinweis?: string } {
+export function pruefeZiffer(gop: string, quartal?: Quartal | null): { sperre?: string; hinweis?: string } {
   const ziffer = gop.slice(0, 5)
   if (!/^\d{5}[A-Z]?$/.test(gop)) return { sperre: `„${gop}“ ist keine Ziffer — erwartet sind fünf Stellen, bei Impfungen mit einem Buchstaben dahinter.` }
 
@@ -126,7 +128,10 @@ export function pruefeZiffer(gop: string): { sperre?: string; hinweis?: string }
 
   const kapitel = FREMDE_KAPITEL[ziffer.slice(0, 2)]
   if (kapitel) return { sperre: `Die ${ziffer} gehört zum Kapitel ${Number(ziffer.slice(0, 2))} des EBM (${kapitel}) und ist in einer hausärztlichen Praxis nicht berechnungsfähig.` }
-  if (!istEbmZiffer(ziffer)) return { sperre: `Die ${ziffer} gibt es im EBM ${EBM_STAND} nicht.` }
+  if (!istEbmZiffer(ziffer, quartal)) {
+    const weg = gestrichen(ziffer, quartal)
+    return { sperre: weg ? `Die ${ziffer} (${weg.bezeichnung}) ist gestrichen — sie stand zuletzt im EBM ${weg.letzterStand} und ist seither nicht mehr berechnungsfähig.` : `Die ${ziffer} gibt es im EBM ${ebmStandFuer(quartal)} nicht.` }
+  }
   return {}
 }
 
@@ -149,7 +154,7 @@ export function pruefeAuswahl(posten: readonly Auswahlposten[], tag: string, per
   }
 
   for (const p of posten) {
-    const einzeln = pruefeZiffer(p.gop)
+    const einzeln = pruefeZiffer(p.gop, quartal)
     if (einzeln.sperre) merke(urteil.sperren, p.gop, einzeln.sperre)
     if (einzeln.hinweis) merke(urteil.hinweise, p.gop, einzeln.hinweis)
   }
@@ -165,7 +170,7 @@ export function pruefeAuswahl(posten: readonly Auswahlposten[], tag: string, per
     scheine: 1,
     diagnosen: [],
     leistungen: posten
-      .filter((p) => !pruefeZiffer(p.gop).sperre)
+      .filter((p) => !pruefeZiffer(p.gop, quartal).sperre)
       .map((p) => ({ datum: tag, gop: /^0[34]000$/.test(p.gop) ? `${p.gop.slice(0, 4)}3` : p.gop, anzahl: p.anzahl })),
   }
   const erlaubt = new Set<string>(AUSWAHLREGELN)
@@ -238,7 +243,7 @@ export function zaehleBeiPerson(auswahl: readonly { gop: string; anzahl: number 
   const ergebnis: Zaehlung[] = []
   const gesehen = new Set<string>()
   for (const a of auswahl) {
-    const grenze = hoechstzahl(a.gop)
+    const grenze = hoechstzahl(a.gop, quartal)
     if (!grenze || gesehen.has(grenze.zaehlziffer)) continue
     gesehen.add(grenze.zaehlziffer)
     if (grenze.bezug !== 't' && (jetzt?.kostentraeger.length ?? 0) > 1) continue

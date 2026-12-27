@@ -46,6 +46,12 @@ if (ende < 0) {
 
 const KOPF = /^ {7,11}(\d{5}) (\S.*)$/
 const ABSCHNITT = /^ {5,13}\d{1,2}(?:\.\d+)+\s+\S/
+// Die Überschrift eines Kapitels („            20 Gebührenordnungspositionen der Fachärzte für …"): Sie
+// trägt keine Abschnittsnummer mit Punkt. Ohne diese Zeile liefe sie in die Legende der letzten Ziffer
+// des Kapitels davor — und deren letzter Satz („… nicht neben … berechnungsfähig.") ginge für die
+// Regeltabelle verloren. Aufgefallen mit dem EBM 1/2027: Dort endet Kapitel 24 mit der 24212, weil der
+// Hygienezuschlag 24215 gestrichen ist.
+const KAPITEL_KOPF = /^ {10,14}\d{1,2} [A-ZÄÖÜ]/
 const PREIS = /\s{3,}([\d.]+),(\d\d) €\s*$/
 const PUNKTE = /\s{3,}([\d.]+) Punkte\s*$/
 
@@ -84,6 +90,10 @@ for (const roh of zeilen.slice(0, ende)) {
       const preis = PREIS.exec(roh)
       if (preis) aktuell.preise.push(Number(preis[1].replace(/\./g, '')) * 100 + Number(preis[2]))
     }
+    continue
+  }
+  if (KAPITEL_KOPF.test(roh)) {
+    aktuell = null
     continue
   }
   if (ABSCHNITT.test(roh)) {
