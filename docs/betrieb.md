@@ -191,7 +191,7 @@ Die Lizenz selbst wird ohne Verbindung geprüft; der Schlüssel kommt über das 
 
 ## 6. EBM
 
-`.github/workflows/ebm-aktualisieren.yml` prüft montags die Fassung der KBV, erzeugt die Daten neu und schreibt sie auf `main`. Den Bau des Programms danach von Hand starten (Actions → „Ziffernlotse bauen“ → „Run workflow“); er läuft nur noch auf Knopfdruck. Erst dann laden Programme mit älterem EBM das Update beim nächsten Start von selbst. Die regionalen Ziffern der KVWL (`kern/ziffernvorschlag/regional.ts`) werden von Hand gepflegt.
+`.github/workflows/ebm-aktualisieren.yml` prüft montags die Fassung der KBV, erzeugt die Daten neu und schreibt sie auf `main`. Den Bau des Programms danach von Hand starten (Actions → „Ziffernlotse bauen“ → „Run workflow“); er läuft nur noch auf Knopfdruck. Erst dann laden Programme mit älterem EBM das Update beim nächsten Start von selbst. Die regionalen Ziffern der KVWL (`kern/ziffernvorschlag/regional.ts`) werden von Hand gepflegt. Bekommt der Mac-Teil des Baus von GitHub keinen Rechner („The job was not acquired by Runner of type hosted“), startet `.github/workflows/programm-nochmal.yml` ihn bis zu fünfmal von selbst neu; der Lauf wird dann erst rot und später grün. Erreicht der EBM-Abgleich die KBV nicht, versucht er es fünfmal und bricht dann mit „Die KBV ist nicht erreichbar“ ab; ein Neustart von Hand genügt.
 
 ### Wenn ein neues Quartal kommt
 
