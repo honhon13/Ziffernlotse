@@ -141,7 +141,10 @@ jobs:
         include:
           - rechner: windows-latest
             ziel: win
-          - rechner: macos-latest
+          # Fest macos-15 statt macos-latest: „latest" zeigt seit Dezember 2026 auf macos-26,
+          # und dafür teilt GitHub zeitweise keinen Rechner zu („The job was not acquired
+          # by Runner of type hosted"). Der Lauf bricht dann nach 15 Minuten Warten ab.
+          - rechner: macos-15
             ziel: mac
     runs-on: ${{ matrix.rechner }}
     timeout-minutes: 30
