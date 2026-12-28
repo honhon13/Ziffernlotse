@@ -1,7 +1,11 @@
 import { region as regionVon } from '../produkt/regionen'
 import { ebmPreisCent } from './ebmpreise'
 import { fundstelle, legende } from './ebmsuche'
-import { EBM_STAND, gestrichen } from './ebmzeiten'
+import { quartalVonDatum } from '../kvabrechnung/quartal'
+import type { Hinweis } from '../kvabrechnung/typen'
+import { EBM_STAND, ebmStandFuer, gestrichen } from './ebmzeiten'
+import { erklaereHinweis, type Hinweiserklaerung } from './hinweiserklaerung'
+import { istLeistungsbeschreibung, ordneZu, type Leistungszuordnung } from './leistungzuziffer'
 import { alterstext, ausgeschlosseneZiffern, ausschlussfakten, ausschlusstext, kurztitel, verstehe, zifferfakten, ziffernNachAlter, type Altersangabe, type Frageverstaendnis } from './lotsenwissen'
 import { alsEuro } from './zeitprofil'
 
@@ -24,6 +28,20 @@ import { alsEuro } from './zeitprofil'
  *            von ihm.
  *   modell   Die Lage in der Eingabe (Vorschläge erklären, Auswahl, Prüfzeit):
  *            wie bisher mit den Vorschlägen der Regelprüfung.
+ *
+ * Dazu zwei Anlässe, die keine Frage sind:
+ *
+ *   warum    „Warum?“ an einem Hinweis im Reiter „Prüfung“. Befund, Regel und die
+ *            Schritte zur Behebung stehen fest (`hinweiserklaerung.ts`); das
+ *            Modell fasst sie nur in einfachen Sätzen zusammen.
+ *   leistung Der Arzt beschreibt, was er gemacht hat („Hausbesuch, 20 Minuten
+ *            Gespräch, Wundversorgung“). Die Zuordnung zu Ziffern leistet das
+ *            Programm allein (`leistungzuziffer.ts`) — ohne Modell.
+ *
+ * ── Ohne Sprachmodell ───────────────────────────────────────────────────────
+ * Ist das Modell nicht geladen, bleibt alles, was feststeht: `ohneSprachmodell`
+ * macht aus einer Anfrage ans Modell die Antwort mit den Karten des Programms
+ * und sagt, was mit Modell dazukäme.
  *
  * ── Keine erfundenen Ziffern ────────────────────────────────────────────────
  * Das Modell ist nicht auf den EBM trainiert — so gilt immer der EBM, der im
@@ -86,9 +104,19 @@ export interface Lotsenkontext {
     hochrechnung: string | null
     tageUeber12: number
   }
+  /** Wo der Lotse gerade steht — im Reiter „Prüfung“ gibt es keinen gewählten Patienten und keine Auswahl. Fehlt: Zifferneingabe. */
+  ort?: 'eingabe' | 'pruefung'
+  /** Wie die Praxissoftware heißt („InterARZT“) — für die Schritte zur Behebung. */
+  software?: string
 }
 
-export type Anlass = { art: 'erklaeren'; gop: string } | { art: 'frage'; text: string }
+export type Anlass =
+  | { art: 'erklaeren'; gop: string }
+  | { art: 'frage'; text: string }
+  /** „Warum?“ an einem Hinweis der Prüfung. */
+  | { art: 'warum'; hinweis: Hinweis }
+  /** Eine Beschreibung erbrachter Leistungen — ausdrücklich so gemeint (Schalter „Leistung beschreiben“). */
+  | { art: 'leistung'; text: string }
 
 export interface Lotsennachricht {
   rolle: 'nutzer' | 'assistent'
@@ -111,7 +139,11 @@ const GESCHLECHT: Record<string, string> = { W: 'weiblich', M: 'männlich', D: '
 
 /** Der Satz, der in der Unterhaltung als Frage steht. */
 export function anlasstext(anlass: Anlass, kontext: Lotsenkontext): string {
-  if (anlass.art === 'frage') return anlass.text.trim().slice(0, MAX_FRAGE)
+  if (anlass.art === 'frage' || anlass.art === 'leistung') return anlass.text.trim().slice(0, MAX_FRAGE)
+  if (anlass.art === 'warum') {
+    const e = erklaereHinweis(anlass.hinweis, kontext.region, kontext.software)
+    return `Warum meldet die Prüfung „${e?.titel ?? anlass.hinweis.regel}“ bei der ${anlass.hinweis.gop}, und was ist zu tun?`
+  }
   const v = kontext.vorschlaege.find((x) => x.gop === anlass.gop)
   const titel = v ? v.titel.replace(/^[^·]*·\s*/, '') : ''
   return `Erkläre den Vorschlag ${anlass.gop}${titel ? ` (${titel})` : ''}: Warum kommt er heute bei diesem Patienten in Frage, und was muss dafür erbracht und dokumentiert sein?`
@@ -198,9 +230,26 @@ export interface Faktenkarte {
   zeilen: { name: string; wert: string }[]
 }
 
+/** Schritte, die das Programm vorgibt — stehen als nummerierte Liste unter den Karten. */
+export interface Anleitung {
+  titel: string
+  schritte: string[]
+}
+
 /** Was mit einer Frage geschieht: fertige Antwort aus den Daten oder eine Anfrage an das Modell. */
 export type Lotsenplan =
-  | { art: 'fertig'; text: string; karten: Faktenkarte[]; uebernehmbar: string[] }
+  | {
+      art: 'fertig'
+      text: string
+      karten: Faktenkarte[]
+      uebernehmbar: string[]
+      anleitung?: Anleitung | null
+      nachschlag?: Faktenkarte[]
+      /** Die Zuordnung einer Leistungsbeschreibung — je Leistung die Ziffern, mit Knopf zum Übernehmen. */
+      leistung?: Leistungszuordnung | null
+      /** Der ganze Text steht unter Karten und Anleitung (sonst leitet sein erster Absatz ein). */
+      textDanach?: boolean
+    }
   | {
       art: 'modell'
       system: string
@@ -210,6 +259,11 @@ export type Lotsenplan =
       erlaubt: string[]
       /** Ein Satz des Programms unter den Karten — weitere Ziffern zum Stichwort, die das Modell nicht zu lesen bekommt. */
       hinweis: string | null
+      anleitung?: Anleitung | null
+      /** Karten zum Nachschlagen, die erst am Ende der Antwort stehen (die Ziffern eines Hinweises). */
+      nachschlag?: Faktenkarte[]
+      /** Was ohne geladenes Sprachmodell an die Stelle der Antwort tritt (`ohneSprachmodell`). */
+      sonst?: string
     }
 
 const ZIFFER = /(?<![\d.,])\d{5}[A-Z]?(?![\dA-Za-z])/g
@@ -235,7 +289,7 @@ export function unbelegteZiffern(antwort: string, erlaubt: readonly string[]): s
 export function verwerfungsgrund(antwort: string, erlaubt: readonly string[]): { art: 'ziffern'; ziffern: string[] } | { art: 'abschrift' } | null {
   const fremd = unbelegteZiffern(antwort, erlaubt)
   if (fremd.length > 0) return { art: 'ziffern', ziffern: fremd }
-  return /^\s*(?:Fakten\b|Regeln:|Angaben:)|^- (?:Wortlaut|Legende|Muss erbracht sein):/m.test(antwort) ? { art: 'abschrift' } : null
+  return /^\s*(?:Fakten\b|Regeln:|Angaben:)|^- (?:Wortlaut|Legende|Muss erbracht sein):|^(?:Aufgefallen|Was die Regel prüft|Fundstelle):/m.test(antwort) ? { art: 'abschrift' } : null
 }
 
 const karteVon = (gop: string, region: string, mehr: { name: string; wert: string }[] = []): Faktenkarte | null => {
@@ -432,6 +486,99 @@ function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system
   return { system: teile.join('\n\n').slice(0, MAX_SYSTEM), karten, hinweis: namen.length > 0 ? `Weitere Ziffern zum selben Stichwort: ${namen.slice(0, 5).join(' · ')}` : null }
 }
 
+// ── „Warum?“ an einem Hinweis der Prüfung ────────────────────────────────────
+
+/** Was das Programm zu einem Hinweis festgestellt hat, als Karte: Befund, Regel, Fundstelle. */
+function hinweiskarte(e: Hinweiserklaerung, hinweis: Hinweis): Faktenkarte {
+  return {
+    gop: hinweis.gop,
+    titel: `${e.art} · ${e.titel}`,
+    zeilen: [
+      { name: 'Aufgefallen', wert: e.befund },
+      { name: 'Die Regel', wert: e.begruendung },
+      { name: 'Fundstelle', wert: e.fundstelle },
+    ],
+  }
+}
+
+/** Die Anweisung zum „Warum?“: Das Modell fasst zusammen, was das Programm festgestellt hat — mehr nicht. */
+function warumanweisung(e: Hinweiserklaerung, kontext: Lotsenkontext): string {
+  const r = regionVon(kontext.region)
+  const lage = { NACHTRAGEN: 'Eine Ziffer fehlt möglicherweise.', ENTFERNEN: 'Eine Ziffer würde die KV voraussichtlich streichen.', PRUEFEN: 'Etwas passt nicht zusammen und ist zu prüfen.', POTENZIAL: 'Kein Fehler: Eine Ziffer könnte zusätzlich in Frage kommen.' }[e.kategorie]
+  return [
+    `Du bist der KI-Lotse im Programm Ziffernlotse. Du erklärst einer Hausarztpraxis (${r ? `KV ${r.name}` : 'KV'}) einen Hinweis der Abrechnungsprüfung. Antworte immer auf Deutsch.`,
+    [
+      'Regeln:',
+      '- Was aufgefallen ist und welche Regel gilt, hat das Programm festgestellt (unten). Erkläre es in einfachen, eigenen Sätzen: erst, was hier nicht zusammenpasst oder fehlt, dann, warum das für die Abrechnung wichtig ist.',
+      '- Stütze dich NUR auf die Angaben unten. Nenne nur Ziffern, die unten stehen. Erfinde keine Ziffern, Zahlen, Fristen oder Regeln. Schreibe die Angaben nicht ab.',
+      '- Was zu tun ist, zeigt das Programm selbst als Schritte. Wiederhole die Schritte nicht.',
+      '- Höchstens vier Sätze. Schreibe nur die fünfstelligen Ziffern fett (zwei Sternchen davor und dahinter). Keine Aufzählung, keine Überschrift, keine Quellenzeile.',
+    ].join('\n'),
+    [
+      `Hinweis der Prüfung: ${e.titel}`,
+      `Art: ${e.art} — ${lage}${e.praxisweit ? ' Der Hinweis gilt der ganzen Praxis, nicht einem einzelnen Patienten.' : ''}`,
+      `Aufgefallen: ${e.befund}`,
+      `Was die Regel prüft: ${e.begruendung}`,
+      ...e.ziffern.map((f) => `Ziffer **${f.gop}**: ${f.titel}${f.hoechstzahl ? ` — abrechenbar ${f.hoechstzahl}` : ''}${f.dauer ? ` — Dauer ${f.dauer}` : ''}`),
+    ].join('\n'),
+  ]
+    .join('\n\n')
+    .slice(0, MAX_SYSTEM)
+}
+
+// ── Von der Leistung zur Ziffer ──────────────────────────────────────────────
+
+/** „Hausbesuch, 20 Minuten Gespräch, Wundversorgung“ — die Zuordnung des Programms als fertige Antwort. */
+function leistungsantwort(beschreibung: string, kontext: Lotsenkontext): Lotsenplan {
+  const zuordnung = ordneZu(beschreibung, {
+    region: kontext.region,
+    tag: kontext.tag,
+    alter: kontext.patient?.alter ?? null,
+    heute: kontext.patient?.heute ?? [],
+    auswahl: kontext.auswahl.map((a) => a.gop),
+  })
+  const stand = ebmStandFuer(quartalVonDatum(kontext.tag))
+  const offen = zuordnung.teile.filter((t) => t.treffer.length === 0)
+  const ohne =
+    offen.length > 0
+      ? `Nicht zugeordnet: ${offen.map((t) => `„${t.text}“`).join(', ')}. Dazu finde ich im hinterlegten EBM ${stand} keine Ziffer. Ob die Leistung in einer Pauschale enthalten ist, steht nicht in den Daten — versuchen Sie es mit dem Namen, wie er im EBM steht.`
+      : null
+  if (offen.length === zuordnung.teile.length) {
+    return {
+      art: 'fertig',
+      text: `Zu dieser Beschreibung finde ich im hinterlegten EBM ${stand} keine Ziffer. Ich rate nicht: Ohne Fundstelle nenne ich keine.\n\nSchreiben Sie die Leistungen mit Komma getrennt und so, wie sie im EBM heißen — zum Beispiel „Hausbesuch, 20 Minuten Gespräch, Wundversorgung“.`,
+      karten: [],
+      uebernehmbar: [],
+    }
+  }
+  const erste = zuordnung.teile.flatMap((t) => t.treffer.slice(0, 1)).map((x) => `${x.anzahl > 1 ? `${x.anzahl} × ` : ''}**${x.gop}**`)
+  const wahl = zuordnung.teile.some((t) => t.treffer.length > 1)
+  const text = [
+    `Zu Ihrer Beschreibung ${erste.length === 1 ? 'passt' : 'passen'} nach dem Wortlaut des EBM ${stand}: ${erste.join(', ')}.${wahl ? ' Wo mehrere Ziffern in Frage kommen, stehen sie darunter zur Wahl.' : ''}`,
+    ohne,
+    `Welche Ziffer zutrifft, entscheidet, was erbracht und in der Akte dokumentiert ist — bei jeder steht, was die Legende verlangt.${kontext.ort === 'pruefung' ? '' : ' Ein Klick nimmt sie in die Auswahl; dort gilt die Auswahlprüfung wie sonst.'}`,
+    `Quelle: EBM ${stand} (Wortlaut der Ziffern), Ausschlüsse aus der Tabelle des Programms`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { art: 'fertig', text, karten: [], uebernehmbar: [], leistung: zuordnung }
+}
+
+/**
+ * Ohne geladenes Sprachmodell: Was das Programm nachgeschlagen hat, steht
+ * trotzdem da — Karten und Schritte. An die Stelle der ausformulierten Antwort
+ * tritt ein Satz, der sagt, was mit Modell dazukäme.
+ */
+export function ohneSprachmodell(plan: Lotsenplan): Lotsenplan {
+  if (plan.art === 'fertig') return plan
+  const text =
+    plan.sonst ??
+    (plan.karten.length > 0
+      ? 'Was im hinterlegten EBM dazu steht, zeigen die Karten oben. Für eine ausformulierte Antwort auf Ihre Frage laden Sie das Sprachmodell (Knopf oben in dieser Spalte).'
+      : 'Für diese Frage braucht der KI-Lotse das Sprachmodell (Knopf oben in dieser Spalte). Ohne Modell beantwortet er, was in den Daten des Programms feststeht: Fragen zu einer Ziffer, zu Altersgrenzen und Ausschlüssen, die Liste der Regelprüfung, „Warum?“ an einem Hinweis und beschriebene Leistungen.')
+  return { art: 'fertig', text: [text, plan.hinweis].filter(Boolean).join('\n\n'), karten: plan.karten, uebernehmbar: [], anleitung: plan.anleitung ?? null, nachschlag: plan.nachschlag ?? [], textDanach: true }
+}
+
 /**
  * Was mit einer Frage geschieht. `verlauf` enthält die neue Frage schon, die
  * jüngste zuletzt.
@@ -443,21 +590,50 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
     .map((n) => ({ rolle: n.rolle, text: n.text.slice(0, n.rolle === 'nutzer' ? MAX_FRAGE : 6000) }))
   // Beginnt der gekürzte Verlauf mit einer Antwort, fällt sie weg — das Modell erwartet zuerst eine Frage.
   while (nachrichten.length > 1 && nachrichten[0].rolle !== 'nutzer') nachrichten.shift()
-  const mitModell = (system: string, karten: Faktenkarte[], hinweis: string | null = null): Lotsenplan => ({
+  const mitModell = (system: string, karten: Faktenkarte[], hinweis: string | null = null, sonst?: string): Lotsenplan => ({
     art: 'modell',
     system,
     nachrichten,
     karten,
     hinweis,
+    ...(sonst ? { sonst } : {}),
     // Was das Modell nennen darf: jede Ziffer, die es zu lesen bekommt — in der Anweisung oder im Gespräch.
     erlaubt: ziffernIn([system, ...nachrichten.map((n) => n.text)].join('\n')),
   })
 
-  if (anlass.art === 'erklaeren') return mitModell(systemanweisung(kontext, [anlass.gop]), [])
+  if (anlass.art === 'erklaeren') {
+    return mitModell(systemanweisung(kontext, [anlass.gop]), [], null, 'Was die Regelprüfung festgestellt hat, steht oben. Mit geladenem Sprachmodell erklärt der KI-Lotse den Vorschlag zusätzlich in einfachen Worten.')
+  }
+
+  if (anlass.art === 'warum') {
+    const e = erklaereHinweis(anlass.hinweis, kontext.region, kontext.software)
+    if (!e) return { art: 'fertig', text: 'Zu diesem Hinweis steht keine Regel mehr im Regelwerk des Programms.', karten: [], uebernehmbar: [] }
+    const system = warumanweisung(e, kontext)
+    // Das Modell bekommt nur diese eine Frage — frühere Hinweise des Gesprächs würden es ablenken.
+    const frage = nachrichten.at(-1)!
+    return {
+      art: 'modell',
+      system,
+      nachrichten: [frage],
+      karten: [hinweiskarte(e, anlass.hinweis)],
+      // Was die Legende der Ziffern verlangt, steht zum Nachschlagen am Ende.
+      nachschlag: e.ziffern.flatMap((f) => karteVon(f.gop, kontext.region) ?? []),
+      hinweis: null,
+      erlaubt: ziffernIn(`${system}\n${frage.text}`),
+      anleitung: { titel: e.kategorie === 'POTENZIAL' ? 'So nutzen Sie den Hinweis' : 'So gehen Sie vor', schritte: e.schritte },
+      sonst: 'Befund, Regel und Schritte stammen aus dem Regelwerk des Programms. Mit geladenem Sprachmodell fasst der KI-Lotse sie zusätzlich in einfachen Sätzen zusammen.',
+    }
+  }
 
   const fragen = nachrichten.filter((n) => n.rolle === 'nutzer').map((n) => n.text)
   const frage = fragen.at(-1) ?? ''
+  // Beschriebene Leistungen ordnet das Programm selbst den Ziffern zu — ausdrücklich so gemeint oder daran erkannt, dass es keine Frage ist.
+  if (anlass.art === 'leistung' || istLeistungsbeschreibung(frage, kontext.region)) return leistungsantwort(frage, kontext)
   const v = verstehe(frage, { region: kontext.region, patientGewaehlt: kontext.patient !== null, alter: kontext.patient?.alter ?? null }, fragen.slice(0, -1))
+  // Im Reiter „Prüfung“ gibt es keinen gewählten Patienten und keine Auswahl — das sagt der Lotse, statt das Modell raten zu lassen.
+  if (kontext.ort === 'pruefung' && (v.art === 'patient' || v.art === 'lage')) {
+    return { art: 'fertig', text: 'Hier in der Prüfung erkläre ich die Hinweise („Warum?“ an jeder Zeile) und beantworte Fragen zu Ziffern.\n\nWas bei einem bestimmten Patienten noch in Frage kommt, zeigt die Zifferneingabe: Dort wählen Sie den Patienten, und der KI-Lotse nennt die Vorschläge der Regelprüfung für ihn.', karten: [], uebernehmbar: [] }
+  }
   if (v.art === 'patient') return patientenantwort(kontext)
   if (v.art === 'alter') return altersantwort(v, kontext)
   if (v.art === 'nichts') return nichtsantwort(v, kontext)

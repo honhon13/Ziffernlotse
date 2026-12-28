@@ -12,7 +12,9 @@
  * Download setzt fort), einen Vorschlag erklären lassen, die Ziffer in die
  * Auswahl nehmen, nachfragen, freie Fragen zu Ziffern stellen (Fakten aus den Daten,
  * erfundene Ziffern werden verworfen), Sprachmodell in den Einstellungen entfernen — und dass das Fenster
- * selbst weiter kein Netz hat.
+ * selbst weiter kein Netz hat. Dazu, schon ohne Sprachmodell: Leistungen beschreiben und die Ziffern dazu
+ * bekommen, und im Reiter „Prüfung“ das „Warum?“ an einem Hinweis — mit Modell dann samt Zusammenfassung,
+ * auch im Patientenfenster.
  *
  * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
  * verworfen werden. Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
@@ -155,7 +157,7 @@ nachbau.listen(0, '127.0.0.1', () => {
     /** Gemma im echten Programm: erklären, nachfragen — oder den Absturz des Motors überstehen. */
     async function echteProbe() {
       await klick('#lotse-schalter')
-      await bis(`!!document.getElementById('lotse-frage')`, 'mit liegendem Modell ist der Lotse gleich bereit')
+      await bis(`!!document.getElementById('lotse-frage') && !document.querySelector('#lotse .lotse-modell')`, 'mit liegendem Modell ist der Lotse gleich bereit')
       await js(`[...document.querySelectorAll('.vorschlaege li.mit-erklaeren')].find((li) => li.innerText.includes('03220')).querySelector('.erklaeren').click()`)
       if (process.env.ZL_PROBE_PHASE === 'beenden') {
         // Beenden, während das Modell lädt bzw. rechnet: Der Hauptprozess darf dabei nicht abstürzen
@@ -218,6 +220,60 @@ nachbau.listen(0, '127.0.0.1', () => {
       pruefe((await lotse()).includes('Läuft auf diesem Rechner'), 'der Lotse sagt, dass er auf dem Rechner läuft')
       pruefe((await js(`document.getElementById('lotse-einrichten').innerText`)).includes('fortsetzen'), 'ein angefangener Download wird als „fortsetzen“ angeboten')
       await bild('einrichten')
+
+      // ── Ohne Sprachmodell: Leistung beschreiben — das Programm ordnet die Ziffern zu ──
+      const verlaufJetzt = () => js(`document.getElementById('lotse-verlauf')?.innerText ?? ''`)
+      pruefe(await js(`!!document.getElementById('lotse-frage') && !!document.getElementById('lotse-modus-leistung')`), 'auch ohne Sprachmodell lässt sich fragen und eine Leistung beschreiben')
+      await klick('#lotse-modus-leistung')
+      await bis(`document.getElementById('lotse-modus-leistung')?.getAttribute('aria-pressed') === 'true' && document.getElementById('lotse-fragen')?.innerText === 'Ziffern finden'`, 'der Schalter „Leistung beschreiben“ stellt das Feld um')
+      await tippe('#lotse-frage', 'Hausbesuch, 20 Minuten Gespräch, Wundversorgung, Fäden gezogen')
+      await taste('#lotse-frage', 'Enter')
+      await bis(`document.querySelectorAll('#lotse-verlauf .lotse-leistung').length === 4`, 'jede beschriebene Leistung bekommt ihren eigenen Block')
+      const zuordnung = await verlaufJetzt()
+      pruefe(zuordnung.includes('01410') && zuordnung.includes('2 × 03230') && zuordnung.includes('02300'), 'Hausbesuch, Gespräch (aus 20 Minuten zweimal) und Wundversorgung sind zugeordnet')
+      pruefe(zuordnung.includes('20 Minuten genannt') && zuordnung.includes('je vollendete 10 Minuten'), 'die Rechnung aus den Minuten steht dabei')
+      pruefe(zuordnung.includes('Muss erbracht sein') && zuordnung.includes('Fundstelle'), 'bei der passendsten Ziffer steht, was erbracht sein muss, mit Fundstelle')
+      pruefe(zuordnung.includes('„Fäden gezogen“') && zuordnung.includes('Nicht zugeordnet'), 'was nicht erkannt wird, steht offen als „nicht zugeordnet“ da')
+      pruefe(zuordnung.includes('Zugeordnet vom Programm (nicht von der KI)') && zuordnung.includes('ohne Sprachmodell'), 'die Zuordnung kommt vom Programm, ohne Sprachmodell')
+      pruefe(zuordnung.includes('erbracht und in der Akte dokumentiert'), 'der Hinweis auf erbracht und dokumentiert steht dabei')
+      await js(`document.getElementById('lotse-verlauf').scrollTop = 0`)
+      await bild('leistung-beschrieben')
+      await js(`[...document.querySelectorAll('#lotse button')].find((b) => b.textContent === '+ 2 × 03230 in die Auswahl').click()`)
+      await bis(`[...document.querySelectorAll('.auswahl li')].some((li) => li.innerText.includes('03230'))`, 'ein Klick nimmt die 03230 in die Auswahl')
+      pruefe((await js(`[...document.querySelectorAll('.auswahl li')].find((li) => li.innerText.includes('03230'))?.querySelector('.zaehler b')?.textContent`)) === '2', 'die 03230 steht zweimal in der Auswahl')
+      await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Steht in der Auswahl')`, 'der Lotse zeigt, dass die Ziffer nun in der Auswahl steht')
+      pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent === '+ 2 × 03230 in die Auswahl')`)), 'der Knopf der übernommenen Ziffer ist weg')
+      // Ein Zuschlag rückt nach vorn, wenn seine Grundleistung dabei ist; Ausschlüsse kommen aus der Tabelle.
+      await klick('#lotse-modus-frage')
+      await tippe('#lotse-frage', 'Geriatrisches Assessment, Demenztest')
+      await taste('#lotse-frage', 'Enter')
+      await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('03242')`, 'eine Aufzählung von Leistungen erkennt der Lotse auch im Fragefeld')
+      pruefe((await verlaufJetzt()).includes('Achtung: 03360 und 03242'), 'der Ausschluss zwischen den zugeordneten Ziffern steht dabei')
+      // Aufräumen: die Auswahl wieder leeren, damit der weitere Ablauf wie bisher prüft.
+      for (let i = 0; i < 6 && (await js(`!!document.querySelector('.auswahl li')`)); i++) {
+        await js(`[...document.querySelectorAll('.auswahl li button')].find((b) => (b.getAttribute('aria-label') ?? '').includes('aus der Auswahl nehmen')).click()`)
+        await warte(150)
+      }
+      pruefe(!(await js(`!!document.querySelector('.auswahl li')`)), 'die Auswahl ist wieder leer')
+
+      // ── Ohne Sprachmodell: „Warum?“ an einem Hinweis der Prüfung ──
+      await reiter('Prüfung')
+      await bis(`document.querySelectorAll('.zeile-h .warum').length > 0`, 'jeder Hinweis der Prüfung hat ein „Warum?“')
+      pruefe(await js(`!!document.getElementById('lotse')`), 'der KI-Lotse steht auch neben der Prüfung')
+      await js(`[...document.querySelectorAll('.zeile-h')].find((z) => z.textContent.includes('03220')).querySelector('.warum').click()`)
+      await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Warum dieser Hinweis?')`, '„Warum?“ öffnet die Erklärung im KI-Lotsen')
+      const warum = await verlaufJetzt()
+      pruefe(warum.includes('Aufgefallen') && warum.includes('Die Regel') && warum.includes('Fundstelle'), 'die Erklärung nennt Befund, Regel und Fundstelle')
+      pruefe(warum.includes('So gehen Sie vor') && warum.includes('In der Akte nachsehen') && warum.includes('InterARZT'), 'die Schritte zur Behebung stehen da — beginnend in der Akte')
+      pruefe(warum.includes('nichts nachtragen'), 'die Schritte sagen auch, wann nichts nachzutragen ist')
+      pruefe(warum.includes('ohne Sprachmodell') && !warum.includes('Beispielantwort'), 'ohne Sprachmodell kommt die Erklärung vollständig aus dem Regelwerk')
+      pruefe(!/Lorem5|Erfunden/.test(warum), 'der Name des Patienten steht nicht in der Erklärung')
+      pruefe(await js(`!!document.querySelector('.zeile-h.erklaert .warum.erklaert')`), 'der erklärte Hinweis ist in der Liste markiert')
+      await js(`document.getElementById('lotse-verlauf').scrollTop = 0`)
+      await bild('warum-ohne-modell')
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-einrichten')`, 'zurück in der Zifferneingabe bietet der Lotse das Laden weiter an')
+      pruefe(!(await verlaufJetzt()).includes('Warum dieser Hinweis?'), 'das Gespräch der Prüfung bleibt in der Prüfung')
       await klick('#lotse-einrichten')
       if (falscheSumme) {
         await bis(`document.getElementById('lotse')?.innerText.includes('Prüfsumme')`, 'eine Datei mit falscher Prüfsumme wird verworfen und das gesagt', 15000)
@@ -226,7 +282,7 @@ nachbau.listen(0, '127.0.0.1', () => {
       } else {
         await bis(`!!document.getElementById('lotse-laden')`, 'der Download zeigt seinen Fortschritt')
         await bild('laedt')
-        await bis(`!!document.getElementById('lotse-frage')`, 'nach dem Download ist der Lotse bereit', 15000)
+        await bis(`!!document.getElementById('lotse-frage') && !document.querySelector('#lotse .lotse-modell')`, 'nach dem Download ist der Lotse bereit', 15000)
         pruefe(fs.statSync(path.join(modellordner, 'probe-modell.gguf')).size === MODELL.length, 'das Modell liegt vollständig im Datenordner')
         pruefe(gesehen.anfragen.length === 1 && gesehen.anfragen[0].range === 'bytes=1048576-', 'der Download hat beim angefangenen Teil fortgesetzt')
         pruefe(gesehen.anfragen.every((a) => a.cookie === null), 'der Download schickt nichts mit')
@@ -301,6 +357,34 @@ nachbau.listen(0, '127.0.0.1', () => {
         pruefe(!(await js(`[...document.querySelectorAll('#lotse button')].some((b) => b.textContent.includes('03999'))`)), 'die erfundene Ziffer lässt sich nicht übernehmen')
         await anfang()
         await bild('frage-erfunden')
+
+        // ── Mit Sprachmodell: „Warum?“ in der Prüfung, auch im Patientenfenster ──
+        for (let t = 0; t < 8000 && (await js(`!!document.querySelector('#lotse-verlauf .lotse-status')`)); t += 100) await warte(100)
+        await reiter('Prüfung')
+        await bis(`document.querySelectorAll('.zeile-h .warum').length > 0`, 'die Prüfung zeigt ihre Hinweise')
+        await js(`[...document.querySelectorAll('.zeile-h')].find((z) => z.textContent.includes('03220')).querySelector('.warum').click()`)
+        await bis(`document.getElementById('lotse-verlauf')?.innerText.includes('Beispielantwort')`, 'mit Sprachmodell fasst der Lotse den Hinweis zusätzlich zusammen')
+        const mitModell = await verlauf()
+        pruefe(mitModell.includes('In einfachen Worten (von der KI formuliert)'), 'der Teil der KI ist als solcher benannt')
+        pruefe(mitModell.includes('So gehen Sie vor') && mitModell.includes('Aufgefallen'), 'Befund und Schritte des Programms stehen weiter darüber')
+        pruefe(mitModell.includes('(1 Nachrichten)'), 'an das Modell geht nur die Frage zu diesem Hinweis')
+        await js(`document.getElementById('lotse-verlauf').scrollTop = 0`)
+        await bild('warum-mit-modell')
+        await stelle('Und wie oft geht die?')
+        await bis(`(document.getElementById('lotse-verlauf')?.innerText.match(/Beispielantwort/g) ?? []).length >= 2`, 'eine Nachfrage zum erklärten Hinweis geht an das Modell')
+        for (let t = 0; t < 8000 && (await js(`!!document.querySelector('#lotse-verlauf .lotse-status')`)); t += 100) await warte(100)
+        await js(`[...document.querySelectorAll('.gliederung button')].find((b) => b.textContent === 'Nach Patient').click()`)
+        await bis(`!!document.querySelector('.patientzeile')`, 'die Liste nach Patienten steht da')
+        await klick('.patientzeile')
+        await bis(`!!document.querySelector('dialog.patient.mit-lotse #lotse')`, 'im Patientenfenster steht der KI-Lotse neben den Hinweisen')
+        await js(`document.querySelector('dialog.patient .zeile-h .warum').click()`)
+        await bis(`(document.querySelector('dialog.patient #lotse-verlauf')?.innerText.match(/Warum dieser Hinweis\?/g) ?? []).length >= 2`, '„Warum?“ wirkt auch im Patientenfenster')
+        for (let t = 0; t < 8000 && (await js(`!!document.querySelector('#lotse-verlauf .lotse-status')`)); t += 100) await warte(100)
+        await bild('warum-patientenfenster')
+        await js(`document.querySelector('dialog.patient').close()`)
+        await js(`[...document.querySelectorAll('.gliederung button')].find((b) => b.textContent === 'Nach Regel').click()`)
+        await reiter('Zifferneingabe')
+        await bis(`!!document.getElementById('lotse-schalter')`, 'zurück in der Zifferneingabe')
 
         // ── Patient wechseln: neues Gespräch ──
         await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('anderen wählen')).click()`)

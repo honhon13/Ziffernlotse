@@ -54,7 +54,8 @@ export const ALTER_AUS_REGELN: readonly { regel: string; ziffern: readonly strin
 
 /** Kurzer Name einer Ziffer für Listen: ohne „gemäß …" und Klammern, bei Impfziffern ohne die Dosis. */
 export function kurztitel(l: Legende): string {
-  const roh = l.regional ? l.titel.replace(/ — (?:erste Dosen|letzte Dosis|Auffrischung|Erstimpfung|Zweitimpfung|Drittimpfung).*$/, '') : l.titel
+  // „Infusion Obligater Leistungsinhalt - …": Die Überschrift endet, wo der Leistungsinhalt beginnt.
+  const roh = l.regional ? l.titel.replace(/ — (?:erste Dosen|letzte Dosis|Auffrischung|Erstimpfung|Zweitimpfung|Drittimpfung).*$/, '') : l.titel.split(/ (?:Obligater|Fakultativer) Leistungsinhalt\b/)[0]
   const kurz = roh.replace(/ nach der Gebührenordnungsposition (?=\d{5})/, ' ').replace(/ gemäß (?:Teil|Abschnitt|§|der Richtlinie|den Richtlinien) .*$/, '').replace(/\s*[-,–]\s*$/, '')
   return kurz.length > 130 ? `${kurz.slice(0, 130).replace(/\s+\S*$/, '')} …` : kurz
 }
@@ -216,6 +217,18 @@ const LOTSENSYNONYME: Record<string, string[]> = {
   quartalspauschale: ['versichertenpauschale'],
   videosprechstunde: ['videosprechstunde'],
   belastungsekg: ['belastungs'],
+  // „Blutdruck" meint die Langzeit-Blutdruckmessung, nicht jedes „Langzeit-…" (die Suche der Eingabe kennt beides).
+  blutdruck: ['blutdruckmessung'],
+  langzeitblutdruck: ['blutdruckmessung'],
+  blutdruckmessung: ['blutdruckmessung'],
+  // Wie eine Leistung erzählt wird: „Wunde genäht".
+  wunde: ['wundversorgung', 'wunde', 'wunden'],
+  genaeht: ['naht'],
+  vernaeht: ['naht'],
+  naehen: ['naht'],
+  wundnaht: ['naht', 'wundversorgung'],
+  gespritzt: ['injektion'],
+  geimpft: ['impfung'],
 }
 
 /**
@@ -367,6 +380,29 @@ function sucheThema(begriffe: readonly string[], unbekannte: number, region: str
   return bewertet.filter((b) => b.punkte >= bewertet[0].punkte * 0.6).map((b) => b.l)
 }
 
+/** Was die Wörter eines Satzes in den Daten treffen — für Fragen (`verstehe`) und für beschriebene Leistungen (`ziffernZuLeistung`). */
+function themensuche(text: string, region: string): { lagewoerter: string[]; sachwoerter: string[]; unbekannte: string[]; treffer: Legende[] } {
+  const w = wortschatz(region)
+  const inhaltswoerter = [...new Set(text.split(' ').filter((x) => !/^\d/.test(x) && !istFuellwort(x)))]
+  const lagewoerter = inhaltswoerter.filter((x) => LAGEWOERTER.test(x))
+  const sachwoerter = inhaltswoerter.filter((x) => !LAGEWOERTER.test(x))
+  const gedeutet = sachwoerter.map((x) => deute(x, w))
+  const begriffe = [...new Set(gedeutet.flat().filter((x) => !istFuellwort(x)))]
+  const unbekannte = sachwoerter.filter((_, i) => gedeutet[i].length === 0)
+  const benannt = [...new Set(sachwoerter.flatMap((x) => ALLTAGSNAMEN[entdopple(x)] ?? []))].flatMap((g) => legende(g, region) ?? [])
+  const gesucht = begriffe.length > 0 ? sucheThema(begriffe, unbekannte.length, region) : []
+  return { lagewoerter, sachwoerter, unbekannte, treffer: [...benannt, ...gesucht.filter((l) => !benannt.includes(l))] }
+}
+
+/**
+ * Die Ziffern, deren Überschrift zu einer frei beschriebenen Leistung passt („Hausbesuch“, „Wunde genäht“) —
+ * die passendste zuerst. `unbekannt`: Wörter der Beschreibung, die in den Daten nicht vorkommen.
+ */
+export function ziffernZuLeistung(beschreibung: string, region: string): { treffer: Legende[]; unbekannt: string[] } {
+  const { treffer, unbekannte, lagewoerter } = themensuche(normalisiere(beschreibung), region)
+  return { treffer, unbekannt: [...unbekannte, ...lagewoerter] }
+}
+
 export type Frageart =
   /** „Welche Ziffern kann ich bei diesem Patienten noch setzen?" — die Liste der Regelprüfung. */
   | 'patient'
@@ -419,16 +455,7 @@ export function verstehe(frage: string, lage: { region: string; patientGewaehlt:
   const unbekannteZiffern = genannt.filter((g) => !legende(g, region))
   if (genannt.length > 0) return { ...basis, art: da.length > 0 ? 'ziffer' : 'nichts', ziffern: da.slice(0, MAX_ZIFFERN), unbekannteZiffern }
 
-  const w = wortschatz(region)
-  const inhaltswoerter = [...new Set(text.split(' ').filter((x) => !/^\d/.test(x) && !istFuellwort(x)))]
-  const lagewoerter = inhaltswoerter.filter((x) => LAGEWOERTER.test(x))
-  const sachwoerter = inhaltswoerter.filter((x) => !LAGEWOERTER.test(x))
-  const gedeutet = sachwoerter.map((x) => deute(x, w))
-  const begriffe = [...new Set(gedeutet.flat().filter((x) => !istFuellwort(x)))]
-  const unbekannte = gedeutet.filter((x) => x.length === 0).length
-  const benannt = [...new Set(sachwoerter.flatMap((x) => ALLTAGSNAMEN[entdopple(x)] ?? []))].flatMap((g) => legende(g, region) ?? [])
-  const gesucht = begriffe.length > 0 ? sucheThema(begriffe, unbekannte, region) : []
-  const treffer = [...benannt, ...gesucht.filter((l) => !benannt.includes(l))]
+  const { lagewoerter, sachwoerter, unbekannte, treffer } = themensuche(text, region)
 
   let alter = altersbereiche(frage)
   // „in seinem Alter": das Alter des gewählten Patienten.
@@ -450,7 +477,7 @@ export function verstehe(frage: string, lage: { region: string; patientGewaehlt:
   if (sachwoerter.length === 0 && (/\b(?:ziffern|gops?|leistungen)\b/.test(text) || /\bwas (?:kann|koennte|geht|fehlt|darf|ist noch)\b.*\b(?:noch|patient\w*|ihm|ihr)\b/.test(text))) return { ...basis, art: 'patient', zumPatienten: true }
   // … sonst geht das Gespräch weiter: „Und wie oft?", „Muss ich dafür etwas dokumentieren?" meinen die Ziffer von eben.
   // Nennt die Frage aber ein Wort, das die Daten nicht kennen („Botox“), ist es ein neues Thema ohne Treffer.
-  for (const f of unbekannte > 0 ? [] : [...fruehere].reverse()) {
+  for (const f of unbekannte.length > 0 ? [] : [...fruehere].reverse()) {
     const v = verstehe(f, lage)
     if (v.art === 'ziffer') return { ...v, kombination, zumPatienten: v.zumPatienten || zumPatienten, nachfrage: true }
     if (v.art === 'lage' || v.art === 'patient') return { ...basis, art: 'lage', nachfrage: true }
