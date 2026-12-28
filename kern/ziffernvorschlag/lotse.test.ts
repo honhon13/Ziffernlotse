@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Hinweis } from '../kvabrechnung/typen'
-import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, ohneSprachmodell, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
+import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
 
 const kontext = (anders: Partial<Lotsenkontext> = {}): Lotsenkontext => ({
   tag: '2026-11-12',
@@ -288,6 +288,17 @@ describe('KI-Lotse: „Warum?“ an einem Hinweis der Prüfung', () => {
     expect(verwerfungsgrund('Aufgefallen: Die 03220 fehlt.\nWas die Regel prüft: Chroniker.', p.erlaubt)).not.toBeNull()
     expect(verwerfungsgrund('Dann rechnen Sie doch die 03999 ab.', p.erlaubt)).not.toBeNull()
     expect(verwerfungsgrund('Der Patient war in drei Quartalen da und hat eine gesicherte Dauerdiagnose, die 03220 fehlt aber noch.', p.erlaubt)).toBeNull()
+  })
+
+  it('streicht aus der Zusammenfassung des Modells, was die Praxis tun „muss“ — das sagen die Schritte des Programms', () => {
+    // So antwortete Gemma 4 E2B in der Probe: Der letzte Satz widerspricht „nur was erbracht und dokumentiert ist“.
+    const gemma = 'Das Programm hat festgestellt, dass die Chronikerpauschale fehlt, weil die Ziffer **03220** in diesem Quartal nicht abgerechnet wurde. Diese Pauschale ist wichtig, weil sie ein Zuschlag zur Versichertenpauschale ist. Sie müssen die fehlende Ziffer 03220 entsprechend eintragen.'
+    expect(ohneAufforderungen(gemma)).toBe('Das Programm hat festgestellt, dass die Chronikerpauschale fehlt, weil die Ziffer **03220** in diesem Quartal nicht abgerechnet wurde. Diese Pauschale ist wichtig, weil sie ein Zuschlag zur Versichertenpauschale ist.')
+    expect(ohneAufforderungen('Dies ist wichtig für die Abrechnung. Das Programm zeigt an, dass Sie die folgenden Schritte unternehmen müssen: 89111.')).toBe('Dies ist wichtig für die Abrechnung.')
+    expect(ohneAufforderungen('Tragen Sie die 03220 nach.')).toBe('')
+    // Was die Regel verlangt, darf stehen bleiben.
+    expect(ohneAufforderungen('Die Diagnose muss gesichert sein.')).toBe('Die Diagnose muss gesichert sein.')
+    expect(modell(warum()).system).toContain('keine Aufforderung')
   })
 
   it('kommt ohne Sprachmodell aus: Befund, Regel und Schritte stehen trotzdem da', () => {

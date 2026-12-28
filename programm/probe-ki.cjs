@@ -191,6 +191,21 @@ nachbau.listen(0, '127.0.0.1', () => {
       console.log('──── Antwort 2 ────\n' + zwei + '\n───────────────────')
       await bild('echt-nachgefragt')
       pruefe(!/<\|?channel|<\|think/i.test(zwei) && !/\b(the user|let me|draft)\b|Der (Benutzer|Nutzer) möchte|Entwurf der Antwort/i.test(zwei), 'auch die Nachfrage ohne Nachdenken')
+      // „Warum?“ an Hinweisen der Prüfung: Befund und Schritte kommen vom Programm, Gemma fasst nur zusammen.
+      await reiter('Prüfung')
+      await bis(`document.querySelectorAll('.zeile-h .warum').length > 0`, 'die Prüfung zeigt ihre Hinweise')
+      const zeilen = await js(`document.querySelectorAll('.zeile-h .warum').length`)
+      for (let i = 0; i < Math.min(zeilen, 3); i++) {
+        await js(`document.querySelectorAll('.zeile-h .warum')[${i}].click()`)
+        await warte(800)
+        const vorher = await js(`(document.getElementById('lotse-verlauf')?.innerText.match(/Antwort in/g) ?? []).length`)
+        await bis(`(document.getElementById('lotse-verlauf')?.innerText.match(/Antwort in/g) ?? []).length > ${vorher} || !!document.querySelector('#lotse .fehler') || !!document.querySelector('#lotse-verlauf .lotse-gesperrt')`, `Gemma fasst Hinweis ${i + 1} zusammen`, 600_000)
+        const warum = await js(`document.getElementById('lotse-verlauf')?.innerText ?? ''`)
+        console.log(`──── Warum ${i + 1} ────\n` + warum + '\n───────────────────')
+        pruefe(warum.includes('Aus den Daten des Programms') && /So (gehen Sie vor|nutzen Sie den Hinweis)/.test(warum), `Hinweis ${i + 1}: Befund und Schritte des Programms stehen da`)
+        pruefe(!/<\|?channel|<\|think/i.test(warum) && !/\b(the user|let me|draft)\b|Der (Benutzer|Nutzer) möchte/i.test(warum), `Hinweis ${i + 1}: kein Nachdenken des Modells`)
+        await bild(`echt-warum-${i + 1}`)
+      }
     }
     const reiter = (t) => js(`[...document.querySelectorAll('.seitenleiste .reiter')].find((b) => b.textContent.trim() === ${JSON.stringify(t)}).click()`)
 

@@ -1,6 +1,6 @@
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
 import type { Leistungstreffer, Leistungszuordnung } from '../../kern/ziffernvorschlag/leistungzuziffer'
-import { anlasstext, ohneSprachmodell, plane, preistext, verwerfungsgrund, vorgeschlageneInAntwort, type Anlass, type Anleitung, type Faktenkarte, type Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
+import { anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, verwerfungsgrund, vorgeschlageneInAntwort, type Anlass, type Anleitung, type Faktenkarte, type Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
 import type { Antwortstueck, KiStand } from './bruecke'
 import { h } from './dom'
 
@@ -441,8 +441,10 @@ function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null):
     if (b.anleitung) kasten.append(anleitungsteil(b.anleitung))
     if (b.hinweis) kasten.append(h('p', { class: 'fuss lotse-hinweis' }, b.hinweis))
     // Unter Karten und Schritten des Programms steht, was die KI dazu formuliert — als solches benannt.
-    if (b.anleitung && !b.ohneModell && (b.text.trim() !== '' || b.zustand === 'laeuft')) kasten.append(h('p', { class: 'lotse-herkunft lotse-ki' }, 'In einfachen Worten (von der KI formuliert)'))
-    kasten.append(...antworttext(vorweg ? b.text.split(/\n\n/).slice(1).join('\n\n') : b.text))
+    // Neben den Schritten des Programms sagt die KI nicht, was zu tun ist: Ihre Aufforderungen fallen weg.
+    const text = b.anleitung && !b.ohneModell ? ohneAufforderungen(b.text) : b.text
+    if (b.anleitung && !b.ohneModell && (text.trim() !== '' || b.zustand === 'laeuft')) kasten.append(h('p', { class: 'lotse-herkunft lotse-ki' }, 'In einfachen Worten (von der KI formuliert)'))
+    kasten.append(...antworttext(vorweg ? text.split(/\n\n/).slice(1).join('\n\n') : text))
     if (b.nachschlag.length > 0 && b.zustand !== 'laeuft') {
       kasten.append(h('details', { class: 'lotse-mehr lotse-nachschlag' }, h('summary', {}, `Was die Legende der ${b.nachschlag.map((x) => x.gop).join(' und der ')} verlangt`), faktenkarten(b.nachschlag, 'Aus dem hinterlegten EBM (nicht von der KI)')))
     }

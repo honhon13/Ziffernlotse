@@ -511,7 +511,7 @@ function warumanweisung(e: Hinweiserklaerung, kontext: Lotsenkontext): string {
       'Regeln:',
       '- Was aufgefallen ist und welche Regel gilt, hat das Programm festgestellt (unten). Erkläre es in einfachen, eigenen Sätzen: erst, was hier nicht zusammenpasst oder fehlt, dann, warum das für die Abrechnung wichtig ist.',
       '- Stütze dich NUR auf die Angaben unten. Nenne nur Ziffern, die unten stehen. Erfinde keine Ziffern, Zahlen, Fristen oder Regeln. Schreibe die Angaben nicht ab.',
-      '- Was zu tun ist, zeigt das Programm selbst als Schritte. Wiederhole die Schritte nicht.',
+      '- Was zu tun ist, zeigt das Programm selbst. Schreibe keine Aufforderung und keine Anweisung, also keinen Satz mit „Sie müssen“ oder „Sie sollten“.',
       '- Höchstens vier Sätze. Schreibe nur die fünfstelligen Ziffern fett (zwei Sternchen davor und dahinter). Keine Aufzählung, keine Überschrift, keine Quellenzeile.',
     ].join('\n'),
     [
@@ -562,6 +562,28 @@ function leistungsantwort(beschreibung: string, kontext: Lotsenkontext): Lotsenp
     .filter(Boolean)
     .join('\n\n')
   return { art: 'fertig', text, karten: [], uebernehmbar: [], leistung: zuordnung }
+}
+
+/** Sätze, mit denen das Modell der Praxis sagt, was sie tun soll. */
+const AUFFORDERUNG = /\bSie (?:müssen|sollten|sollen)\b|\b(?:müssen|sollten|sollen) Sie\b|\b(?:tragen|prüfen|entfernen|streichen|rechnen|ergänzen|korrigieren|löschen) Sie\b|\b(?:ein|nach)zutragen\b|\bSchritte?n?\b/i
+
+/**
+ * Die Zusammenfassung des Modells zu einem Hinweis, ohne ihre Aufforderungen.
+ * Was zu tun ist, sagt das Programm in seinen Schritten — dort steht immer
+ * „erbracht und dokumentiert“ dabei. Ein „Sie müssen die Ziffer eintragen“ des
+ * Modells daneben würde dem widersprechen; solche Sätze fallen weg.
+ */
+export function ohneAufforderungen(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((absatz) =>
+      absatz
+        .split(/(?<=[.!?])\s+/)
+        .filter((satz) => !AUFFORDERUNG.test(satz))
+        .join(' '),
+    )
+    .filter((absatz) => absatz.trim() !== '')
+    .join('\n\n')
 }
 
 /**
