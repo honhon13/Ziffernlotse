@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
+import type { Hinweis } from '../kvabrechnung/typen'
+import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
 
 const kontext = (anders: Partial<Lotsenkontext> = {}): Lotsenkontext => ({
   tag: '2026-11-12',
@@ -245,5 +246,139 @@ describe('KI-Lotse: keine erfundenen Ziffern', () => {
     expect(p.erlaubt).toContain('03230')
     expect(unbelegteZiffern('Die **03230** verlangt mindestens 10 Minuten.', p.erlaubt)).toEqual([])
     expect(unbelegteZiffern('Dafür gibt es die **03235**.', p.erlaubt)).toEqual(['03235'])
+  })
+})
+
+const hinweis = (anders: Partial<Hinweis> = {}): Hinweis => ({ schluessel: 'CHRONIKER_FEHLT|4711|2027-1|03220', regel: 'CHRONIKER_FEHLT', patientennummer: '4711', quartal: '2027-1', gop: '03220', punkte: 130, angaben: {}, tage: ['2027-01-11'], tagbezug: 'eintragen', ...anders })
+const pruefung = (anders: Partial<Lotsenkontext> = {}): Lotsenkontext => ({ tag: '2027-01-12', region: 'kvwl', patient: null, auswahl: [], vorschlaege: [], pruefzeit: null, ort: 'pruefung', software: 'InterARZT', ...anders })
+const warum = (h: Hinweis = hinweis(), k: Lotsenkontext = pruefung()): Lotsenplan => {
+  const anlass = { art: 'warum' as const, hinweis: h }
+  return plane(k, [{ rolle: 'nutzer', text: anlasstext(anlass, k) }], anlass)
+}
+
+describe('KI-Lotse: „Warum?“ an einem Hinweis der Prüfung', () => {
+  it('stellt die Frage mit dem Titel der Regel und der Ziffer', () => {
+    expect(anlasstext({ art: 'warum', hinweis: hinweis() }, pruefung())).toBe('Warum meldet die Prüfung „Chronikerpauschale fehlt“ bei der 03220, und was ist zu tun?')
+  })
+
+  it('legt Befund, Regel und Fundstelle als Karte vor und die Schritte als Anleitung — beides vom Programm', () => {
+    const p = modell(warum())
+    expect(p.karten).toHaveLength(1)
+    expect(p.karten[0].zeilen.map((z) => z.name)).toEqual(['Aufgefallen', 'Die Regel', 'Fundstelle'])
+    expect(p.anleitung?.titel).toBe('So gehen Sie vor')
+    expect(p.anleitung?.schritte[0]).toMatch(/^In der Akte nachsehen/)
+    expect(p.anleitung?.schritte[1]).toContain('in InterARZT am 11.01.2027 nachtragen')
+    expect(p.nachschlag?.map((k) => k.gop)).toEqual(['03220'])
+  })
+
+  it('gibt dem Modell nur den Hinweis zu lesen — keine Patientennummer, kein Name, keine Schritte', () => {
+    const p = modell(warum())
+    expect(p.system).toContain('Hinweis der Prüfung: Chronikerpauschale fehlt')
+    expect(p.system).toContain('Aufgefallen: ')
+    expect(p.system).toContain('Was die Regel prüft: ')
+    expect(p.system).not.toContain('4711')
+    expect(p.system).not.toContain('InterARZT')
+    expect(p.system.length).toBeLessThan(2500)
+    expect(p.nachrichten).toHaveLength(1)
+    expect(p.erlaubt).toContain('03220')
+  })
+
+  it('verwirft eine Antwort, die den Hinweis nur abschreibt oder eine fremde Ziffer nennt', () => {
+    const p = modell(warum())
+    expect(verwerfungsgrund('Aufgefallen: Die 03220 fehlt.\nWas die Regel prüft: Chroniker.', p.erlaubt)).not.toBeNull()
+    expect(verwerfungsgrund('Dann rechnen Sie doch die 03999 ab.', p.erlaubt)).not.toBeNull()
+    expect(verwerfungsgrund('Der Patient war in drei Quartalen da und hat eine gesicherte Dauerdiagnose, die 03220 fehlt aber noch.', p.erlaubt)).toBeNull()
+  })
+
+  it('streicht aus der Zusammenfassung des Modells, was die Praxis tun „muss“ — das sagen die Schritte des Programms', () => {
+    // So antwortete Gemma 4 E2B in der Probe: Der letzte Satz widerspricht „nur was erbracht und dokumentiert ist“.
+    const gemma = 'Das Programm hat festgestellt, dass die Chronikerpauschale fehlt, weil die Ziffer **03220** in diesem Quartal nicht abgerechnet wurde. Diese Pauschale ist wichtig, weil sie ein Zuschlag zur Versichertenpauschale ist. Sie müssen die fehlende Ziffer 03220 entsprechend eintragen.'
+    expect(ohneAufforderungen(gemma)).toBe('Das Programm hat festgestellt, dass die Chronikerpauschale fehlt, weil die Ziffer **03220** in diesem Quartal nicht abgerechnet wurde. Diese Pauschale ist wichtig, weil sie ein Zuschlag zur Versichertenpauschale ist.')
+    expect(ohneAufforderungen('Dies ist wichtig für die Abrechnung. Das Programm zeigt an, dass Sie die folgenden Schritte unternehmen müssen: 89111.')).toBe('Dies ist wichtig für die Abrechnung.')
+    expect(ohneAufforderungen('Tragen Sie die 03220 nach.')).toBe('')
+    // Was die Regel verlangt, darf stehen bleiben.
+    expect(ohneAufforderungen('Die Diagnose muss gesichert sein.')).toBe('Die Diagnose muss gesichert sein.')
+    expect(modell(warum()).system).toContain('keine Aufforderung')
+  })
+
+  it('kommt ohne Sprachmodell aus: Befund, Regel und Schritte stehen trotzdem da', () => {
+    const p = fertig(ohneSprachmodell(warum()))
+    expect(p.karten).toHaveLength(1)
+    expect(p.anleitung?.schritte.length).toBeGreaterThanOrEqual(3)
+    expect(p.text).toContain('Sprachmodell')
+    expect(p.uebernehmbar).toEqual([])
+  })
+
+  it('nennt bei einem Ausschluss beide Ziffern zum Nachschlagen', () => {
+    const p = modell(warum(hinweis({ regel: 'GERIATRIE_NEBEN_DEMENZTEST', gop: '03360', angaben: { neben: '03242' }, tagbezug: 'ziffer' })))
+    expect(p.nachschlag?.map((k) => k.gop)).toEqual(['03360', '03242'])
+    expect(p.erlaubt).toEqual(expect.arrayContaining(['03360', '03242']))
+  })
+
+  it('eine Regel, die es nicht mehr gibt, beantwortet das Programm selbst', () => {
+    expect(fertig(warum(hinweis({ regel: 'GIBT_ES_NICHT' }))).text).toContain('Regel')
+  })
+
+  it('in der Prüfung gibt es keinen gewählten Patienten — das sagt der Lotse, statt zu raten', () => {
+    const p = fertig(frage('Was geht bei diesem Patienten noch?', pruefung()))
+    expect(p.text).toContain('Zifferneingabe')
+    // Ziffernfragen gehen dort wie überall.
+    expect(frage('Was ist die Palliativziffer?', pruefung()).karten.map((k) => k.gop)).toContain('03370')
+  })
+})
+
+describe('KI-Lotse: von der Leistung zur Ziffer', () => {
+  const leistung = (text: string, k: Lotsenkontext = kontext({ tag: '2027-01-12' })): Lotsenplan => plane(k, [{ rolle: 'nutzer', text }], { art: 'leistung', text })
+
+  it('ordnet eine Beschreibung ohne Sprachmodell zu und sagt, woher die Ziffern kommen', () => {
+    const p = fertig(leistung('Hausbesuch, 20 Minuten Gespräch, Wundversorgung'))
+    expect(p.leistung?.teile.map((t) => t.treffer[0]?.gop)).toEqual(['01410', '03230', '02300'])
+    expect(p.text).toContain('**01410**, 2 × **03230**, **02300**')
+    expect(p.text).toContain('erbracht und in der Akte dokumentiert')
+    expect(p.text).toContain('Quelle: EBM 1/2027')
+    // Übernommen wird nur über die Knöpfe an den Treffern — nichts von selbst.
+    expect(p.uebernehmbar).toEqual([])
+  })
+
+  it('erkennt eine Beschreibung auch im Fragefeld', () => {
+    expect(fertig(frage('Hausbesuch, 20 Minuten Gespräch, Wundversorgung', kontext({ tag: '2027-01-12' }))).leistung?.teile).toHaveLength(3)
+    expect(frage('Was ist die Palliativziffer?').art === 'fertig' && fertig(frage('Was ist die Palliativziffer?')).leistung).toBeFalsy()
+  })
+
+  it('nennt offen, was sich nicht zuordnen ließ', () => {
+    const p = fertig(leistung('Hausbesuch, Botox'))
+    expect(p.text).toContain('Nicht zugeordnet: „Botox“')
+    // Passt gar nichts, gibt es auch keine Trefferliste — nur den Satz dazu.
+    const nichts = fertig(leistung('Botox, Zaubertrank'))
+    expect(nichts.leistung).toBeUndefined()
+    expect(nichts.text).toContain('keine Ziffer')
+  })
+
+  it('berücksichtigt, was heute schon dasteht und was in der Auswahl ist', () => {
+    const p = fertig(leistung('Demenztest', kontext({ tag: '2027-01-12', auswahl: [{ gop: '03360', titel: '' }] })))
+    expect(p.leistung?.ausschluesse[0]).toContain('03360')
+  })
+
+  it('verspricht im Reiter Prüfung keinen Klick in die Auswahl', () => {
+    expect(fertig(leistung('Hausbesuch', pruefung())).text).not.toContain('Ein Klick')
+    expect(fertig(leistung('Hausbesuch')).text).toContain('Ein Klick')
+  })
+})
+
+describe('KI-Lotse: ohne geladenes Sprachmodell', () => {
+  it('lässt fertige Antworten, wie sie sind', () => {
+    const p = frage('Was ist die Palliativziffer?')
+    expect(ohneSprachmodell(p)).toBe(p)
+  })
+
+  it('zeigt zu einer Ziffernfrage die Karten und sagt, wofür es das Modell braucht', () => {
+    const p = fertig(ohneSprachmodell(modell(frage('Wie viele Minuten braucht das problemorientierte Gespräch?'))))
+    expect(p.karten.map((k) => k.gop)).toContain('03230')
+    expect(p.text).toContain('Sprachmodell')
+  })
+
+  it('sagt bei einer Frage zur Lage, was auch ohne Modell geht', () => {
+    const p = fertig(ohneSprachmodell(modell(frage('Wie stehe ich bei den Prüfzeiten da?'))))
+    expect(p.text).toContain('Ohne Modell beantwortet er')
   })
 })

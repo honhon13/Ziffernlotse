@@ -37,7 +37,9 @@ import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
 import { aerztekarte, angemeldeterArzt, arztAusKonto, lanrleisteElement, ladeAerzte, quelle as aerztequelle, vergissEntwuerfe } from './aerzte'
 import { zeigeNeuerungen } from './neuerungen'
 import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
-import { REGIONSREGELN, giltFuer, region } from '../../kern/produkt/regionen'
+import { REGIONSREGELN, giltFuer, praxissoftware, region } from '../../kern/produkt/regionen'
+import type { Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
+import { erklaerterHinweis, frageWarum, lotseOffen, lotsenspalte, schalteLotse } from './lotse'
 
 /**
  * Oberfläche des Programms „Ziffernlotse".
@@ -423,14 +425,13 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
       }),
     ],
   }),
-  pruefung: () => ({
-    abschnitte: [
-      seitentitel('pruefung'),
-      zustand.migration ? migrationshinweis() : null,
-      paketkarte(),
-      ergebnis(),
-    ],
-  }),
+  pruefung: () => {
+    const kopf = [seitentitel('pruefung'), zustand.migration ? migrationshinweis() : null]
+    const inhalt = [paketkarte(), ergebnis()]
+    // Mit offenem KI-Lotsen: links die Liste, rechts der Lotse. Ist das Patientenfenster offen, steht er dort.
+    const spalte = zustand.patient ? null : pruefspalte()
+    return { abschnitte: spalte ? [...kopf, h('div', { class: 'lotse-raster' }, h('div', { class: 'lotse-links' }, ...inhalt), spalte)] : [...kopf, ...inhalt] }
+  },
   vorhaltepauschale: () => ({
     abschnitte: [
       seitentitel('vorhaltepauschale'),
@@ -599,6 +600,44 @@ function paketkarte(): HTMLElement | null {
   return karte
 }
 
+// ── KI-Lotse in der Prüfung: „Warum?“ an jedem Hinweis ───────────────────────
+
+const PRUEF_BEZUG = 'pruefung'
+
+/** Die Lage für den KI-Lotsen in der Prüfung: kein Patient, keine Auswahl — nur Bezirk, Tag und der Name der Praxissoftware. */
+function pruefkontext(): Lotsenkontext {
+  const profil = einstellungen.werte.profil
+  return { tag: new Date().toISOString().slice(0, 10), region: profil.region, patient: null, auswahl: [], vorschlaege: [], pruefzeit: null, ort: 'pruefung', software: praxissoftware(profil.praxissoftware)?.name ?? '' }
+}
+
+/** Die Spalte des KI-Lotsen neben der Prüfung — `null`, solange er zu ist. */
+function pruefspalte(): HTMLElement | null {
+  if (!lotseOffen()) return null
+  const wer = zustand.patient && zustand.bestand ? namenstext(zustand.bestand.namen.get(zustand.patient)) || `Patientennummer ${zustand.patient}` : null
+  return lotsenspalte(pruefkontext(), PRUEF_BEZUG, `Prüfung ${zustand.gewaehlt.map(quartalAlsText).join(', ')}${wer ? ` · ${wer}` : ''}`, null)
+}
+
+/**
+ * „Warum?“ an einer Hinweiszeile: Der KI-Lotse zeigt, was aufgefallen ist, welche Regel gilt und wie man es
+ * behebt. An das Sprachmodell gehen dabei nur Regel, Ziffer und Zählwerte — kein Name, keine Nummer, kein Tag.
+ */
+function warumknopf(z: Zeile): HTMLElement {
+  const erklaert = erklaerterHinweis() === z.hinweis.schluessel
+  return h(
+    'button',
+    {
+      class: `warum${erklaert ? ' erklaert' : ''}`,
+      title: `Warum meldet die Prüfung das? Der KI-Lotse erklärt den Hinweis zur ${z.hinweis.gop} und wie er zu beheben ist.`,
+      'aria-label': `Warum? Hinweis zur ${z.hinweis.gop} erklären`,
+      click: (e) => {
+        e.stopPropagation()
+        frageWarum(z.hinweis, pruefkontext(), PRUEF_BEZUG)
+      },
+    },
+    erklaert ? '✦ Erklärt' : '✦ Warum?'
+  )
+}
+
 function ergebnis(): HTMLElement | null {
   if (!zustand.bestand || zustand.gewaehlt.length === 0) return null
   const alle = zeilen()
@@ -712,7 +751,12 @@ function ergebnis(): HTMLElement | null {
         h('button', { class: 'menuepunkt', id: 'als-csv', click: () => { schliesseMenues(); speichereCsv() } }, 'Als CSV speichern'),
         h('button', { class: 'menuepunkt', id: 'drucken', click: () => { schliesseMenues(); drucke() } }, 'Drucken')
       ),
-      h('span', { class: 'gliederung', role: 'group', 'aria-label': 'Gliederung der Liste' }, gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient'))
+      h('span', { class: 'gliederung', role: 'group', 'aria-label': 'Gliederung der Liste' }, gliederung('regel', 'Nach Regel'), gliederung('patient', 'Nach Patient')),
+      h(
+        'button',
+        { id: 'pruef-lotse', class: lotseOffen() ? 'knopf lotse-an' : 'knopf', 'aria-pressed': String(lotseOffen()), title: 'Der KI-Lotse erklärt Hinweise („Warum?“ an jeder Zeile) und beantwortet Fragen zu Ziffern.', click: () => schalteLotse() },
+        lotseOffen() ? '✦ KI-Lotse schließen' : '✦ KI-Lotse'
+      )
     )
   )
 
@@ -782,7 +826,7 @@ function ergebnis(): HTMLElement | null {
           ...gezeigt.map((z) =>
             h(
               'div',
-              { class: `zeile-h${z.erledigt ? ' erledigt' : ''}` },
+              { class: `zeile-h${z.erledigt ? ' erledigt' : ''}${erklaerterHinweis() === z.hinweis.schluessel ? ' erklaert' : ''}` },
               h('input', {
                 type: 'checkbox',
                 checked: z.erledigt,
@@ -803,7 +847,8 @@ function ergebnis(): HTMLElement | null {
                 gemeinsam ? null : h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)),
                 wann(z.hinweis)
               ),
-              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', einQuartal ? null : h('small', {}, quartalAlsText(z.hinweis.quartal)))
+              h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', einQuartal ? null : h('small', {}, quartalAlsText(z.hinweis.quartal))),
+              warumknopf(z)
             )
           )
         )
@@ -1240,7 +1285,7 @@ function hinweiszeile(z: Zeile, mitRegel: boolean): HTMLElement {
   const r = regel(z.hinweis.regel)
   return h(
     'div',
-    { class: `zeile-h${z.erledigt ? ' erledigt' : ''}` },
+    { class: `zeile-h${z.erledigt ? ' erledigt' : ''}${erklaerterHinweis() === z.hinweis.schluessel ? ' erklaert' : ''}` },
     h('input', {
       type: 'checkbox',
       checked: z.erledigt,
@@ -1253,7 +1298,8 @@ function hinweiszeile(z: Zeile, mitRegel: boolean): HTMLElement {
     }),
     zifferknopf(z.hinweis.gop, z.kategorie),
     h('span', {}, mitRegel && h('span', { class: 'person' }, r?.titel ?? z.hinweis.regel), h('span', { class: 'text' }, hinweistext(z.hinweis.regel, z.hinweis.gop, z.hinweis.angaben)), wann(z.hinweis)),
-    h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', h('small', {}, quartalAlsText(z.hinweis.quartal)))
+    h('span', { class: 'geld' }, z.cent > 0 ? euro(z.cent) : '', h('small', {}, quartalAlsText(z.hinweis.quartal))),
+    warumknopf(z)
   )
 }
 
@@ -1343,7 +1389,12 @@ function patientenfenster(): HTMLDialogElement | null {
     if (zs.length === 0) continue
     inhalt.append(h('section', { class: 'gruppe' }, h('header', { class: k }, h('div', { class: 'zeile' }, h('h3', {}, `${KATEGORIE_UEBERSCHRIFT[k]} (${zs.length})`))), h('div', { class: 'zeilen' }, ...zs.map((z) => hinweiszeile(z, true)))))
   }
-  fenster.append(inhalt)
+  // Mit offenem KI-Lotsen steht er rechts neben den Hinweisen der Person — „Warum?“ wirkt so auch hier.
+  const spalte = pruefspalte()
+  if (spalte) {
+    fenster.classList.add('mit-lotse')
+    fenster.append(h('div', { class: 'patient-raster' }, inhalt, spalte))
+  } else fenster.append(inhalt)
 
   const geheZu = (ziel: string | null) => () => {
     if (ziel) oeffnePatient(ziel)

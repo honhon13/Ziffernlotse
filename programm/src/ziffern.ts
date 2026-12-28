@@ -769,7 +769,7 @@ function vorschlagsliste(): HTMLElement | null {
             title: `Den Vorschlag ${v.gop} vom KI-Lotsen erklären lassen`,
             click: () => {
               const k = aktuellerKontext
-              if (k) erklaere(v.gop, k)
+              if (k) erklaere(v.gop, k, `${z.patient ?? ''}|${z.tag}`)
             },
           },
           erklaert === v.gop ? '✦ Erklärt' : '✦ Erklären'
@@ -1208,8 +1208,9 @@ export function ziffernansicht(
   aktuellerKontext = lotsenkontext(bild, grenze, heute)
   const bezugstext = `${z.patient ? personenname(z.patient) : 'kein Patient gewählt'} · ${datum(z.tag, true)}`
   const spalte = lotsenspalte(aktuellerKontext, `${z.patient ?? ''}|${z.tag}`, bezugstext, {
-    inAuswahl: (gop) => {
-      fuegeHinzu(gop)
+    inAuswahl: (gop, anzahl = 1) => {
+      // Mehrfach (aus genannten Minuten): so oft, wie die Auswahlprüfung es zulässt.
+      for (let i = 0; i < anzahl && fuegeHinzu(gop); i++);
       neuZeichnen()
     },
   })
