@@ -59,6 +59,26 @@ const abbruch = (text: string): never => {
   process.exit(1)
 }
 
+/**
+ * Holt eine Adresse der KBV. Ein Verbindungsfehler (Zeitüberschreitung, abgebrochene
+ * Verbindung) wird bis zu viermal mit wachsender Pause wiederholt: Am 28.12.2026 kam
+ * vom GitHub-Rechner einmal keine Verbindung zustande, tags zuvor viermal problemlos.
+ * Eine Antwort der KBV, auch eine mit Fehlerstatus, wird nicht wiederholt.
+ */
+async function hole(adresse: string): Promise<Response> {
+  const pausen = [5, 20, 60, 120]
+  for (let versuch = 0; ; versuch++) {
+    try {
+      return await fetch(adresse, { headers: KENNUNG })
+    } catch (fehler) {
+      const grund = fehler instanceof Error ? ((fehler.cause as Error | undefined)?.message ?? fehler.message) : String(fehler)
+      if (versuch >= pausen.length) return abbruch(`Die KBV ist nicht erreichbar (${versuch + 1} Versuche): ${grund}. Der Lauf kann ohne Änderung neu gestartet werden.`)
+      console.log(`Keine Verbindung zur KBV (${grund}). Nächster Versuch in ${pausen[versuch]} s.`)
+      await new Promise((weiter) => setTimeout(weiter, pausen[versuch] * 1000))
+    }
+  }
+}
+
 const hinterlegt = (datei: string) => readFileSync(datei, 'utf8')
 const lies = (text: string, name: string) => new RegExp(`export const ${name} = "([^"]+)"`).exec(text)?.[1] ?? ''
 const zeilenzahl = (text: string) => text.split('\n').filter((z) => z.startsWith('  [')).length
@@ -73,7 +93,7 @@ async function hauptprogramm() {
   // 1. Was bietet die KBV an?
   const seite = process.env.EBM_SEITE_DATEI
     ? readFileSync(process.env.EBM_SEITE_DATEI, 'utf8')
-    : await fetch(KBV_EBM_SEITE, { headers: KENNUNG }).then((a) => (a.ok ? a.text() : abbruch(`Die KBV-Seite antwortet mit ${a.status}.`)))
+    : await hole(KBV_EBM_SEITE).then((a) => (a.ok ? a.text() : abbruch(`Die KBV-Seite antwortet mit ${a.status}.`)))
   const fassung = leseKbvFassung(seite) ?? abbruch('Auf der KBV-Seite steht kein Link auf die aktuelle Gesamtfassung — die Seite hat sich geändert.')
   console.log(`Bei der KBV: EBM ${fassung.stand} (${fassung.pdf}).`)
 
@@ -86,7 +106,7 @@ async function hauptprogramm() {
   const text = join(ordner, 'ebm.txt')
   if (process.env.EBM_PDF_DATEI) copyFileSync(process.env.EBM_PDF_DATEI, pdf)
   else {
-    const antwort = await fetch(fassung.pdf, { headers: KENNUNG })
+    const antwort = await hole(fassung.pdf)
     if (!antwort.ok) abbruch(`Das PDF antwortet mit ${antwort.status}.`)
     const inhalt = Buffer.from(await antwort.arrayBuffer())
     if (inhalt.subarray(0, 5).toString() !== '%PDF-') abbruch('Was unter der Adresse liegt, ist kein PDF.')
