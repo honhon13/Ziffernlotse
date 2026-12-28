@@ -1,0 +1,50 @@
+# Startet den Mac-Teil von „Ziffernlotse bauen" neu, wenn GitHub dafür keinen
+# Rechner zugeteilt hat.
+#
+# ── Warum ───────────────────────────────────────────────────────────────────
+# GitHub hat zeitweise zu wenige Apple-Silicon-Rechner. Der Mac-Teil wartet dann
+# 15 Minuten und wird mit „The job was not acquired by Runner of type hosted"
+# abgebrochen (27. und 28.12.2026 mehrmals, mit macos-latest wie mit macos-15).
+# Am Programm liegt das nicht, und Windows ist dann schon fertig gebaut.
+#
+# ── Was er tut ──────────────────────────────────────────────────────────────
+# Nach jedem gescheiterten Lauf von „Ziffernlotse bauen" schaut er nach, ob ein
+# Bau-Teil abgebrochen wurde, ohne je einen Rechner bekommen zu haben. Nur dann
+# startet er die gescheiterten Teile desselben Laufs neu (wie der Knopf „Re-run
+# failed jobs"): Der fertige Windows-Bau bleibt, die Versionsnummer auch.
+# Höchstens fünf Neustarts je Lauf. Wartezeit ohne Rechner kostet keine Minuten.
+# Ein echter Fehler im Bau wird nicht wiederholt.
+
+name: Ziffernlotse bauen – Neustart ohne Rechner
+
+on:
+  workflow_run:
+    workflows: ['Ziffernlotse bauen']
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  nochmal:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAUF: ${{ github.event.workflow_run.id }}
+      VERSUCH: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Gescheiterte Teile neu starten, wenn kein Rechner zugeteilt wurde
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LAUF/attempts/$VERSUCH/jobs?per_page=100" > teile.json
+          jq -r '.jobs[] | [.name, .conclusion, (.runner_name // "")] | @tsv' teile.json
+          # Ohne Rechner: abgebrochen, kein Rechnername. Echter Fehler: irgendein Teil „failure".
+          ohne_rechner=$(jq '[.jobs[] | select(.name | startswith("bauen")) | select(.conclusion == "cancelled" and ((.runner_name // "") == ""))] | length' teile.json)
+          echte_fehler=$(jq '[.jobs[] | select(.conclusion == "failure")] | length' teile.json)
+          if [ "$ohne_rechner" -gt 0 ] && [ "$echte_fehler" -eq 0 ]; then
+            echo "Versuch $VERSUCH: $ohne_rechner Bau-Teil(e) ohne Rechner. Starte die gescheiterten Teile neu." | tee -a "$GITHUB_STEP_SUMMARY"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$LAUF/rerun-failed-jobs"
+          else
+            echo "Kein Neustart: Der Lauf ist nicht an einem fehlenden Rechner gescheitert." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
