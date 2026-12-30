@@ -26,11 +26,11 @@ import { richteMeldungEin } from './meldung'
 import { k as konto, ladeKonto, maskeZeigen, richteAutoSperreEin, sperreJetzt, willkommensmaske } from './konto'
 import { dateiuploadAnsicht, paketdatum, uploadkarte, vergissVergleich } from './dateiupload'
 import type { Paketstand } from './bruecke'
-import { ladeZiffern, ziffernansicht } from './ziffern'
+import { bereitePatientVor, heutigerTag, ladeZiffern, ziffernansicht } from './ziffern'
 import { vorhalteansicht } from './vorhaltepauschale'
-import { pruefzeitansicht, waehlePruefzeiten } from './pruefzeiten'
-import { faelligansicht } from './faellig'
-import { bilanzansicht, vergissBilanz } from './bilanz'
+import { pruefzeitansicht, pruefzeitFuerLotse, waehlePruefzeiten } from './pruefzeiten'
+import { faelligansicht, faelligFuerLotse } from './faellig'
+import { bilanzansicht, bilanzFuerLotse, vergissBilanz } from './bilanz'
 import { menue, schliesseMenues } from './menue'
 import { aerzteIm } from '../../kern/kvabrechnung/pruefzeiten'
 import { LANR_REITER } from '../../kern/kvabrechnung/arztnummer'
@@ -39,7 +39,7 @@ import { zeigeNeuerungen } from './neuerungen'
 import { NEUERUNGEN, neuerungenBeimStart, type Neuerung } from '../../kern/produkt/neuerungen'
 import { REGIONSREGELN, giltFuer, praxissoftware, region } from '../../kern/produkt/regionen'
 import type { Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
-import { erklaerterHinweis, frageWarum, lotseOffen, lotsenspalte, schalteLotse } from './lotse'
+import { erklaerterHinweis, frageWarum, lotseOffen, lotsenspalte, schalteLotse, type Praxisquelle } from './lotse'
 
 /**
  * Oberfläche des Programms „Ziffernlotse".
@@ -483,10 +483,16 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
     ],
   }),
   ziffern: () =>
-    ziffernansicht(zustand.bestand, zustand.aktiv, einstellungen.werte.profil, (quartal, lanr) => {
-      waehlePruefzeiten(quartal, lanr)
-      wechsle('pruefzeiten')
-    }),
+    ziffernansicht(
+      zustand.bestand,
+      zustand.aktiv,
+      einstellungen.werte.profil,
+      (quartal, lanr) => {
+        waehlePruefzeiten(quartal, lanr)
+        wechsle('pruefzeiten')
+      },
+      PRAXISQUELLE
+    ),
   bilanz: () => ({
     abschnitte: [seitentitel('bilanz'), ...bilanzansicht({ tarifId: lizenz.stand?.tarif ?? null, zeichne, zumUpload: () => wechsle('dateiupload'), zurPruefung: () => wechsle('pruefung') })],
   }),
@@ -610,11 +616,32 @@ function pruefkontext(): Lotsenkontext {
   return { tag: new Date().toISOString().slice(0, 10), region: profil.region, patient: null, auswahl: [], vorschlaege: [], pruefzeit: null, ort: 'pruefung', software: praxissoftware(profil.praxissoftware)?.name ?? '' }
 }
 
+/**
+ * Die Verbindung des KI-Lotsen zu den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“ — für Fragen zur
+ * eigenen Praxis. Jede Zahl kommt aus der Rechnung des Reiters selbst (`…FuerLotse`), nichts wird hier neu gerechnet.
+ */
+const PRAXISQUELLE: Praxisquelle = {
+  hole: async (thema) => {
+    if (thema === 'pruefzeit') return { pruefzeit: pruefzeitFuerLotse(zustand.bestand, zustand.aktiv !== null) }
+    if (thema === 'faellig') {
+      return { faellig: await faelligFuerLotse({ bestand: zustand.bestand, paket: zustand.aktiv, profil: einstellungen.werte.profil, ausgeblendet: zustand.stand?.faelligAus ?? [], zeichne }) }
+    }
+    return { bilanz: await bilanzFuerLotse(lizenz.stand?.tarif ?? null) }
+  },
+  zumReiter: (reiter) => wechsle(reiter),
+  name: (nummer) => (zustand.bestand ? namenstext(zustand.bestand.namen.get(nummer)) : ''),
+  oeffnePatient: (nummer) => {
+    bereitePatientVor(nummer, heutigerTag())
+    if (zustand.ansicht === 'ziffern') zeichne()
+    else wechsle('ziffern')
+  },
+}
+
 /** Die Spalte des KI-Lotsen neben der Prüfung — `null`, solange er zu ist. */
 function pruefspalte(): HTMLElement | null {
   if (!lotseOffen()) return null
   const wer = zustand.patient && zustand.bestand ? namenstext(zustand.bestand.namen.get(zustand.patient)) || `Patientennummer ${zustand.patient}` : null
-  return lotsenspalte(pruefkontext(), PRUEF_BEZUG, `Prüfung ${zustand.gewaehlt.map(quartalAlsText).join(', ')}${wer ? ` · ${wer}` : ''}`, null)
+  return lotsenspalte(pruefkontext(), PRUEF_BEZUG, `Prüfung ${zustand.gewaehlt.map(quartalAlsText).join(', ')}${wer ? ` · ${wer}` : ''}`, null, PRAXISQUELLE)
 }
 
 /**

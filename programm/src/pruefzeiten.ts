@@ -13,6 +13,7 @@ import { arztAusKonto, quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 import { leerkarte } from './menue'
 import { gemerktesQuartal, merkeQuartal, quartalsknoepfe } from './quartalswahl'
+import type { Praxispruefzeit } from '../../kern/ziffernvorschlag/praxisfragen'
 
 /**
  * Reiter „Prüfzeiten GKV": Tages- und Quartalsprofil der Plausibilitäts-
@@ -184,35 +185,11 @@ function auswahl(id: string, beschriftung: string, wert: string, optionen: [stri
   return h('label', { class: 'pz-filter' }, h('span', {}, beschriftung), feld)
 }
 
-export function pruefzeitansicht({
-  bestand,
-  aktiv,
-  zeichne,
-  zumUpload,
-  zuDenAerzten,
-  hinweise = [],
-  region = 'kvwl',
-  zurPruefung,
-}: {
-  bestand: Gesamtbestand | null
-  aktiv: boolean
-  zeichne: () => void
-  zumUpload: () => void
-  /** Der Versorgungsauftrag steht je Arzt in den Einstellungen. */
-  zuDenAerzten: () => void
-  /** Offene (nicht abgehakte) Hinweise der Prüfung — für die Markierungen im Kalender. */
-  hinweise?: readonly Hinweis[]
-  /** KV-Bezirk — bestimmt die Feiertage. */
-  region?: string
-  /** Öffnet einen Patienten im Reiter „Prüfung". */
-  zurPruefung?: (patientennummer: string) => void
-}): HTMLElement[] {
-  if (!aktiv || !bestand || bestand.quartale.length === 0) {
-    return [
-      leerkarte('pz-ohne-version', 'Die Prüfzeiten werden aus der aktiven Version eines CON-Pakets berechnet.', zumUpload),
-    ]
-  }
-
+/**
+ * Der Stand, den der Reiter zeigt: Quartal, Arzt, Grenzen, Profil, Hochrechnung — aus den Filtern des Reiters.
+ * Der KI-Lotse fragt denselben Stand ab (`pruefzeitFuerLotse`), damit seine Antwort mit dem Reiter übereinstimmt.
+ */
+function berechne(bestand: Gesamtbestand) {
   const quartale = [...bestand.quartale].sort()
   // Was in einem anderen Reiter gewählt wurde, gilt auch hier.
   const gemerkt = gemerktesQuartal(quartale)
@@ -250,6 +227,57 @@ export function pruefzeitansicht({
   const heute = heuteInBerlin()
   const laufendes = quartalVonDatum(heute)
   const hoch = hochrechnungFuer(stand, heute)
+  return { quartale, quartal, mitLogin, aerzte, lanr, arztname, grenzen, umfangtext, stand, ergebnis, heute, laufendes, hoch }
+}
+
+/** Für den KI-Lotsen („Wie viele Prüfzeit-Stunden habe ich noch?“): die Zahlen dieses Reiters — `null` ohne aktive Version. */
+export function pruefzeitFuerLotse(bestand: Gesamtbestand | null, aktiv: boolean): Praxispruefzeit | null {
+  if (!aktiv || !bestand || bestand.quartale.length === 0) return null
+  const l = berechne(bestand)
+  return {
+    quartal: l.quartal,
+    laufend: l.quartal === l.laufendes,
+    arzt: l.lanr ? l.arztname(l.lanr) : null,
+    umfang: l.lanr ? `Versorgungsauftrag ${l.umfangtext}` : `${l.umfangtext}`,
+    minuten: l.stand.quartalMinuten,
+    grenze: l.grenzen.quartal,
+    tagesgrenze: l.grenzen.tag,
+    tageUeber: l.stand.ueberTage.length,
+    hoch: l.hoch ? { minuten: l.hoch.minuten, werktageVergangen: l.hoch.werktageVergangen, werktageGesamt: l.hoch.werktageGesamt, stichtag: l.hoch.stichtag } : null,
+    bisTag: l.stand.bisTag,
+  }
+}
+
+export function pruefzeitansicht({
+  bestand,
+  aktiv,
+  zeichne,
+  zumUpload,
+  zuDenAerzten,
+  hinweise = [],
+  region = 'kvwl',
+  zurPruefung,
+}: {
+  bestand: Gesamtbestand | null
+  aktiv: boolean
+  zeichne: () => void
+  zumUpload: () => void
+  /** Der Versorgungsauftrag steht je Arzt in den Einstellungen. */
+  zuDenAerzten: () => void
+  /** Offene (nicht abgehakte) Hinweise der Prüfung — für die Markierungen im Kalender. */
+  hinweise?: readonly Hinweis[]
+  /** KV-Bezirk — bestimmt die Feiertage. */
+  region?: string
+  /** Öffnet einen Patienten im Reiter „Prüfung". */
+  zurPruefung?: (patientennummer: string) => void
+}): HTMLElement[] {
+  if (!aktiv || !bestand || bestand.quartale.length === 0) {
+    return [
+      leerkarte('pz-ohne-version', 'Die Prüfzeiten werden aus der aktiven Version eines CON-Pakets berechnet.', zumUpload),
+    ]
+  }
+
+  const { quartale, quartal, mitLogin, aerzte, lanr, arztname, grenzen, umfangtext, stand, ergebnis, heute, laufendes, hoch } = berechne(bestand)
   const monate = monateVon(quartal)
   if (filter.monat && !monate.includes(filter.monat)) filter.monat = ''
 

@@ -382,3 +382,44 @@ describe('KI-Lotse: ohne geladenes Sprachmodell', () => {
     expect(p.text).toContain('Ohne Modell beantwortet er')
   })
 })
+
+describe('KI-Lotse: Fragen zur eigenen Praxis und zur Dokumentation', () => {
+  const pruefzeit = { quartal: '2026-4', laufend: true, arzt: 'Anna Erfunden', umfang: 'voller Versorgungsauftrag', minuten: 373 * 60 + 13, grenze: 780 * 60, tagesgrenze: 720, tageUeber: 2, hoch: null, bisTag: '2026-11-12' } as const
+
+  it('beantwortet die Prüfzeit mit den Zahlen des Reiters — ohne Sprachmodell', () => {
+    const p = fertig(frage('Wie viele Prüfzeit-Stunden habe ich noch?', kontext({ praxis: { pruefzeit } })))
+    expect(p.text).toContain('373 Std. 13 Min.')
+    expect(p.text).toContain('406 Std. 47 Min.')
+    expect(p.reiter).toBe('pruefzeiten')
+    expect(p.uebernehmbar).toEqual([])
+  })
+
+  it('ohne Verbindung zu den Reitern bleibt die Frage beim bisherigen Weg', () => {
+    expect(frage('Wie viele Prüfzeit-Stunden habe ich noch?').art).toBe('modell')
+  })
+
+  it('sagt bei Umsatz und Fallzahl offen, dass das Programm das nicht rechnet — und erfindet keine Zahl', () => {
+    const p = fertig(frage('Wie hoch ist mein Umsatz in diesem Quartal?'))
+    expect(p.text).toMatch(/nicht/)
+    expect(p.text).not.toMatch(/\d+[.,]\d\d €/)
+  })
+
+  it('eine Frage zum gewählten Patienten bleibt eine Frage zum Patienten', () => {
+    const p = fertig(frage('Was ist bei diesem Patienten fällig?', kontext({ praxis: { faellig: null } })))
+    expect(p.reiter ?? null).toBeNull()
+    expect(p.karten.map((k) => k.gop)).toContain('03220')
+  })
+
+  it('zeigt auf „Was gehört in die Akte?“ die Dokumentationshilfe aus Legende und Regelwerk', () => {
+    const p = fertig(frage('Was gehört für die 03230 in die Akte?'))
+    expect(p.doku?.map((d) => d.gop)).toEqual(['03230'])
+    expect(p.doku?.[0].abschnitte.map((a) => a.art)).toContain('dauer')
+    expect(p.text).toContain('03230')
+    expect(unbelegteZiffern(p.text, ['03230'])).toEqual([])
+  })
+
+  it('sagt bei einer Ziffer, die es nicht gibt, dass sie nicht hinterlegt ist', () => {
+    const p = fertig(frage('Was gehört für die 03999 in die Akte?'))
+    expect(p.doku ?? []).toEqual([])
+  })
+})

@@ -14,7 +14,9 @@
  * erfundene Ziffern werden verworfen), Sprachmodell in den Einstellungen entfernen — und dass das Fenster
  * selbst weiter kein Netz hat. Dazu, schon ohne Sprachmodell: Leistungen beschreiben und die Ziffern dazu
  * bekommen, und im Reiter „Prüfung“ das „Warum?“ an einem Hinweis — mit Modell dann samt Zusammenfassung,
- * auch im Patientenfenster.
+ * auch im Patientenfenster. Ebenfalls ohne Sprachmodell: die Dokumentationshilfe („Was gehört in die Akte?“),
+ * Fragen zur eigenen Praxis (Prüfzeit, Fällig-Liste, Bilanz — mit denselben Zahlen wie die Reiter) und die
+ * Fragen zum Anklicken.
  *
  * Mit ZL_PROBE_PHASE=pruefsumme stimmt die Prüfsumme nicht: Die Datei muss
  * verworfen werden. Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos.
@@ -270,6 +272,95 @@ nachbau.listen(0, '127.0.0.1', () => {
         await warte(150)
       }
       pruefe(!(await js(`!!document.querySelector('.auswahl li')`)), 'die Auswahl ist wieder leer')
+
+      // ── Ohne Sprachmodell: Dokumentationshilfe, Fragen zur eigenen Praxis, Fragen zum Anklicken ──
+      await js(`[...document.querySelectorAll('#lotse .lotse-fuss button')].find((b) => b.textContent === 'Neues Gespräch').click()`)
+      await bis(`document.querySelectorAll('#lotse-schnell button').length >= 4`, 'ein neues Gespräch beginnt mit Beispielfragen zum Anklicken')
+      const beispiele = await js(`[...document.querySelectorAll('#lotse-schnell button')].map((b) => b.textContent)`)
+      pruefe(beispiele.includes('Welche Ziffern kann ich bei diesem Patienten noch setzen?') && beispiele.some((f) => /^Was gehört für die \d{5}\w? in die Akte\?$/.test(f)), `die Beispiele passen zum gewählten Patienten (${beispiele.join(' | ')})`)
+      pruefe(beispiele.includes('Wie viele Prüfzeit-Stunden habe ich noch?') && beispiele.includes('Wer ist für die Vorsorge fällig?'), 'und zur eigenen Praxis')
+      await bild('beispielfragen')
+      const frageOhneModell = async (text) => {
+        for (let t = 0; t < 20000 && (await js(`!!document.querySelector('#lotse-verlauf .lotse-status')`)); t += 100) await warte(100)
+        await tippe('#lotse-frage', text)
+        await taste('#lotse-frage', 'Enter')
+      }
+      const letzteAntwort = () => js(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText ?? ''`)
+      const oben = () => js(`(() => { const v = document.getElementById('lotse-verlauf'); const l = [...v.querySelectorAll('.lotse-blase.antwort')].at(-1); v.scrollTop += l.getBoundingClientRect().top - v.getBoundingClientRect().top - 60 })()`)
+
+      // Dokumentationshilfe: ein Klick auf die Beispielfrage — und die Frage in eigenen Worten.
+      await js(`[...document.querySelectorAll('#lotse-schnell button')].find((b) => /^Was gehört für die \\d{5}\\w? in die Akte\\?$/.test(b.textContent)).click()`)
+      await bis(`!!document.querySelector('#lotse-verlauf .lotse-doku')`, 'ein Klick auf die Beispielfrage zeigt die Dokumentationshilfe zum Vorschlag')
+      await frageOhneModell('Was muss ich für die 03220 dokumentieren?')
+      await bis(`!!document.querySelector('#lotse-verlauf .lotse-doku[data-gop="03220"]')`, 'die Frage in eigenen Worten zeigt die Dokumentationshilfe zur 03220')
+      const doku = await letzteAntwort()
+      pruefe(doku.includes('Persönlicher Arzt-Patienten-Kontakt') && doku.includes('obligater Leistungsinhalt der Legende'), 'sie nennt den obligaten Leistungsinhalt wörtlich aus der Legende')
+      pruefe(doku.includes('setzt die Angabe der gesicherten Diagnose(n)') && doku.includes('Verlangt der EBM ausdrücklich'), 'und was der EBM ausdrücklich verlangt')
+      pruefe(doku.includes('Darauf achtet die Prüfung des Programms') && doku.includes('Chronikerpauschale ohne gesicherte Diagnose'), 'dazu die Regeln der Prüfung zu dieser Ziffer')
+      pruefe(doku.includes('aus Legende und Regelwerk (nicht von der KI)') && doku.includes('ohne Sprachmodell') && doku.includes('keine vollständige Aufzählung'), 'die Liste ist als Auszug aus Legende und Regelwerk benannt, ohne Sprachmodell')
+      const anschluss = await js(`[...document.querySelectorAll('#lotse-schnell.anschluss button')].map((b) => b.textContent)`)
+      pruefe(anschluss.length >= 1 && anschluss.length <= 3 && !anschluss.some((f) => f.includes('03220 in die Akte')), `unter der Antwort stehen Fragen, die anschließen (${anschluss.join(' | ')})`)
+      await oben()
+      await bild('dokumentationshilfe')
+
+      // Prüfzeit: dieselbe Zahl wie im Reiter „Prüfzeiten GKV“.
+      await frageOhneModell('Wie viele Prüfzeit-Stunden habe ich noch?')
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('Prüfzeiten GKV · Quartal')`, 'die Frage nach der Prüfzeit beantwortet das Programm selbst')
+      const zeit = await letzteAntwort()
+      pruefe(/sind noch .* frei|überschritten/.test(zeit) && zeit.includes('Grenze') && zeit.includes('Anna Erfunden'), 'die Antwort nennt Stand, Grenze, was noch frei ist, und für wen gezählt ist')
+      pruefe(zeit.includes('Quelle: Reiter „Prüfzeiten GKV“') && zeit.includes('ohne Sprachmodell'), 'mit Quelle, ohne Sprachmodell')
+      const zeitImLotsen = /(?:Bisher|Quartalsprofil)\s+([^\n(]+?)\s*\(/.exec(zeit)?.[1] ?? '?'
+      await oben()
+      await bild('praxis-pruefzeit')
+      await js(`[...document.querySelectorAll('#lotse-verlauf .lotse-zum-reiter')].at(-1).click()`)
+      await bis(`!!document.querySelector('#pz-quartalsprofil .wert')`, 'der Knopf unter der Antwort öffnet den Reiter „Prüfzeiten GKV“')
+      const zeitImReiter = await js(`document.querySelector('#pz-quartalsprofil .wert').textContent`)
+      pruefe(zeitImLotsen === zeitImReiter, `der Lotse nennt dieselbe Prüfzeit wie der Reiter (${zeitImLotsen} / ${zeitImReiter})`)
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-frage')`, 'zurück in der Zifferneingabe steht das Gespräch noch da')
+
+      // Fällig-Liste: dieselbe Zahl wie im Reiter, Namen nur in der Liste.
+      await frageOhneModell('Wer ist für die Vorsorge fällig?')
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('Quelle: Reiter „Fällig-Liste“')`, 'die Frage nach den fälligen Patienten beantwortet die Fällig-Liste', 30000)
+      const faellig = await letzteAntwort()
+      const faelligImLotsen = /Für Vorsorge (?:ist|sind) (\d+) Patient/.exec(faellig)?.[1] ?? (faellig.includes('bei keinem Patienten') ? '0' : '?')
+      pruefe(faelligImLotsen !== '?' && faellig.includes('gedachter Besuchstag') && faellig.includes('die Akte entscheidet'), `die Antwort zählt die Patienten und sagt, worauf sie beruht (${faelligImLotsen})`)
+      pruefe((await js(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1).querySelectorAll('.lotse-person').length`)) === Math.min(8, Number(faelligImLotsen)), 'darunter stehen die Patienten selbst (höchstens acht)')
+      pruefe(await js(`(() => { const a = [...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1); return [...a.querySelectorAll('.lotse-person b')].every((b) => b.hasAttribute('data-geheim') && /Lorem|Ipsum/.test(b.textContent)) && [...a.children].filter((e) => !e.classList.contains('lotse-personen')).every((e) => !/Lorem|Ipsum/.test(e.innerText)) })()`), 'Namen stehen nur in der Liste des Programms, nicht im Text der Antwort')
+      await oben()
+      await bild('praxis-faellig')
+      await js(`[...document.querySelectorAll('#lotse-verlauf .lotse-zum-reiter')].at(-1).click()`)
+      await bis(`!!document.querySelector('#faellig-kacheln [data-gruppe="vorsorge"] .betrag')`, 'der Knopf öffnet die Fällig-Liste', 30000)
+      await warte(600)
+      await bis(`!!document.querySelector('#faellig-kacheln [data-gruppe="vorsorge"] .betrag')`, 'die Fällig-Liste steht', 30000)
+      const faelligImReiter = /^(\d+) Patient/.exec(await js(`document.querySelector('#faellig-kacheln [data-gruppe="vorsorge"] .betrag')?.textContent ?? ''`))?.[1] ?? '?'
+      pruefe(faelligImLotsen === faelligImReiter, `der Lotse zählt für die Vorsorge so viele Patienten wie der Reiter (${faelligImLotsen} / ${faelligImReiter})`)
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-frage')`, 'zurück in der Zifferneingabe')
+      await frageOhneModell('Wer ist für die Darmspiegelung fällig?')
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('führt die Fällig-Liste nichts')`, 'ein Anlass, den die Fällig-Liste nicht kennt, wird offen so beantwortet', 30000)
+
+      // Bilanz: dieselbe Zahl wie im Reiter.
+      await frageOhneModell('Was hat die Prüfung in diesem Quartal gebracht?')
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('Quelle: Reiter „Bilanz“')`, 'die Frage nach dem Ertrag beantwortet die Bilanz')
+      const bilanz = await letzteAntwort()
+      const offenImLotsen = /Noch offen\s+([\d.,]+ €)/.exec(bilanz)?.[1] ?? '?'
+      await oben()
+      await bild('praxis-bilanz')
+      await js(`[...document.querySelectorAll('#lotse-verlauf .lotse-zum-reiter')].at(-1).click()`)
+      await bis(`!!document.getElementById('bilanz-kopf')`, 'der Knopf öffnet die Bilanz')
+      const bilanzImReiter = await js(`document.querySelector('.seite').innerText`)
+      pruefe(offenImLotsen !== '?' && bilanzImReiter.includes(offenImLotsen), `der Lotse nennt denselben offenen Betrag wie der Reiter (${offenImLotsen})`)
+      pruefe((await js(`document.getElementById('bilanz-kopf').dataset.amAnfang`)) === 'true' ? bilanz.includes('noch nichts umgesetzt') : bilanz.includes('gebracht'), 'und denselben Stand: umgesetzt oder noch nichts')
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-frage')`, 'zurück in der Zifferneingabe')
+
+      // Was das Programm nicht rechnet, sagt der Lotse offen.
+      await frageOhneModell('Wie hoch ist mein Umsatz in diesem Quartal?')
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('Das kann ich nicht beantworten')`, 'nach dem Umsatz gefragt, sagt der Lotse offen, dass das Programm das nicht rechnet')
+      pruefe(!(await js(`document.getElementById('lotse-verlauf').innerText`)).includes('Beispielantwort'), 'keine dieser Antworten kam vom Sprachmodell')
+      await js(`[...document.querySelectorAll('#lotse .lotse-fuss button')].find((b) => b.textContent === 'Neues Gespräch').click()`)
+      await warte(200)
 
       // ── Ohne Sprachmodell: „Warum?“ an einem Hinweis der Prüfung ──
       await reiter('Prüfung')

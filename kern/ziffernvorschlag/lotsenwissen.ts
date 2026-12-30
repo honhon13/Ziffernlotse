@@ -181,7 +181,7 @@ export function altersbereiche(frage: string): Altersbereich[] {
 /** Wörter, die nur die Frage bauen — übrig bleiben die, die eine Leistung nennen. */
 const FUELLWOERTER = new Set(
   (
-    'der die das und oder mit bei von vom fuer eine einer eines einem einen ein den dem des ist sind war im in zu zur zum auf aus an am als nach auch nicht wegen wird werden wurde habe hat haben dann noch nur mal so es gibt es sich ' +
+    'der die das und oder mit bei beim von vom fuer eine einer eines einem einen ein den dem des ist sind war im in zu zur zum auf aus an am als nach auch nicht wegen wird werden wurde habe hat haben dann noch nur mal so es gibt es sich ' +
     'wie was wann wo warum wieso weshalb wofuer womit welche welcher welches welchen welchem wer viel viele oft haeufig lange lang hoch genau eigentlich ueberhaupt ' +
     'ich wir man mir mich uns sie er ihm ihr ihn ihre ihrem ihrer sein seine seinem seiner meine meinem bitte danke hallo und dafuer dazu davon daran dabei damit darf etwas denn hier da ' +
     'kann kannst koennen koennte darf duerfen muss muessen soll sollte sollen will moechte wollen geht gehen lautet heisst bedeutet bedeuten meint nennt nenne zeig zeige sag sage erklaer erklaere erklaeren ' +
@@ -189,6 +189,7 @@ const FUELLWOERTER = new Set(
     'beinhaltet beinhalten enthaelt enthalten umfasst umfassen gehoert gehoeren steht stehen betraegt betragen dauert dauern dauer zeit minute minuten mindestens mindestdauer mindestzeit hoechstens maximal stunde stunden ' +
     'ziffer ziffern gop gops ebm nummer nummern code codes position gebuehrenordnungsposition leistung leistungen abrechnungsziffer abrechnungsziffern inhalt leistungsinhalt definition beschreibung unterschied ' +
     'regel regeln regelwerk regelwerks regelwerkes anhand laut gemaess grundlage voraussetzung voraussetzungen bedingung bedingungen dokumentiert dokumentieren dokumentation ' +
+    'akte akten patientenakte karteikarte festhalten festgehalten aufschreiben aufgeschrieben notieren notiert hinein rein faellig ' +
     'besonderes besondere besonderen bestimmte bestimmten wichtig noch zusaetzlich zusaetzliche zusaetzlichen weitere weiteren andere alle alles moeglich moegliche erlaubt offen fehlt fehlen vergessen ' +
     'neben zusammen kombinieren kombinierbar kombination gleichzeitig gemeinsam ausschluss ausgeschlossen schliesst schliessen ' +
     'wert euro geld punkt punkte preis kostet kosten bringt verguetung verguetet bewertung bewertet ' +
@@ -474,7 +475,7 @@ export function verstehe(frage: string, lage: { region: string; patientGewaehlt:
   if (lagewoerter.length > 0) return { ...basis, art: 'lage' }
 
   // Nur Füllwörter: „Welche Ziffern gehen noch?" meint den Patienten …
-  if (sachwoerter.length === 0 && (/\b(?:ziffern|gops?|leistungen)\b/.test(text) || /\bwas (?:kann|koennte|geht|fehlt|darf|ist noch)\b.*\b(?:noch|patient\w*|ihm|ihr)\b/.test(text))) return { ...basis, art: 'patient', zumPatienten: true }
+  if (sachwoerter.length === 0 && (/\b(?:ziffern|gops?|leistungen)\b/.test(text) || /\bwas (?:kann|koennte|geht|fehlt|darf|ist noch)\b.*\b(?:noch|patient\w*|ihm|ihr)\b/.test(text) || /\bwas\b.*\bfaellig\b/.test(text))) return { ...basis, art: 'patient', zumPatienten: true }
   // … sonst geht das Gespräch weiter: „Und wie oft?", „Muss ich dafür etwas dokumentieren?" meinen die Ziffer von eben.
   // Nennt die Frage aber ein Wort, das die Daten nicht kennen („Botox“), ist es ein neues Thema ohne Treffer.
   for (const f of unbekannte.length > 0 ? [] : [...fruehere].reverse()) {
@@ -511,22 +512,32 @@ const AUSSCHLUSS_TEXT: Record<Tabellenbezug, string> = {
 }
 
 /** Die Mindestdauer, wie sie im Leistungsinhalt steht. Die Prüfzeit ist etwas anderes und zählt hier nicht. */
-function dauertext(text: string): string | null {
+export function dauertext(text: string): string | null {
   const inhalt = text.split(/ Die Gebührenordnungsposition | Bei der Nebeneinanderberechnung /)[0]
   const teile = [...inhalt.matchAll(/(?:mindestens \d+ Minuten|je (?:weitere )?(?:vollendete|angefangene) \d+ Minuten)/g)].map((m) => m[0])
   return teile.length > 0 ? [...new Set(teile)].join(', ') : null
 }
 
-/** Der obligate Leistungsinhalt, wie er in der Legende steht — die Punkte durch Strichpunkt getrennt. */
-function obligattext(text: string): string | null {
-  const m = /Obligater Leistungsinhalt (.*?)(?= Fakultativer Leistungsinhalt| Die Gebührenordnungsposition| Der Höchstwert| Abweichend von| Bei der Nebeneinanderberechnung| Erfolgt die| Die visuelle|$)/.exec(text)
-  if (!m) return null
-  const punkte = m[1]
+const NACH_INHALT = ' Die Gebührenordnungsposition| Der Höchstwert| Abweichend von| Bei der Nebeneinanderberechnung| Erfolgt die| Die visuelle|$'
+
+/**
+ * Die Punkte des obligaten oder fakultativen Leistungsinhalts, einzeln und wörtlich aus der Legende —
+ * ohne die Abrechnungsbestimmung am Ende („einmal im Behandlungsfall“). Leer: Die Legende nennt keinen.
+ */
+export function leistungsinhalt(text: string, art: 'Obligater' | 'Fakultativer'): string[] {
+  const ende = art === 'Obligater' ? ` Fakultativer Leistungsinhalt|${NACH_INHALT}` : NACH_INHALT
+  const m = new RegExp(`${art} Leistungsinhalt (.*?)(?=${ende})`).exec(text)
+  if (!m) return []
+  return m[1]
     .replace(/,? (?:einmal|zweimal|dreimal|höchstens \S+|je (?:vollendete|angefangene|Sitzung|Bein|Seite))\b[^-]*$/, '')
     .split(/(?:^|,? )- /)
     .map((x) => x.trim().replace(/,$/, ''))
     .filter(Boolean)
-  const liste = punkte.join('; ')
+}
+
+/** Der obligate Leistungsinhalt, wie er in der Legende steht — die Punkte durch Strichpunkt getrennt. */
+function obligattext(text: string): string | null {
+  const liste = leistungsinhalt(text, 'Obligater').join('; ')
   return liste === '' ? null : liste.length > 520 ? `${liste.slice(0, 520).replace(/\s+\S*$/, '')} …` : liste
 }
 
