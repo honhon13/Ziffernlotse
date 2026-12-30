@@ -178,8 +178,31 @@ dienst.listen(0, '127.0.0.1', () => {
       pruefe(/^Möglich in /.test(await js(`document.querySelector('#bilanz-kopf .kopfzeile b').textContent`)), 'Bilanz vor dem ersten Haken: nennt, was möglich ist')
       pruefe(!/gebracht\s*$|Es fehlen/.test(await js(`document.querySelector('#bilanz-kopf .kopfzeile b').textContent + ' ' + document.getElementById('bilanz-lizenz').innerText`)), 'Bilanz vor dem ersten Haken: kein „0 € gebracht“, kein „Es fehlen“')
       await reiter('Prüfung')
-      await bis(`/offen/.test(document.querySelector('.fortschritt .zahlen')?.textContent ?? '')`, 'Prüfung: Fortschrittszeile steht')
-      pruefe(/mögliches Mehrhonorar rund /.test(await js(`document.querySelector('.fortschritt .zahlen').textContent`)) && !/offen \(rund/.test(await js(`document.querySelector('.fortschritt .zahlen').textContent`)), 'Prüfung: offene Beträge getrennt nach Streichrisiko und Mehrhonorar')
+      await bis(`/offen/.test(document.querySelector('#pruefstand .zahlen')?.textContent ?? '')`, 'Prüfung: der Stand steht unter dem Titel')
+      pruefe(/Mögliches Mehrhonorar ?rund /.test(await js(`document.getElementById('pruefstand').textContent`)), 'Prüfung: offene Beträge getrennt nach Streichrisiko und Mehrhonorar')
+      pruefe(!(await js(`!!document.querySelector('.pruefergebnis .fortschritt, .kachelstand')`)), 'Prüfung: kein zweiter Fortschrittsbalken neben „Noch offen“')
+      // „Noch offen“: vier Balken; ein Haken senkt genau den Balken seiner Art, zurückgenommen steigt er wieder.
+      const balken = () => js(`JSON.stringify([...document.querySelectorAll('#noch-offen .saeule')].map((x) => ({ art: x.className.split(' ')[1], offen: Number(x.dataset.offen), gesamt: Number(x.dataset.gesamt), hoehe: parseFloat(x.querySelector('.fuellung').style.height) })))`).then(JSON.parse)
+      const start = await balken()
+      pruefe(start.length === 4 && start.every((x) => x.offen === x.gesamt && x.hoehe === (x.gesamt ? 100 : 0)), `„Noch offen“: vier Balken, ohne Haken voll (${JSON.stringify(start)})`)
+      const art = start.find((x) => x.gesamt > 0).art
+      const haken = `document.querySelector('.klappe.${art} .zeile-h > input')`
+      await js(`${haken}.click()`)
+      await bis(`Number(document.querySelector('#noch-offen .saeule.${art}').dataset.offen) === ${start.find((x) => x.art === art).offen - 1}`, '„Noch offen“: ein Haken zählt sofort')
+      await bis(`parseFloat(document.querySelector('#noch-offen .saeule.${art} .fuellung').style.height) < 100`, '„Noch offen“: der Balken sinkt')
+      pruefe((await balken()).filter((x) => x.art !== art).every((x) => x.offen === x.gesamt), '„Noch offen“: die anderen Balken bleiben')
+      await js(`(() => { const s = document.getElementById('suche'); s.value = 'gibtesnicht'; s.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+      pruefe((await balken()).every((x, i) => x.gesamt === start[i].gesamt) && /nur nach Suche/.test(await js(`document.getElementById('pruefstand').textContent`)), '„Noch offen“: die Suche ändert die Balken nicht, der Stand links nennt den Ausschnitt')
+      await js(`(() => { const s = document.getElementById('suche'); s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+      const leiste = `getComputedStyle(document.getElementById('noch-offen-leiste')).visibility`
+      pruefe((await js(leiste)) === 'hidden', '„Noch offen“: oben auf der Seite keine Leiste')
+      await js(`document.querySelectorAll('.pruefergebnis details.klappe').forEach((k) => { k.open = true }); window.scrollTo(0, document.getElementById('pruefergebnis').getBoundingClientRect().top + 60)`)
+      await bis(`${leiste} === 'visible' && Math.abs(document.querySelector('.offenleiste-innen').getBoundingClientRect().top) < 1`, '„Noch offen“: beim Rollen steht die schmale Leiste oben')
+      await bild('pruefung-leiste')
+      await js(`${haken}.click()`)
+      pruefe((await js(leiste)) === 'visible', '„Noch offen“: die Leiste bleibt beim Abhaken stehen')
+      await js(`document.querySelectorAll('.pruefergebnis details.klappe').forEach((k) => { k.open = false }); window.scrollTo(0, 0)`)
+      await bis(`${leiste} === 'hidden' && document.querySelector('#noch-offen .saeule.${art}').dataset.offen === document.querySelector('#noch-offen .saeule.${art}').dataset.gesamt`, '„Noch offen“: Haken zurückgenommen, wieder voll und ohne Leiste')
       // „Regel ansehen“ an der aufgeklappten Regel; das Regelwerk mit Suche und Zwischenüberschriften.
       await js(`document.querySelector('details.klappe > summary').click()`)
       await bis(`!!document.querySelector('details.klappe[open] .regel-ansehen')`, 'Prüfung: aufgeklappte Regel bietet „Regel ansehen“')

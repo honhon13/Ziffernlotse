@@ -650,6 +650,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     art: 'fehlerbehebung',
     kurz: 'Der KI-Lotse antwortet genauer: Er nennt zuerst die gefragte Zahl, zählt keine langen Ziffernlisten mehr auf und erklärt unsichere Vorschläge verständlich. „Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?“ und „Fasse die Lage zusammen“ beantwortet jetzt das Programm selbst.',
   },
+  {
+    kennung: '2026-12-30-pruefung-noch-offen',
+    datum: '2026-12-30',
+    art: 'funktion',
+    kurz: 'Im Reiter „Prüfung“ zeigt oben rechts das Fenster „Noch offen“ vier Balken, die mit jedem Haken sinken. Beim Rollen bleiben sie als schmale Leiste über der Liste stehen.',
+    tour: [
+      {
+        ansicht: 'pruefung',
+        ziel: 'reiter:pruefung',
+        titel: 'Sehen, was noch offen ist',
+        text: 'Vier Balken stehen für Entfernen, Fehlend, Prüfen und Potenzial. Jeder Haken lässt den passenden Balken sinken; ist eine Art fertig, erscheint ein grünes Häkchen.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }
