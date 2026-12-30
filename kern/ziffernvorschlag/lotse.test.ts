@@ -457,3 +457,53 @@ describe('KI-Lotse: Antworten gliedern für die Anzeige', () => {
     expect([g.kern, g.mehr].filter(Boolean).join('\n\n')).toBe(p.text.split(/\n{2,}/).filter((a) => a.trim() !== '').join('\n\n'))
   })
 })
+
+describe('KI-Lotse: Nachbesserungen für das kleine Sprachmodell', () => {
+  const mitTag = (tag: number) => kontext({ pruefzeit: { ...kontext().pruefzeit!, minuten: { quartalsname: '4/2026', quartal: 22393, grenze: 46800, tag } } })
+
+  it('rechnet die Zeit bis zur Tagesgrenze selbst aus dem Tagesprofil — ohne Sprachmodell', () => {
+    const p = fertig(frage('Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?', mitTag(710)))
+    expect(p.text).toContain('**11 Stunden 50 Minuten** im Tagesprofil')
+    expect(p.text).toContain('bleiben **10 Minuten**')
+    expect(p.text).toContain('Quelle: Tagesprofil')
+    expect(p.text).not.toContain('..')
+    expect(p.uebernehmbar).toEqual([])
+  })
+
+  it('sagt, wenn der Tag schon über der Grenze liegt', () => {
+    expect(fertig(frage('Wie viel Zeit habe ich heute schon verbraucht?', mitTag(745))).text).toContain('**25 Minuten** über der Tagesgrenze')
+  })
+
+  it('eine Frage zu einer Ziffer bleibt eine Frage zur Ziffer, auch wenn „heute“ darin steht', () => {
+    expect(frage('Wie viele Minuten braucht die 03230 heute?', mitTag(710)).art).toBe('modell')
+  })
+
+  it('fasst die Lage beim Patienten mit der Liste der Regelprüfung zusammen, statt eine Ziffer zu raten', () => {
+    const p = fertig(frage('Fasse die Lage bei diesem Patienten kurz zusammen'))
+    expect(p.text).toContain('03220')
+    expect(p.text).toContain('89111')
+    expect(p.text).not.toContain('30740')
+  })
+
+  it('schreibt dem Modell bei einem unsicheren Vorschlag aus, was unsicher heißt', () => {
+    const k = kontext({ vorschlaege: [{ gop: '01732', titel: 'Vorsorge · Gesundheitsuntersuchung möglich', text: 'Ab 35 Jahren alle drei Jahre.', fundstelle: 'EBM 1.7.2, GOP 01732', unsicher: true }] })
+    const s = systemanweisung(k)
+    expect(s).toContain('Die Leistung kann deshalb früher schon erbracht worden sein')
+    expect(s).not.toContain('nur aus kurzer Vorgeschichte geschlossen')
+  })
+
+  it('kürzt lange Ziffernaufzählungen der Legende, bevor das Modell sie liest', () => {
+    const p = modell(frage('Was rechne ich bei einer Videosprechstunde ab?', ohnePatient()))
+    expect(p.system).toContain('und weiteren Ziffern (Aufzählung gekürzt)')
+    expect(p.system.length).toBeLessThanOrEqual(MAX_SYSTEM)
+  })
+
+  it('nennt dem Modell noch einmal einzeln, worauf die Frage zielt — nur mit Zahlen aus den Fakten', () => {
+    const dauer = modell(frage('Reichen 10 Minuten für die 35110?', ohnePatient())).system
+    expect(dauer).toContain('Die Frage zielt auf die Dauer')
+    expect(dauer).toMatch(/- \*\*35110\*\*: [^\n]*15 Minuten/)
+    const oft = modell(frage('Darf ich die 03220 zweimal im Quartal abrechnen?', ohnePatient())).system
+    expect(oft).toMatch(/Die Frage zielt auf die Häufigkeit[^]*- \*\*03220\*\*: [^\n]*1-mal/)
+    expect(modell(frage('Was ist die 03230?', ohnePatient())).system).not.toContain('Die Frage zielt auf')
+  })
+})

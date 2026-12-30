@@ -195,11 +195,13 @@ const FUELLWOERTER = new Set(
     'wert euro geld punkt punkte preis kostet kosten bringt verguetung verguetet bewertung bewertet ' +
     'patient patienten patientin patientinnen person personen versicherte versicherten diesem dieser dieses diese diesen aktuell aktuellen aktuelle gewaehlten heute jetzt gerade ' +
     'ab bis unter ueber zwischen alter alters alt aelter juenger jahr jahre jahren jaehrig jaehrige jaehrigen lebensjahr lebensjahres altersgrenze altersgrenzen altersgebunden ' +
-    'quartal tag taeglich einmal zweimal kalenderjahr behandlungsfall krankheitsfall'
+    'quartal tag taeglich einmal zweimal kalenderjahr behandlungsfall krankheitsfall ' +
+    // „Fasse die Lage kurz zusammen“, „Wie viel Zeit habe ich schon verbraucht?“ — Wörter der Bitte, kein Thema im EBM.
+    'kurz knapp fasse fass fassen zusammenfassen bleibt bleiben schon verbraucht uebrig'
   ).split(' ')
 )
 /** Nur diese Wörter: Es geht um die Lage in der Eingabe, nicht um eine Ziffer. */
-const LAGEWOERTER = /^(vorschlag|vorschlaege|vorschlaegen|wichtig|wichtigste|wichtigsten|wichtiger|auswahl|ausgewaehlt|ausgewaehlte|ausgewaehlten|pruefzeit|pruefzeiten|tagesprofil|quartalsprofil|hochrechnung|diagnose|diagnosen)$/
+const LAGEWOERTER = /^(lage|stand|ueberblick|uebersicht|zusammenfassung|vorschlag|vorschlaege|vorschlaegen|wichtig|wichtigste|wichtigsten|wichtiger|auswahl|ausgewaehlt|ausgewaehlte|ausgewaehlten|pruefzeit|pruefzeiten|tagesprofil|quartalsprofil|hochrechnung|diagnose|diagnosen)$/
 
 /** Zusätzliche Alltagswörter, die nur der Lotse braucht (die Suche der Eingabe bleibt, wie sie ist). */
 const LOTSENSYNONYME: Record<string, string[]> = {
@@ -447,7 +449,8 @@ export function verstehe(frage: string, lage: { region: string; patientGewaehlt:
   const { region } = lage
   const text = normalisiere(frage)
   const zumPatienten = lage.patientGewaehlt && PATIENTENBEZUG.test(text)
-  const kombination = /\b(?:neben|zusammen|kombin\w+|gleichzeitig|gemeinsam|ausschluss|ausgeschlossen|schliess\w+)\b/.test(text)
+  // „Fasse … zusammen“ bittet um eine Zusammenfassung, nicht um das Nebeneinander zweier Ziffern.
+  const kombination = /\b(?:neben|zusammen|kombin\w+|gleichzeitig|gemeinsam|ausschluss|ausgeschlossen|schliess\w+)\b/.test(text) && !/\bfass\w*\b.*\bzusammen\b/.test(text)
   const basis = { ziffern: [], weitere: [], alter: [], unbekannteZiffern: [], zumPatienten, kombination }
 
   // Genannte Ziffern gelten zuerst.
@@ -541,10 +544,23 @@ function obligattext(text: string): string | null {
   return liste === '' ? null : liste.length > 520 ? `${liste.slice(0, 520).replace(/\s+\S*$/, '')} …` : liste
 }
 
+/** Ab so vielen Ziffern hintereinander gilt eine Aufzählung als Liste, die das Sprachmodell nicht zu lesen braucht. */
+const LANGE_LISTE = 6
+
+/**
+ * Kürzt lange Aufzählungen von Ziffern („… 01210, 01212, 01214, 01216 … 37320“) auf die erste und einen Vermerk.
+ * Ein kleines Modell schreibt solche Listen sonst Ziffer für Ziffer ab, statt die Frage zu beantworten
+ * (gesehen bei der 01450 mit rund 80 Ziffern). Der volle Wortlaut steht weiter in der Legende des Programms.
+ */
+export function kuerzeZiffernlisten(text: string): string {
+  const liste = new RegExp(`(\\d{5})(?:(?:, | bis | und | oder | sowie )\\d{5}){${LANGE_LISTE - 1},}`, 'g')
+  return text.replace(liste, '$1 und weiteren Ziffern (Aufzählung gekürzt)')
+}
+
 /** Der Wortlaut ohne Sätze, die nur Ausschlüsse aufzählen — die beantwortet die Tabelle. */
 function wortlaut(l: Legende, hoechstens: number): string {
   const saetze = l.text.split(/ (?=(?:Die|Der|Das|Bei|Im|Für|Erfolgt|Sofern|Abweichend|Diese|Neben) [A-ZÄÖÜa-zäöü])/)
-  const text = saetze.filter((s) => !/nicht neben|Diese Ausschlüsse finden/.test(s)).join(' ')
+  const text = kuerzeZiffernlisten(saetze.filter((s) => !/nicht neben|Diese Ausschlüsse finden/.test(s)).join(' '))
   return text.length > hoechstens ? `${text.slice(0, hoechstens).replace(/\s+\S*$/, '')} …` : text
 }
 

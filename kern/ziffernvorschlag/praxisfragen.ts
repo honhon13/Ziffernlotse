@@ -168,12 +168,30 @@ const THEMENWORT: Record<string, string> = {
 }
 
 /**
+ * Fragt jemand nach der Zeit des Tages — „Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?“,
+ * „Bin ich heute über 12 Stunden?“ In der Zifferneingabe steht das Tagesprofil des gewählten Tags fest;
+ * der Lotse nennt es, statt ein Sprachmodell rechnen zu lassen. Eine Frage mit Ziffer meint die Ziffer.
+ */
+export function istTagesfrage(frage: string): boolean {
+  const text = normalisiere(frage)
+  if (/(?<!\d)\d{5}(?!\d)/.test(frage)) return false
+  if (/\b(?:tagesgrenze\w*|tagesprofil\w*|tageszeit\w*|tageslimit\w*)\b/.test(text) || /\b12 (?:stunden|std)\b/.test(text)) return true
+  const tag = /\b(?:heute|heutigen?|am tag|diesem tag|diesen tag)\b/.test(text)
+  const zeit = /\b(?:zeit|stunden|std|pruefzeit\w*)\b/.test(text)
+  const eigene = /\b(?:ich|mir|wir|uns|mein\w*|unser\w*)\b/.test(text)
+  const rest = /\b(?:noch|uebrig|frei|rest|bleib\w*|verbraucht|schon|grenze|limit|ueber|drueber)\b/.test(text)
+  return tag && zeit && eigene && rest
+}
+
+/**
  * Ist das eine Frage zur eigenen Praxis — und zu welchem Reiter? `null`: nein,
  * die Frage geht den üblichen Weg (Ziffern, Patient, Lage).
  */
-export function praxisfrage(frage: string, lage: { patientGewaehlt: boolean }): Praxisfrage | null {
+export function praxisfrage(frage: string, lage: { patientGewaehlt: boolean; tagesprofil?: boolean }): Praxisfrage | null {
   const text = normalisiere(frage)
   if (text === '') return null
+  // Der gewählte Tag der Zifferneingabe: Das beantwortet ihr Tagesprofil (`tagesantwort` in `lotse.ts`), nicht der Reiter.
+  if (lage.tagesprofil && istTagesfrage(frage)) return null
   const genannt = [...new Set(frage.toUpperCase().match(/(?<!\d)\d{5}[A-Z]?(?![\dA-Z])/g) ?? [])]
   const basis = { gruppe: null, ziffern: [], stichwoerter: [] }
   // „bei diesem Patienten“ meint den gewählten — das beantwortet die Regelprüfung für ihn.

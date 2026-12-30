@@ -716,7 +716,7 @@ function lotsenkontext(bild: Quartalsbild, grenze: number, heute: string): Lotse
       grenze: alsDauer(grenze),
       hochrechnung: laufend && bild.stand.hochrechnung !== null ? alsDauer(bild.stand.hochrechnung) : null,
       tageUeber12: bild.stand.tageUeberGrenze.length,
-      minuten: { quartalsname: quartalAlsText(bild.quartal), quartal: bild.stand.quartal, grenze },
+      minuten: { quartalsname: quartalAlsText(bild.quartal), quartal: bild.stand.quartal, grenze, tag: t.minuten },
     },
   }
 }

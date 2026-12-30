@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Faelligperson } from '../kvabrechnung/faelligliste'
-import { MAX_PERSONEN, praxisantwort, praxisfrage, type Praxisbilanz, type Praxisfaellig, type Praxispruefzeit } from './praxisfragen'
+import { MAX_PERSONEN, praxisantwort, praxisfrage, type Praxisbilanz, type Praxisfaellig, type Praxispruefzeit, istTagesfrage } from './praxisfragen'
 
 const frage = (text: string, patientGewaehlt = false) => praxisfrage(text, { patientGewaehlt })
 
@@ -138,5 +138,14 @@ describe('Fragen zur eigenen Praxis: antworten mit den Zahlen der Reiter', () =>
     expect(a.text).toMatch(/nicht/)
     expect(a.karten).toEqual([])
     expect(a.personen).toEqual([])
+  })
+})
+
+describe('Fragen zum Tagesprofil', () => {
+  it('erkennt die Frage nach der Zeit des Tages — nicht die nach einer Ziffer oder dem Quartal', () => {
+    expect(istTagesfrage('Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?')).toBe(true)
+    expect(istTagesfrage('Wie viel Zeit habe ich heute schon verbraucht?')).toBe(true)
+    expect(istTagesfrage('Wie viele Minuten braucht die 03230 heute?')).toBe(false)
+    expect(istTagesfrage('Wie viele Prüfzeit-Stunden habe ich noch?')).toBe(false)
   })
 })
