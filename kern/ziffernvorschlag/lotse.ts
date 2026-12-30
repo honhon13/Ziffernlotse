@@ -8,9 +8,9 @@ import { DOKU_GRENZEN, dokumentation, istDokufrage, type Dokumentationshilfe } f
 import { normalisiere } from './ebmsuche'
 import { erklaereHinweis, type Hinweiserklaerung } from './hinweiserklaerung'
 import { istLeistungsbeschreibung, ordneZu, type Leistungszuordnung } from './leistungzuziffer'
-import { alterstext, ausgeschlosseneZiffern, ausschlussfakten, ausschlusstext, kurztitel, verstehe, zifferfakten, ziffernNachAlter, type Altersangabe, type Frageverstaendnis } from './lotsenwissen'
-import { praxisantwort, praxisfrage, type Kennzahl, type Praxisdaten, type Praxisperson, type Praxisreiter } from './praxisfragen'
-import { alsEuro } from './zeitprofil'
+import { alterstext, ausgeschlosseneZiffern, ausschlussfakten, ausschlusstext, kuerzeZiffernlisten, kurztitel, verstehe, zifferfakten, ziffernNachAlter, type Altersangabe, type Frageverstaendnis, type Zifferfakten } from './lotsenwissen'
+import { istTagesfrage, praxisantwort, praxisfrage, type Kennzahl, type Praxisdaten, type Praxisperson, type Praxisreiter } from './praxisfragen'
+import { TAGESGRENZE, alsEuro } from './zeitprofil'
 
 /**
  * Der KI-Lotse in der Zifferneingabe: was er antwortet und was das kleine
@@ -114,7 +114,7 @@ export interface Lotsenkontext {
     hochrechnung: string | null
     tageUeber12: number
     /** Dasselbe in Zahlen — für „Wie viele Stunden habe ich noch?“ (`quartalsname`: „4/2026“). */
-    minuten?: { quartalsname: string; quartal: number; grenze: number }
+    minuten?: { quartalsname: string; quartal: number; grenze: number; /** Das Tagesprofil des gewählten Tags in Minuten, ohne die noch nicht eingetragene Auswahl. */ tag?: number }
   }
   /**
    * Die Zahlen der Praxis zu einer Frage — aus den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“.
@@ -149,6 +149,13 @@ export const MAX_VERLAUF = 8
 const MAX_AUSZUEGE = 7
 const MAX_AUSZUG = 700
 
+/**
+ * Was „nur aus kurzer Vorgeschichte geschlossen“ heißt, ausgeschrieben für das Modell: Die Kurzform lasen kleine
+ * Modelle falsch („kann nicht abgerechnet werden“, „wegen der Dauerdiagnosen“).
+ */
+const UNSICHER_FUERS_MODELL =
+  'Unsicherer Vorschlag: Ältere Quartale sind nicht geladen. Die Leistung kann deshalb früher schon erbracht worden sein; dann ist sie jetzt noch nicht wieder möglich. Ob das so ist, steht in der Akte der Praxis, nicht in der Datei. Sag das dazu.'
+
 const TT_MM_JJJJ = (tag: string) => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`
 
 const SICHERHEIT: Record<string, string> = { G: 'gesichert', V: 'Verdacht', Z: 'Zustand nach', A: 'Ausschluss' }
@@ -175,7 +182,8 @@ export function preistext(gop: string): string | null {
 function auszug(gop: string, region: string): string | null {
   const l = legende(gop, region)
   if (!l) return null
-  const text = l.text.length > MAX_AUSZUG ? `${l.text.slice(0, MAX_AUSZUG).replace(/\s+\S*$/, '')} …` : l.text
+  const ganz = kuerzeZiffernlisten(l.text)
+  const text = ganz.length > MAX_AUSZUG ? `${ganz.slice(0, MAX_AUSZUG).replace(/\s+\S*$/, '')} …` : ganz
   const preis = preistext(l.gop)
   return `[${fundstelle(l)}${preis ? ` · ${preis}` : ''}]\n${l.gop}: ${text}`
 }
@@ -217,7 +225,7 @@ export function systemanweisung(kontext: Lotsenkontext, gefragt: readonly string
     teile.push(
       `Vorschläge der Regelprüfung:\n${kontext.vorschlaege
         .slice(0, 8)
-        .map((v) => `- **${v.gop}** ${v.titel}: ${v.text} [${v.fundstelle}${preistext(v.gop) ? ` · ${preistext(v.gop)}` : ''}]${v.unsicher ? ' (nur aus kurzer Vorgeschichte geschlossen)' : ''}`)
+        .map((v) => `- **${v.gop}** ${v.titel}: ${v.text} [${v.fundstelle}${preistext(v.gop) ? ` · ${preistext(v.gop)}` : ''}]${v.unsicher ? ` ${UNSICHER_FUERS_MODELL}` : ''}`)
         .join('\n')}`
     )
   } else if (p) {
@@ -504,8 +512,31 @@ function kombinationsantwort(v: Frageverstaendnis, kontext: Lotsenkontext): Lots
   }
 }
 
+/**
+ * Worauf es bei der Frage ankommt — Dauer, Häufigkeit oder Bewertung —, je Ziffer noch einmal einzeln.
+ * Ein kleines Modell erzählt sonst die Legende nach und lässt die gefragte Zahl oder die zweite Ziffer weg
+ * („Was kostet ein Langzeit-EKG?“ → nur die 03322). Die Zeilen wiederholen nur, was in den Fakten steht.
+ */
+function schwerpunkt(frage: string, fakten: readonly Zifferfakten[]): string | null {
+  const text = normalisiere(frage)
+  const art = /\b(?:kostet|kosten|wert|bringt|lohnt|euro|verguet\w*|bewert\w*|honorar)\b/.test(text)
+    ? ('preis' as const)
+    : /\b(?:wie oft|oft|haeufig\w*|einmal|zweimal|dreimal|mehrmals|mehrfach|jedes jahr|jaehrlich|jedes quartal|wieder)\b/.test(text)
+      ? ('oft' as const)
+      : /\b(?:minuten|min|lange|dauer\w*|reichen|reicht|mindestdauer|mindestzeit)\b/.test(text)
+        ? ('dauer' as const)
+        : null
+  if (!art || fakten.length === 0) return null
+  const name = { preis: 'die Bewertung', oft: 'die Häufigkeit', dauer: 'die Dauer' }[art]
+  const zeilen = fakten.map((f) => {
+    const wert = art === 'preis' ? f.preis : art === 'dauer' ? f.dauer : [f.hoechstzahl, f.alter, f.dauer && /je /.test(f.dauer) ? f.dauer : null].filter(Boolean).join('; ') || null
+    return `- **${f.gop}**: ${wert ?? 'dazu ist in den Fakten nichts eigens herausgelesen — nur die Legende kann es sagen'}`
+  })
+  return `Die Frage zielt auf ${name}. Dazu steht in den Fakten:\n${zeilen.join('\n')}\nBeginne die Antwort mit genau diesen Angaben${fakten.length > 1 ? ', für jede der Ziffern' : ''}. Passt eine Zahl der Frage nicht dazu, sag das klar.`
+}
+
 /** Die Anweisung, wenn Fakten zu Ziffern vorliegen: nur daraus antworten. */
-function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system: string; karten: Faktenkarte[]; hinweis: string | null } {
+function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext, frage: string): { system: string; karten: Faktenkarte[]; hinweis: string | null } {
   const r = regionVon(kontext.region)
   const teile: string[] = [
     `Du bist der KI-Lotse im Programm Ziffernlotse. Du hilfst einer Hausarztpraxis (${r ? `KV ${r.name}` : 'KV'}) bei der Abrechnung nach dem EBM ${EBM_STAND}. Antworte immer auf Deutsch.`,
@@ -514,6 +545,7 @@ function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system
       '- Das Programm hat zur Frage im hinterlegten EBM nachgeschlagen. Unter „Fakten“ stehen die Ziffern, die mit der Frage gemeint sind — auch wenn die Frage sie anders nennt (zum Beispiel „Palliativziffer“ oder „Gesprächsziffer“).',
       '- Beantworte die Frage NUR aus diesen Fakten, in eigenen Sätzen: Sag, welche Ziffer oder Ziffern gemeint sind, und was die Fakten zur Frage hergeben. Schreibe die Fakten nicht ab.',
       '- Nenne nur Ziffern, die in den Fakten stehen. Erfinde keine Ziffern, Minuten, Häufigkeiten, Altersgrenzen, Punktzahlen oder Beträge. Nutze kein eigenes Wissen über den EBM.',
+      '- Beantworte zuerst die Frage selbst, in einem Satz. Erst danach kommen weitere Einzelheiten, wenn sie zur Frage gehören.',
       '- Fehlt in den Fakten eine Einzelheit, nach der gefragt wird, sag das offen: „Dazu steht nichts in den hinterlegten Daten.“',
       '- Stehen mehrere Ziffern in den Fakten, nenne jede in einem Satz: wofür sie ist und was sie von den anderen unterscheidet.',
       '- Wird gefragt, wann eine Ziffer geht: Nenne je Ziffer, was erbracht sein muss, und wie oft sie berechnungsfähig ist.',
@@ -522,12 +554,14 @@ function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system
   ]
   const karten: Faktenkarte[] = []
   const bloecke: string[] = []
+  const gelesen: Zifferfakten[] = []
   // Ein kleines Modell verliert sich in langen Texten: den Wortlaut gibt es nur zu ein oder zwei Ziffern,
   // bei mehr stehen die herausgelesenen Angaben für sich.
   const wortlaut = v.ziffern.length === 1 ? 1500 : v.ziffern.length === 2 ? 700 : 0
   for (const gop of v.ziffern) {
     const f = zifferfakten(gop, kontext.region, wortlaut || 300)
     if (!f) continue
+    gelesen.push(f)
     const vorschlag = kontext.vorschlaege.find((x) => x.gop.slice(0, 5) === f.gop.slice(0, 5))
     const karte = karteVon(gop, kontext.region, vorschlag ? [{ name: 'Regelprüfung', wert: `für diesen Patienten vorgeschlagen — ${vorschlag.text}` }] : [])
     if (karte) karten.push(karte)
@@ -547,6 +581,8 @@ function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system
     )
   }
   teile.push(`Fakten (mit der Frage gemeint: ${v.ziffern.join(', ')}):\n${bloecke.join('\n\n')}`)
+  const worauf = schwerpunkt(frage, gelesen)
+  if (worauf) teile.push(worauf)
   if (v.zumPatienten && kontext.patient) {
     const p = kontext.patient
     const person = [p.alter !== null ? `${p.alter} Jahre` : null, p.geschlecht ? (GESCHLECHT[p.geschlecht.toUpperCase()] ?? null) : null].filter(Boolean).join(', ')
@@ -671,6 +707,30 @@ function leistungsantwort(beschreibung: string, kontext: Lotsenkontext): Lotsenp
   return { art: 'fertig', text, kernabsaetze: 1, karten: [], uebernehmbar: [], leistung: zuordnung }
 }
 
+/** „Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?“ — aus dem Tagesprofil der Zifferneingabe, ohne Modell. */
+function tagesantwort(kontext: Lotsenkontext, tagMinuten: number): Lotsenplan {
+  const z = kontext.pruefzeit!
+  const tag = TT_MM_JJJJ(kontext.tag)
+  // „10 Minuten“, „1 Stunde 5 Minuten“ — ausgeschrieben, damit kein Satz auf „Min..“ endet.
+  const dauer = (minuten: number) => {
+    const std = Math.floor(minuten / 60)
+    const min = minuten % 60
+    return [std > 0 ? `${std} ${std === 1 ? 'Stunde' : 'Stunden'}` : null, min > 0 || std === 0 ? `${min} ${min === 1 ? 'Minute' : 'Minuten'}` : null].filter(Boolean).join(' ')
+  }
+  const wer = z.arzt ? ` (${z.arzt})` : ''
+  const stand =
+    tagMinuten > TAGESGRENZE
+      ? `Am ${tag} stehen **${dauer(tagMinuten)}** im Tagesprofil${wer}. Das sind **${dauer(tagMinuten - TAGESGRENZE)}** über der Tagesgrenze von 12 Stunden.`
+      : `Am ${tag} stehen **${dauer(tagMinuten)}** im Tagesprofil${wer}. Bis zur Tagesgrenze von 12 Stunden bleiben **${dauer(TAGESGRENZE - tagMinuten)}**.`
+  const text = [
+    stand,
+    `Gezählt sind die Prüfzeiten aller Ziffern, die an diesem Tag in der CON-Datei und in Ihren Einträgen stehen. ${kontext.auswahl.length > 0 ? 'Die Auswahl, die noch nicht eingetragen ist, zählt nicht mit — was sie bewirkt, zeigt die Vorschau der Eingabe.' : 'Gemeint ist der oben gewählte Behandlungstag.'}`,
+    `Im Quartal${z.minuten ? ` ${z.minuten.quartalsname}` : ''}: bisher ${z.quartal} von ${z.grenze}${z.hochrechnung ? ` (hochgerechnet auf das Quartalsende: ${z.hochrechnung})` : ''} — Tage über 12 Stunden: ${z.tageUeber12}`,
+    `Quelle: Tagesprofil der Zifferneingabe (Prüfzeiten nach Anhang 3 des EBM ${EBM_STAND})`,
+  ].join('\n\n')
+  return { art: 'fertig', text, kernabsaetze: 1, karten: [], uebernehmbar: [] }
+}
+
 /** Sätze, mit denen das Modell der Praxis sagt, was sie tun soll. */
 const AUFFORDERUNG = /\bSie (?:müssen|sollten|sollen)\b|\b(?:müssen|sollten|sollen) Sie\b|\b(?:tragen|prüfen|entfernen|streichen|rechnen|ergänzen|korrigieren|löschen) Sie\b|\b(?:ein|nach)zutragen\b|\bSchritte?n?\b/i
 
@@ -761,7 +821,10 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
   const fragen = nachrichten.filter((n) => n.rolle === 'nutzer').map((n) => n.text)
   const frage = fragen.at(-1) ?? ''
   // Fragen zur eigenen Praxis beantworten die Rechnungen der Reiter — nie das Modell.
-  const praxis = anlass.art === 'frage' ? praxisfrage(frage, { patientGewaehlt: kontext.patient !== null }) : null
+  // „Wie viel Zeit bleibt mir heute noch?“ — das Tagesprofil des gewählten Tags steht fest, das Programm rechnet selbst.
+  const tagMinuten = kontext.pruefzeit?.minuten?.tag
+  if (anlass.art === 'frage' && tagMinuten !== undefined && istTagesfrage(frage)) return tagesantwort(kontext, tagMinuten)
+  const praxis = anlass.art === 'frage' ? praxisfrage(frage, { patientGewaehlt: kontext.patient !== null, tagesprofil: tagMinuten !== undefined }) : null
   // Ohne Verbindung zu den Reitern (`kontext.praxis` fehlt) geht die Frage den bisherigen Weg.
   if (praxis && (kontext.praxis || praxis.thema === 'anderes')) {
     const z = kontext.pruefzeit?.minuten
@@ -778,6 +841,8 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
   if (v.art === 'patient') return patientenantwort(kontext)
   if (v.art === 'alter') return altersantwort(v, kontext)
   if (v.art === 'nichts') return nichtsantwort(v, kontext)
+  // „Fasse die Lage bei diesem Patienten zusammen“ — die Liste der Regelprüfung, Wort für Wort; ein kleines Modell verdreht sie.
+  if (v.art === 'lage' && kontext.patient && /\b(?:lage|stand|ueberblick|uebersicht|zusammenfass\w*)\b|\bfass\w*\b.*\bzusammen\b/.test(normalisiere(frage))) return patientenantwort(kontext)
   if (v.art === 'lage') return mitModell(systemanweisung(kontext), [])
   // „Was gehört für die 03230 in die Akte?“ — die Liste aus Legende und Regelwerk.
   if (istDokufrage(normalisiere(frage))) {
@@ -788,7 +853,7 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
     const antwort = kombinationsantwort(v, kontext)
     if (antwort) return antwort
   }
-  const { system, karten, hinweis } = faktenanweisung(v, kontext)
+  const { system, karten, hinweis } = faktenanweisung(v, kontext, frage)
   // Drei oder vier Ziffern zu einem Stichwort („Palliativziffer“): Das kleine Modell greift dann eine heraus
   // und verschweigt die anderen. Hier antwortet das Programm selbst, die Einzelheiten stehen in den Karten.
   if (v.ziffern.length >= 3 && !v.nachfrage && karten.length >= 3) {

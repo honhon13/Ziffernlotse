@@ -644,6 +644,12 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-30-ki-lotse-genauere-antworten',
+    datum: '2026-12-30',
+    art: 'fehlerbehebung',
+    kurz: 'Der KI-Lotse antwortet genauer: Er nennt zuerst die gefragte Zahl, zählt keine langen Ziffernlisten mehr auf und erklärt unsichere Vorschläge verständlich. „Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?“ und „Fasse die Lage zusammen“ beantwortet jetzt das Programm selbst.',
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

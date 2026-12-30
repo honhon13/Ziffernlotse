@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { regel } from '../kvabrechnung/regeln'
 import { legende } from './ebmsuche'
-import { ALTER_AUS_REGELN, abstand, altersangaben, altersbereiche, ausschlussfakten, verstehe, zifferfakten, ziffernNachAlter } from './lotsenwissen'
+import { ALTER_AUS_REGELN, abstand, altersangaben, altersbereiche, ausschlussfakten, verstehe, zifferfakten, ziffernNachAlter, kuerzeZiffernlisten } from './lotsenwissen'
 
 const lage = { region: 'kvwl', patientGewaehlt: false }
 const ziffern = (frage: string) => verstehe(frage, lage).ziffern
@@ -140,5 +140,12 @@ describe('Lotsenwissen: Fakten zu einer Ziffer', () => {
     expect(verstehe('Was ist ein Botox-Zuschlag?', lage, ['Was ist die Palliativziffer?']).art).toBe('nichts')
     expect(verstehe('Und wie oft?', lage, ['Was ist die Palliativziffer?'])).toMatchObject({ art: 'ziffer', nachfrage: true })
     expect(verstehe('Muss ich dafür etwas Besonderes dokumentieren?', lage, ['Was ist die Palliativziffer?'])).toMatchObject({ art: 'ziffer', nachfrage: true })
+  })
+})
+
+describe('Ziffernaufzählungen in Legenden', () => {
+  it('kürzt eine Aufzählung ab sechs Ziffern und lässt kurze stehen', () => {
+    expect(kuerzeZiffernlisten('neben 01210, 01212, 01214, 01216, 01218 und 01410 nicht')).toBe('neben 01210 und weiteren Ziffern (Aufzählung gekürzt) nicht')
+    expect(kuerzeZiffernlisten('neben 03000, 03030 und 03040 nicht')).toBe('neben 03000, 03030 und 03040 nicht')
   })
 })

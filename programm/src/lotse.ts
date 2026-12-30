@@ -342,7 +342,7 @@ function stelle(anlass: Anlass, kontext: Lotsenkontext): void {
 
   // Eine Frage zur eigenen Praxis: Die Zahlen kommen aus den Reitern — erst holen, dann antworten.
   const quelle = k.praxis
-  const zurPraxis = anlass.art === 'frage' && quelle ? praxisfrage(text, { patientGewaehlt: kontext.patient !== null }) : null
+  const zurPraxis = anlass.art === 'frage' && quelle ? praxisfrage(text, { patientGewaehlt: kontext.patient !== null, tagesprofil: kontext.pruefzeit?.minuten?.tag !== undefined }) : null
   if (zurPraxis && zurPraxis.thema !== 'anderes' && quelle) {
     const thema = zurPraxis.thema
     k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: '', zustand: 'laeuft', status: RECHNET[thema], rechnet: true, ohneModell: true }]
