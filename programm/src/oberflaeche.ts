@@ -641,7 +641,7 @@ const PRAXISQUELLE: Praxisquelle = {
 function pruefspalte(): HTMLElement | null {
   if (!lotseOffen()) return null
   const wer = zustand.patient && zustand.bestand ? namenstext(zustand.bestand.namen.get(zustand.patient)) || `Patientennummer ${zustand.patient}` : null
-  return lotsenspalte(pruefkontext(), PRUEF_BEZUG, `Prüfung ${zustand.gewaehlt.map(quartalAlsText).join(', ')}${wer ? ` · ${wer}` : ''}`, null, PRAXISQUELLE)
+  return lotsenspalte(pruefkontext(), PRUEF_BEZUG, { art: 'pruefung', fett: `Prüfung ${zustand.gewaehlt.map(quartalAlsText).join(', ')}`, rest: wer ?? '' }, null, PRAXISQUELLE)
 }
 
 /**

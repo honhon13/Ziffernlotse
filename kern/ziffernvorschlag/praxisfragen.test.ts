@@ -60,6 +60,10 @@ describe('Fragen zur eigenen Praxis: antworten mit den Zahlen der Reiter', () =>
     expect(a.text).toContain('406 Std. 47 Min.')
     expect(a.text).toContain('Quelle: Reiter „Prüfzeiten GKV“')
     expect(a.reiter).toBe('pruefzeiten')
+    // Die große Zahl ist dieselbe wie im Text — nichts Eigenes.
+    expect(a.kennzahl?.wert).toBe('406 Std. 47 Min.')
+    expect(a.kennzahl?.anteil).toBeGreaterThan(0)
+    expect(a.kernabsaetze).toBe(1)
     const karte = a.karten.map((k) => k.zeilen.map((z) => `${z.name} ${z.wert}`).join('\n')).join('\n')
     expect(karte).toContain('473 Std. 42 Min.')
     expect(karte).toContain('Anna Erfunden')
@@ -126,6 +130,7 @@ describe('Fragen zur eigenen Praxis: antworten mit den Zahlen der Reiter', () =>
     expect(a.text).toContain('Quelle: Reiter „Bilanz“')
     expect(a.karten.map((k) => k.zeilen.map((z) => `${z.name} ${z.wert}`).join('\n')).join('\n')).toContain('36,81 €')
     expect(a.reiter).toBe('bilanz')
+    expect(a.kennzahl?.wert).toBe('55,00 €')
   })
 
   it('Umsatz und Fallzahlen: sagt offen, dass das Programm das nicht rechnet', () => {

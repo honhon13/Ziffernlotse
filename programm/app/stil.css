@@ -858,56 +858,8 @@ dialog.neuerungen footer .knopf { min-width: 140px; }
   .lotse { order: 2; width: auto; position: static; max-height: none; }
   .lotse-links > :not(.eintragen) { order: 3; }
 }
-.lotse-kopf { background: linear-gradient(180deg, var(--leiste-oben) 0%, var(--leiste-unten) 100%); color: #fff; padding: 14px 16px 12px; }
-.lotse-kopf .reihe { display: flex; align-items: center; gap: 10px; }
-.lotse-kopf h2 { font-size: 17px; margin: 0; color: #fff; flex: 1; }
-.lotse-zu { border: 0; background: none; color: rgba(255, 255, 255, 0.8); font-size: 17px; cursor: pointer; padding: 2px 6px; border-radius: var(--ecke); }
-.lotse-zu:hover, .lotse-zu:focus-visible { background: rgba(255, 255, 255, 0.14); color: #fff; outline: none; }
-.lotse-lokal { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: var(--ecke); padding: 3px 8px; font-size: 12.5px; font-weight: 600; }
-.lotse-lokal i { width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25); }
-.lotse-kopf .klein { display: block; margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.75); }
-.lotse-innen { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.lotse-innen .leiste { margin: 0; }
-.lotse-text { font-size: 13.5px; color: var(--tinte-2); margin: 0; }
-.lotse-laden .balken { height: 8px; }
-.lotse-laden .fuss { margin: 6px 0 0; }
-.lotse-bezug { padding: 9px 16px; border-bottom: 1px solid var(--linie); background: #f4f6fa; font-size: 12.5px; color: var(--tinte-3); }
-.lotse-bezug b { color: var(--tinte); font-weight: 600; }
-.lotse-verlauf { padding: 12px 16px 4px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
-.lotse-verlauf:empty { display: none; }
-.lotse-blase { font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
-.lotse-blase p { margin: 0 0 6px; }
-.lotse-blase ul { margin: 0 0 6px; padding-left: 18px; }
-.lotse-blase.frage { align-self: flex-end; max-width: 88%; background: var(--tinte); color: #fff; border-radius: var(--ecke-gross) var(--ecke-gross) var(--ecke-marke) var(--ecke-gross); padding: 8px 12px; }
-.lotse-blase.antwort { background: #fff; border: 1px solid var(--linie); border-left: 4px solid var(--marke); border-radius: var(--ecke); padding: 10px 12px; }
-.lotse-titel { font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.lotse-fakten { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 8px; padding: 8px 10px; background: var(--gruen-hell); border: 1px solid var(--gruen-rand); border-radius: var(--ecke); font-size: 12.5px; }
-.lotse-fakten dt { color: var(--gruen-tinte); font-weight: 600; }
-.lotse-fakten dd { margin: 0; }
-.lotse-karten { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
-.lotse-herkunft { font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--gruen-tinte); margin: 0 !important; }
-.lotse-karte .lotse-titel { align-items: flex-start; font-size: 13px; margin-bottom: 4px; }
-.lotse-karte .lotse-titel .ziffer { flex: none; }
-.lotse-karte .lotse-fakten { margin: 0; }
-.lotse-gesperrt { margin-top: 8px !important; }
-.lotse-quelle { margin-top: 8px !important; padding-top: 8px; border-top: 1px dashed var(--linie); font-size: 12px; color: var(--tinte-3); }
-.lotse-achtung { font-size: 12.5px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: var(--ecke); padding: 6px 9px; margin-top: 8px !important; }
-.lotse-aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.lotse-zeit, .lotse-status { font-size: 12px; color: var(--tinte-3); margin: 6px 0 0 !important; }
-.lotse-status { display: flex; align-items: center; gap: 8px; }
 .lotse-punkte { width: 18px; height: 6px; background: radial-gradient(circle, var(--marke) 2.5px, transparent 3px) 0 0 / 6px 6px repeat-x; animation: lotse-puls 1s infinite steps(3); }
 @keyframes lotse-puls { 0% { opacity: 0.3; } 50% { opacity: 1; } 100% { opacity: 0.3; } }
-.lotse-meldung { margin: 8px 16px 0; }
-.lotse-schnell { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px 10px; }
-.lotse-schnell button { font: inherit; font-size: 12.5px; background: #fff; border: 1px solid var(--marke-rand); color: var(--marke-dunkel); border-radius: var(--ecke); padding: 4px 9px; cursor: pointer; }
-.lotse-schnell button:hover, .lotse-schnell button:focus-visible { background: var(--marke-hell); outline: none; }
-.lotse-eingabe { padding: 10px 16px 12px; border-top: 1px solid var(--linie); background: #f4f6fa; }
-.lotse-eingabe .feld { display: flex; gap: 8px; align-items: stretch; }
-.lotse-eingabe textarea { flex: 1; min-height: 42px; border: 1px solid var(--feldrand); border-radius: var(--ecke); padding: 9px 11px; background: #fff; resize: vertical; font-size: 13.5px; }
-.lotse-fuss { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
-.lotse-fuss:empty { display: none; }
-.lotse-fuss .textknopf { font-size: 12px; }
-.lotse-eingabe .fuss { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; }
 .knopf.lotse-an { background: var(--marke-hell); border-color: var(--marke-rand); color: var(--marke-dunkel); }
 /* „Erklären" an jedem Vorschlag */
 .vorschlaege li.mit-erklaeren { display: flex; align-items: center; background: #fff; }
@@ -948,55 +900,198 @@ dialog.patient.mit-lotse { width: min(1280px, calc(100vw - 32px)); }
 .patient-raster .inhalt { flex: 1 1 auto; min-width: 0; }
 .patient-raster .lotse { position: static; width: 400px; max-height: none; border: 0; border-left: 1px solid var(--linie); border-radius: 0; box-shadow: none; }
 @media (max-width: 1000px) { .patient-raster { flex-direction: column; overflow-y: auto; } .patient-raster .inhalt { overflow: visible; flex: none; } .patient-raster .lotse { width: auto; border-left: 0; border-top: 1px solid var(--linie); } }
-.lotse-modell { border-bottom: 1px solid var(--linie); background: #fbfcfe; }
-.lotse-modell.kurz { padding-top: 9px; padding-bottom: 9px; gap: 6px; }
-.lotse-modell.kurz .lotse-text { font-size: 12.5px; }
-.lotse-warum { color: var(--marke-dunkel); }
-.lotse-anleitung { margin: 0 0 10px; padding: 8px 10px; background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: var(--ecke); }
-.lotse-anleitung .lotse-herkunft { color: var(--marke-dunkel); }
-.lotse-anleitung ol { margin: 4px 0 0; padding-left: 20px; font-size: 13px; }
-.lotse-anleitung li { margin: 0 0 4px; }
-.lotse-ki { color: var(--tinte-3) !important; margin-top: 2px !important; }
-.lotse-leistungen { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; }
-.lotse-leistung { border: 1px solid var(--linie); border-radius: var(--ecke); padding: 8px 10px; background: #fbfcfe; display: flex; flex-direction: column; gap: 6px; }
-.lotse-leistung-kopf { font-weight: 700; font-size: 13.5px; }
-.lotse-leistung .fuss { margin: 0; font-size: 12px; }
-.lotse-treffer { border-top: 1px dashed var(--linie); padding-top: 6px; }
-.lotse-treffer.erste { border-top: 0; padding-top: 0; }
-.lotse-leistung-kopf + .lotse-treffer, .lotse-wahl + .lotse-treffer { border-top: 0; padding-top: 0; }
-.lotse-treffer.einwand .lotse-titel { color: var(--tinte-3); }
-.lotse-treffer .lotse-aktionen { margin-top: 6px; }
-.lotse-treffer .lotse-achtung { margin-top: 4px !important; }
-.lotse-mehr summary { cursor: pointer; font-size: 12px; color: var(--marke); font-weight: 600; margin-bottom: 4px; }
-.lotse-schon { color: var(--gruen-tinte); font-weight: 600; }
-.lotse-offen, .lotse-ausschluss { margin-top: 0 !important; }
-.lotse-modus { display: inline-flex; margin-bottom: 8px; border: 1px solid var(--feldrand); border-radius: var(--ecke); overflow: hidden; background: #fff; }
-.lotse-modusknopf { font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: none; color: var(--tinte-2); padding: 5px 10px; cursor: pointer; }
-.lotse-modusknopf + .lotse-modusknopf { border-left: 1px solid var(--feldrand); }
-.lotse-modusknopf[aria-pressed='true'] { background: var(--marke); color: #fff; }
-.lotse-modusknopf:focus-visible { outline: 2px solid var(--marke); outline-offset: -2px; }
-.lotse-nachschlag { margin-top: 8px; }
-.lotse-nachschlag .lotse-karten { margin: 6px 0 0; }
 /* Dokumentationshilfe („Für die Akte“): je Abschnitt eine Abhakliste, die Quelle klein daneben. */
-.lotse-dokumehr { margin-top: 8px; }
-.lotse-dokumehr .lotse-karten { margin: 6px 0 0; }
+/* Patienten der Fällig-Liste in einer Antwort. */
+
+/* ── KI-Lotse: neues Aussehen (Kopf in einer Zeile, vier Einstiege, Ergebnis zuerst, ein Eingabefeld) ── */
+.lotse { height: calc(100vh - 180px); min-height: 420px; }
+@media (max-width: 1000px) { .lotse { height: auto; min-height: 0; } }
+.patient-raster .lotse { height: auto; min-height: 0; }
+.lotse p { margin: 0; }
+.lotse details { border: 0; }
+.lotse summary { min-height: 0; padding: 0; gap: 4px; }
+.lotse summary:hover { background: none; }
+.lotse-zeichen { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+.lotse-kopf { background: linear-gradient(180deg, var(--leiste-oben) 0%, var(--leiste-unten) 100%); color: #fff; padding: 9px 8px 9px 16px; display: flex; align-items: center; gap: 8px; min-height: 51px; flex: none; }
+.lotse-kopf h2 { font-size: 16px; margin: 0; color: #fff; white-space: nowrap; }
+.lotse-lokal { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.85); margin-left: 4px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lotse-lokal i { width: 7px; height: 7px; border-radius: 50%; background: #34d399; flex: none; }
+.lotse-kopfknopf { border: 0; background: none; color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 7px; display: inline-flex; gap: 5px; align-items: center; border-radius: var(--ecke); cursor: pointer; flex: none; }
+.lotse-kopfknopf .lotse-zeichen { width: 15px; height: 15px; }
+.lotse-kopfknopf:hover, .lotse-kopfknopf:focus-visible { background: rgba(255, 255, 255, 0.16); outline: none; }
+.lotse-bezug { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--linie); background: #f4f6fa; font-size: 13px; color: var(--tinte-3); flex: none; }
+.lotse-bezug .lotse-zeichen { width: 15px; height: 15px; }
+.lotse-bezug span { min-width: 0; overflow-wrap: anywhere; }
+.lotse-bezug b { color: var(--tinte); font-weight: 600; }
+.lotse-innen { padding: 14px 16px; }
+
+/* Start: vier Einstiege */
+.lotse-start { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.lotse-start h3 { font-size: 15px; margin: 0; }
+.lotse-kacheln { display: flex; flex-direction: column; gap: 10px; }
+.lotse-kachel { display: grid; grid-template-columns: 38px 1fr 16px; gap: 0 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--tinte); background: #fff; border: 1px solid var(--linie); border-radius: var(--ecke-gross); padding: 12px; }
+button.lotse-kachel { cursor: pointer; }
+button.lotse-kachel:hover { border-color: var(--marke-rand); background: #fafbff; }
+button.lotse-kachel:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.lotse-kachel > i { width: 38px; height: 38px; border-radius: var(--ecke); background: var(--marke-hell); color: var(--marke); display: grid; place-items: center; }
+.lotse-kacheltext { min-width: 0; }
+.lotse-kachel b { display: block; font-size: 14.5px; line-height: 1.35; }
+.lotse-kachel small { font-size: 12.5px; color: var(--tinte-3); line-height: 1.4; display: block; }
+.lotse-kachel > .lotse-zeichen { width: 16px; height: 16px; color: var(--tinte-3); }
+.lotse-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lotse-chips button, .lotse-schnell button { font: inherit; font-size: 12.5px; background: #fff; border: 1px solid var(--marke-rand); color: var(--marke-dunkel); border-radius: var(--ecke); padding: 4px 9px; cursor: pointer; text-align: left; }
+.lotse-chips button:hover, .lotse-chips button:focus-visible, .lotse-schnell button:hover, .lotse-schnell button:focus-visible { background: var(--marke-hell); outline: none; }
+.lotse-schnell { display: flex; flex-wrap: wrap; gap: 6px; }
+.lotse-schnell-titel { font-size: 12px; color: var(--tinte-3); width: 100%; }
+.lotse-schnell button.umdeuten { background: var(--marke-hell); font-weight: 600; }
+
+/* Sprachmodell: eine Zeile */
+.lotse-modell { margin: 0 12px 10px; border: 1px dashed var(--feldrand); border-radius: var(--ecke-gross); padding: 9px 12px; font-size: 12.5px; line-height: 1.4; color: var(--tinte-2); flex: none; display: flex; flex-direction: column; gap: 6px; }
+.lotse-modellzeile, .lotse-modell.laedt { display: flex; align-items: center; gap: 10px; }
+.lotse-modell.laedt { flex-direction: row; }
+.lotse-modellzeile span { flex: 1; min-width: 0; }
+.lotse-modell .knopf { min-height: 32px; font-size: 13px; padding: 0 11px; flex: none; }
+.lotse-modell .fehler { margin: 0; }
+.lotse-fein { font-size: 11.5px; color: var(--tinte-3); }
+.lotse-laden { flex: 1; min-width: 0; }
+.lotse-laden .balken { height: 8px; }
+.lotse-laden .fuss { margin: 5px 0 0; }
+
+/* Gespräch */
+.lotse-verlauf { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.lotse-blase { font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lotse-blase.frage { align-self: flex-end; max-width: 90%; background: var(--marke-hell); color: var(--marke-dunkel); border-radius: var(--ecke-gross); padding: 8px 12px; line-height: 1.45; white-space: pre-wrap; }
+.lotse-blase.antwort { display: flex; flex-direction: column; gap: 10px; }
+.lotse-blase.antwort + .lotse-blase.frage, .lotse-blase.antwort + .lotse-blase.antwort { margin-top: 6px; }
+.lotse-blase ul { margin: 0; padding-left: 18px; }
+.lotse-blase li { margin: 0 0 3px; }
+.lotse-oben { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.lotse-oben-text { min-width: 0; flex: 1; }
+.lotse-oben > .lotse-marke { flex: none; margin-top: 2px; }
+.lotse-marke { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; line-height: 1.5; border-radius: var(--ecke-marke); padding: 1px 7px; border: 1px solid; white-space: nowrap; cursor: help; }
+.lotse-marke.prog { color: var(--gruen-tinte); background: var(--gruen-hell); border-color: var(--gruen-rand); }
+.lotse-marke.ki { color: var(--marke-dunkel); background: var(--marke-hell); border-color: var(--marke-rand); }
+.lotse-satz { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.lotse-zwischen { font-size: 14.5px; margin: 0; line-height: 1.4; }
+.lotse-merk { font-size: 12.5px; color: var(--tinte-3); line-height: 1.45; }
+.lotse-gop { display: flex; align-items: center; gap: 10px; }
+.lotse-gop b { font-size: 15px; flex: 1; min-width: 0; line-height: 1.35; }
+.lotse-geld { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lotse-gruende { list-style: none; margin: 0; padding: 0 !important; display: flex; flex-direction: column; gap: 7px; line-height: 1.4; }
+.lotse-gruende li { display: flex; gap: 8px; margin: 0; }
+.lotse-gruende .lotse-zeichen { color: var(--gruen); stroke-width: 2.6; width: 16px; height: 16px; margin-top: 2px; }
+.lotse-ki { border-left: 3px solid var(--marke); padding: 1px 0 1px 12px; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.lotse-quelle { font-size: 12px; color: var(--tinte-3); }
+.lotse-achtung { font-size: 12.5px; background: var(--gelb-hell); border: 1px solid var(--gelb-rand); color: var(--gelb-tinte); border-radius: var(--ecke); padding: 6px 9px; }
+.lotse-zeit, .lotse-status { font-size: 12px; color: var(--tinte-3); }
+.lotse-status { display: flex; align-items: center; gap: 8px; }
+.lotse-meldung { margin: 0 16px 10px; flex: none; }
+.lotse-hinweis { margin: 0; }
+
+/* Ziffernzeilen: Ziffer, Betrag, Plus — Einzelheiten zum Aufklappen */
+.lotse-liste { border: 1px solid var(--linie); border-radius: var(--ecke-gross); overflow: hidden; background: #fff; }
+.lotse-zeile { display: grid; grid-template-columns: 1fr auto 34px; gap: 3px 10px; padding: 11px 12px; align-items: center; }
+.lotse-zeile.ohne-plus { grid-template-columns: 1fr auto; }
+.lotse-zeile + .lotse-zeile { border-top: 1px solid var(--linie); }
+.lotse-zeile > * { grid-column: 1 / -1; }
+.lotse-zeile > .lotse-kz { grid-column: 1; display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.lotse-zeile > .lotse-geld { grid-column: 2; align-self: start; padding-top: 2px; }
+.lotse-zeile > .lotse-plus { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
+.lotse-zeile:not(.ohne-plus) > .lotse-name { grid-column: 1 / 3; }
+.lotse-kz .fuer { font-size: 12.5px; color: var(--tinte-3); }
+.lotse-name { font-weight: 600; line-height: 1.4; }
+.lotse-plus { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--marke); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.lotse-plus .lotse-zeichen { stroke-width: 2.4; }
+.lotse-plus:hover { background: var(--marke-dunkel); }
+.lotse-plus:focus-visible, .lotse-senden:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.lotse-zeile.offen { display: block; background: var(--gelb-hell); color: var(--gelb-tinte); font-size: 13px; line-height: 1.45; }
+.lotse-zeile.einwand .lotse-name { color: var(--tinte-3); }
+.lotse-zeile.neben { padding: 9px 0 0; border-top: 1px dashed var(--linie); margin-top: 8px; }
+.lotse-zeile .fuss { margin: 0; font-size: 12px; }
+.lotse-schon.gut { color: var(--gruen-tinte); font-weight: 600; }
+.lotse-auf > summary { list-style: none; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--marke); display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; }
+.lotse-auf > summary::-webkit-details-marker, .lotse-klappe > summary::-webkit-details-marker { display: none; }
+.lotse-auf > summary .lotse-zeichen { width: 14px; height: 14px; transition: transform 0.12s; }
+.lotse-auf[open] > summary .lotse-zeichen, .lotse-klappe[open] > summary .lotse-zeichen { transform: rotate(180deg); }
+.lotse-auf > summary:focus-visible, .lotse-klappe > summary:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.lotse-detail { background: #f4f6fa; border-radius: var(--ecke); padding: 9px 11px; font-size: 12.5px; line-height: 1.5; color: var(--tinte-2); margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.lotse-detail b { color: var(--tinte); }
+.lotse-wahl { margin-top: 6px !important; }
+.lotse-aktionen { display: flex; flex-wrap: wrap; gap: 8px; }
+.lotse-haupt { flex: 1 1 auto; min-height: 42px; font-size: 14.5px; }
+.lotse-haupt.klein { flex: 0 1 auto; min-height: 34px; font-size: 14px; }
+.lotse-haupt.zweit { background: #fff; color: var(--marke-dunkel); border-color: var(--marke-rand); }
+.lotse-haupt.zweit:hover { background: var(--marke-hell); }
+
+/* Schritte */
+.lotse-schritte { margin: 0; padding: 0; list-style: none; counter-reset: schritt; display: flex; flex-direction: column; gap: 11px; line-height: 1.45; }
+.lotse-schritte li { counter-increment: schritt; display: grid; grid-template-columns: 24px 1fr; gap: 10px; margin: 0; }
+.lotse-schritte li::before { content: counter(schritt); width: 24px; height: 24px; border-radius: 50%; background: var(--marke-hell); color: var(--marke-dunkel); font-weight: 700; font-size: 12.5px; display: grid; place-items: center; }
+
+/* Zum Aufklappen: Regel, Akte, Wortlaut, Grundlage */
+.lotse-klappen { border: 1px solid var(--linie); border-radius: var(--ecke-gross); background: #fff; }
+.lotse-klappen.innen { margin-top: 6px; }
+.lotse-klappe + .lotse-klappe { border-top: 1px solid var(--linie); }
+.lotse .lotse-klappe > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 600; }
+.lotse-klappe > summary small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--tinte-3); text-align: right; }
+.lotse-klappe > summary small + .lotse-zeichen { margin-left: 0; }
+.lotse-klappe > summary .lotse-zeichen { width: 15px; height: 15px; color: var(--tinte-3); margin-left: auto; transition: transform 0.12s; }
+.lotse .lotse-klappe > summary:hover { background: #fafbff; }
+.lotse-klappinhalt { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.lotse-klappinhalt .lotse-detail { margin-top: 0; }
+.lotse-klappinhalt .lotse-liste { border: 0; border-radius: 0; }
+.lotse-klappinhalt .lotse-liste .lotse-zeile { padding: 8px 0; }
+.lotse-titel { font-weight: 700; display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.lotse-doku { display: flex; flex-direction: column; gap: 2px; }
+.lotse-dokuliste { display: flex; flex-direction: column; gap: 12px; }
 .lotse-doku-titel { font-size: 12.5px; font-weight: 700; margin: 8px 0 2px !important; display: flex; flex-direction: column; gap: 1px; }
 .lotse-doku-quelle { font-size: 11px; font-weight: 400; color: var(--tinte-3); }
-.lotse-haken { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.lotse-haken { list-style: none; margin: 0; padding: 0 !important; font-size: 12.5px; }
 .lotse-haken li { position: relative; padding-left: 20px; margin: 0 0 3px; overflow-wrap: anywhere; }
 .lotse-haken li::before { content: ''; position: absolute; left: 2px; top: 3px; width: 10px; height: 10px; border: 1.5px solid var(--marke); background: #fff; }
 .lotse-haken.fakultativ li::before { border-style: dashed; border-color: var(--tinte-3); }
 .lotse-haken.pruefung li::before { border: 0; background: none; content: '!'; font-weight: 700; color: var(--gelb-tinte); top: -1px; left: 4px; width: auto; height: auto; }
 .lotse-doku-fund { margin: 6px 0 0 !important; font-size: 11.5px !important; }
-/* Patienten der Fällig-Liste in einer Antwort. */
-.lotse-personen { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
-.lotse-person { border: 1px solid var(--linie); border-radius: var(--ecke); padding: 6px 9px; background: #fbfcfe; }
+
+/* Frage zur Praxis: die gesuchte Zahl groß */
+.lotse-gross { font-size: 30px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lotse-markenzeile { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tinte-3); }
+.lotse-kenntext { font-size: 13.5px; }
+.lotse-gross + .lotse-oben { margin-top: -4px; }
+.lotse-kennbalken { height: 10px; background: var(--linie-fein); border-radius: var(--ecke-marke); position: relative; overflow: hidden; }
+.lotse-kennbalken i { position: absolute; inset: 0 auto 0 0; background: var(--gruen); }
+.lotse-kennbalken i.hoch { background: var(--gruen-rand); }
+.lotse-kennbalken i.rot { background: var(--rot); }
+.lotse-kennbalken i.hoch.rot { background: var(--rot-rand); }
+.lotse-werte { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0; }
+.lotse-werte dt { color: var(--tinte-2); }
+.lotse-werte dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lotse-personen { display: flex; flex-direction: column; gap: 6px; }
+.lotse-person { border: 1px solid var(--linie); border-radius: var(--ecke); padding: 6px 9px; background: #fff; }
 .lotse-person-kopf { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .lotse-person-kopf .fuss { margin: 0; font-size: 12px; }
 .lotse-person-kopf .textknopf { padding: 0; font-size: 12px; color: var(--marke); font-weight: 600; }
 .lotse-person-posten { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; color: var(--tinte-2); }
 .lotse-person-posten > span { display: flex; gap: 6px; align-items: baseline; }
-.lotse-person-posten .ziffer { flex: none; }
 .lotse-personen > .fuss { margin: 0; font-size: 12px; }
-.lotse-schnell.anschluss { padding-top: 8px; border-top: 1px solid var(--linie); align-items: center; }
-.lotse-schnell-titel { font-size: 11.5px; font-weight: 600; color: var(--tinte-3); width: 100%; }
+
+/* Ein Eingabefeld */
+.lotse-eingabe { border-top: 1px solid var(--linie); background: #f4f6fa; padding: 11px 12px 10px; flex: none; }
+.lotse-feld { display: flex; align-items: flex-end; gap: 6px; background: #fff; border: 1px solid var(--feldrand); border-radius: var(--ecke-gross); padding: 5px 5px 5px 12px; }
+.lotse-feld:focus-within { border-color: var(--marke); box-shadow: 0 0 0 3px var(--marke-hell); }
+.lotse-feld textarea { flex: 1; min-width: 0; border: 0; background: none; resize: none; font: inherit; font-size: 13.5px; line-height: 1.45; padding: 8px 0; height: 36px; max-height: 132px; outline: none; color: var(--tinte); }
+.lotse-feld textarea:focus-visible { outline: none; }
+.lotse-senden { width: 36px; height: 36px; border-radius: var(--ecke); border: 0; background: var(--marke); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.lotse-senden:hover { background: var(--marke-dunkel); }
+.lotse-senden.halt { background: var(--tinte-2); }
+.lotse-eingabe .fuss { font-size: 11.5px; color: var(--tinte-3); margin: 7px 0 0; text-align: center; }
+.lotse-modus { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 12.5px; font-weight: 600; color: var(--marke-dunkel); background: var(--marke-hell); border: 1px solid var(--marke-rand); border-radius: var(--ecke); padding: 4px 4px 4px 9px; }
+.lotse-modus span { flex: 1; }
+.lotse-modus-zu { border: 0; background: none; color: inherit; padding: 3px; cursor: pointer; border-radius: var(--ecke); display: grid; }
+.lotse-modus-zu .lotse-zeichen { width: 14px; height: 14px; }
+.lotse-modus-zu:hover, .lotse-modus-zu:focus-visible { background: #fff; outline: none; }
+/* Der Käfer (Fehler melden) sitzt neben dem Lotsen, nicht auf seinem Eingabefeld. */
+@media (min-width: 1001px) {
+  body:has(.lotse-raster > #lotse) .kaefer { right: calc(427px + max(0px, (100vw - 232px - 1560px) / 2)); }
+  body:has(.rahmen.schmal .lotse-raster > #lotse) .kaefer { right: calc(427px + max(0px, (100vw - 68px - 1560px) / 2)); }
+}

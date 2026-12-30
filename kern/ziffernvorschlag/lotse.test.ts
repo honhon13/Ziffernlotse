@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Hinweis } from '../kvabrechnung/typen'
-import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
+import { MAX_SYSTEM, MAX_VERLAUF, anlasstext, gliedere, vorschlagsgruende, ohneAufforderungen, ohneSprachmodell, plane, preistext, systemanweisung, unbelegteZiffern, verwerfungsgrund, vorgeschlageneInAntwort, type Lotsenkontext, type Lotsenplan } from './lotse'
 
 const kontext = (anders: Partial<Lotsenkontext> = {}): Lotsenkontext => ({
   tag: '2026-11-12',
@@ -421,5 +421,39 @@ describe('KI-Lotse: Fragen zur eigenen Praxis und zur Dokumentation', () => {
   it('sagt bei einer Ziffer, die es nicht gibt, dass sie nicht hinterlegt ist', () => {
     const p = fertig(frage('Was gehört für die 03999 in die Akte?'))
     expect(p.doku ?? []).toEqual([])
+  })
+})
+
+describe('KI-Lotse: Antworten gliedern für die Anzeige', () => {
+  it('stellt den ersten Absatz nach vorn, eine angekündigte Liste gehört dazu', () => {
+    expect(gliedere('Ergebnis.\n\nGrundlage und Einschränkungen.')).toEqual({ kern: 'Ergebnis.', mehr: 'Grundlage und Einschränkungen.' })
+    expect(gliedere('Es gibt drei Ziffern:\n\n- 03370\n- 03371\n\nWeiteres.')).toEqual({ kern: 'Es gibt drei Ziffern:\n\n- 03370\n- 03371', mehr: 'Weiteres.' })
+  })
+
+  it('nimmt die Zahl der Kernabsätze, wenn die Antwort sie nennt — und lässt nie etwas weg', () => {
+    expect(gliedere('A.\n\nB.\n\nC.', 2)).toEqual({ kern: 'A.\n\nB.', mehr: 'C.' })
+    expect(gliedere('A.\n\nB.', 99)).toEqual({ kern: 'A.\n\nB.', mehr: '' })
+    const text = 'Eins.\n\nZwei:\n\n- a\n\nDrei.'
+    const g = gliedere(text)
+    expect([g.kern, g.mehr].filter(Boolean).join('\n\n')).toBe(text)
+  })
+
+  it('zerlegt die Begründung eines Vorschlags nur, wo der Satz sie eindeutig aufzählt', () => {
+    expect(vorschlagsgruende('4-3-2-Regel erfüllt (Kontakte in 4 der letzten 4 Quartale), 03220 zuvor abgerechnet und gesicherte Diagnose vorhanden — die 03220 fehlt in diesem Quartal.')).toEqual({
+      gruende: ['4-3-2-Regel erfüllt (Kontakte in 4 der letzten 4 Quartale)', '03220 zuvor abgerechnet', 'Gesicherte Diagnose vorhanden'],
+      ergebnis: 'Die 03220 fehlt in diesem Quartal.',
+    })
+    // Ein Satz ohne Aufzählung, mit „zuerst“ oder mit zwei Gedankenstrichen bleibt, wie die Regelprüfung ihn schreibt.
+    expect(vorschlagsgruende('Die 03220 fehlt in diesem Quartal.')).toBeNull()
+    expect(vorschlagsgruende('3 Standardimpfung(en) dieses Alters sind in den geladenen Quartalen nicht abgerechnet, zuerst die 89119 — Impfstatus prüfen.')).toBeNull()
+    expect(vorschlagsgruende('Erster Teil — zweiter Teil — dritter Teil.')).toBeNull()
+  })
+
+  it('jede fertige Antwort sagt, was vorn steht; Praxisantworten tragen ihre Kennzahl', () => {
+    const p = frage('Welche Ziffern gibt es ab 35 Jahren?', ohnePatient())
+    if (p.art !== 'fertig') throw new Error('erwartet: fertig')
+    const g = gliedere(p.text, p.kernabsaetze)
+    expect(g.kern).not.toBe('')
+    expect([g.kern, g.mehr].filter(Boolean).join('\n\n')).toBe(p.text.split(/\n{2,}/).filter((a) => a.trim() !== '').join('\n\n'))
   })
 })
