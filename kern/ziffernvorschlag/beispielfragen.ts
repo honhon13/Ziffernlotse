@@ -33,6 +33,9 @@ export const MAX_ANSCHLUSS = 3
 
 const PATIENT = 'Welche Ziffern kann ich bei diesem Patienten noch setzen?'
 const akte = (gop: string) => `Was gehört für die ${gop} in die Akte?`
+/** Die Fragen hinter den Einstiegen „Was geht bei diesem Patienten?“ und „Was gehört in die Akte?“. */
+export const PATIENTENFRAGE = PATIENT
+export const aktenfrage = akte
 const ausschluss = (gop: string) => `Was schließt die ${gop} aus?`
 const neben = (a: string, b: string) => `Geht die ${a} neben der ${b}?`
 /** Ziffern des EBM — die Ausschlusstabelle kennt keine regionalen Nummern. */

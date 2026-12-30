@@ -147,6 +147,16 @@ export function istLeistungsbeschreibung(text: string, region: string): boolean 
   return teile.length === 1 && (minutenlos(teile[0]).minuten !== null || malzahl(teile[0]).mal !== null) && hatTreffer(teile[0], region)
 }
 
+/**
+ * Könnte der Text eine Beschreibung sein, obwohl `istLeistungsbeschreibung` ihn als Frage liest — ein einzelnes
+ * Stichwort wie „Hausbesuch“ oder „Wundversorgung“? Dann bietet der Lotse unter seiner Antwort „Als Leistung
+ * zuordnen“ an. Eine Frage (Fragewort, Fragezeichen) ist es nie.
+ */
+export function koennteLeistungSein(text: string, region: string): boolean {
+  if (text.includes('?') || FRAGE.test(normalisiere(text).replace(/^(?:bitte|hallo)\s+/, ''))) return false
+  return grobteile(text).flatMap((t) => feinteile(t, region)).some((t) => hatTreffer(t, region))
+}
+
 /** Was die genannten Minuten für eine Ziffer bedeuten: wie oft sie geht — oder dass die Mindestdauer fehlt. */
 function nachMinuten(minuten: number, dauer: string | null): { anzahl: number; rechnung: string | null; einwand: string | null } {
   if (!dauer) return { anzahl: 1, rechnung: null, einwand: null }

@@ -630,6 +630,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-30-ki-lotse-neues-aussehen',
+    datum: '2026-12-30',
+    art: 'funktion',
+    kurz: 'Der KI-Lotse ist übersichtlicher: vier Einstiege zum Anklicken, das Ergebnis mit dem Plus-Knopf steht zuerst, Einzelheiten klappen bei Bedarf auf. Ein einziges Feld nimmt Fragen und Leistungsbeschreibungen, und jede Antwort zeigt, ob sie aus den Programmdaten stammt oder von der KI formuliert ist.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#lotse-schalter',
+        titel: 'KI-Lotse in neuem Aussehen',
+        text: 'Vier Einstiege führen zu Leistung, Patient, Akte und Praxiszahlen; Fragen und Leistungsbeschreibungen tippen Sie in dasselbe Feld. Eingetragen wird weiterhin nur per Klick.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

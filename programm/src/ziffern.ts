@@ -1209,8 +1209,7 @@ export function ziffernansicht(
   const eintrag = eintragskarte(heute)
   const weitere = [tagesprofilkarte(bild, grenze, heute, zuPruefzeiten), grundlagenkarte(bild), ruecksetzkarte()]
   aktuellerKontext = lotsenkontext(bild, grenze, heute)
-  const bezugstext = `${z.patient ? personenname(z.patient) : 'kein Patient gewählt'} · ${datum(z.tag, true)}`
-  const spalte = lotsenspalte(aktuellerKontext, `${z.patient ?? ''}|${z.tag}`, bezugstext, {
+  const spalte = lotsenspalte(aktuellerKontext, `${z.patient ?? ''}|${z.tag}`, { art: 'patient', fett: z.patient ? personenname(z.patient) : 'Kein Patient gewählt', rest: `${datum(z.tag)}${z.tag.slice(0, 4)}` }, {
     inAuswahl: (gop, anzahl = 1) => {
       // Mehrfach (aus genannten Minuten): so oft, wie die Auswahlprüfung es zulässt.
       for (let i = 0; i < anzahl && fuegeHinzu(gop); i++);

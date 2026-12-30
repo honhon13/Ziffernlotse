@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { istEbmZiffer } from './ebmzeiten'
 import { legende } from './ebmsuche'
-import { MAX_TREFFER, istLeistungsbeschreibung, ordneZu, type Leistungslage } from './leistungzuziffer'
+import { MAX_TREFFER, istLeistungsbeschreibung, koennteLeistungSein, ordneZu, type Leistungslage } from './leistungzuziffer'
 
 const lage = (anders: Partial<Leistungslage> = {}): Leistungslage => ({ region: 'kvwl', tag: '2027-01-12', alter: null, heute: [], auswahl: [], ...anders })
 const teil = (beschreibung: string, stelle = 0, l = lage()) => ordneZu(beschreibung, l).teile[stelle]
@@ -25,6 +25,19 @@ describe('Von der Leistung zur Ziffer: die Beschreibung zerlegen', () => {
     for (const frage of ['Was ist die Palliativziffer?', 'Palliativziffer', 'Wie viele Minuten braucht das problemorientierte Gespräch', 'Geht die 03230 neben der 35110?', 'Und wie oft?', 'Welche Ziffern gibt es ab 35 Jahren', 'Noch eine Frage', 'Hausbesuch, wie oft geht der']) {
       expect(istLeistungsbeschreibung(frage, 'kvwl'), frage).toBe(false)
     }
+  })
+})
+
+describe('Von der Leistung zur Ziffer: ein Feld für Fragen und Beschreibungen', () => {
+  it('bietet „Als Leistung zuordnen“ bei Stichwörtern an, die keine sichere Beschreibung sind', () => {
+    for (const wort of ['Hausbesuch', 'Wundversorgung', 'Palliativziffer']) {
+      expect(istLeistungsbeschreibung(wort, 'kvwl'), wort).toBe(false)
+      expect(koennteLeistungSein(wort, 'kvwl'), wort).toBe(true)
+    }
+  })
+
+  it('bietet es bei Fragen und bei Text ohne Treffer nicht an', () => {
+    for (const frage of ['Was ist die Palliativziffer?', 'Wie oft geht der Hausbesuch', 'Geht die 03230 neben der 35110?', 'Botox']) expect(koennteLeistungSein(frage, 'kvwl'), frage).toBe(false)
   })
 })
 

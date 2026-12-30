@@ -102,8 +102,22 @@ export interface Praxisperson {
   cent: number
 }
 
+/** Die gesuchte Zahl einer Praxisfrage — der KI-Lotse zeigt sie groß über der Antwort. */
+export interface Kennzahl {
+  /** „367 Std. 30 Min.“ */
+  wert: string
+  /** „noch frei bis zur Grenze von 780 Std.“ */
+  text: string
+  /** Für den Balken: Anteil an der Grenze (0 bis 1 und darüber) — bisher und hochgerechnet. Fehlt: kein Balken. */
+  anteil?: number
+  hochAnteil?: number | null
+}
+
 export interface Praxisantwort {
   text: string
+  /** So viele Absätze von `text` sind das Ergebnis (`gliedere` in `lotse.ts`). */
+  kernabsaetze?: number
+  kennzahl?: Kennzahl | null
   karten: Faktenkarte[]
   personen: Praxisperson[]
   /** So viele Patienten stehen nicht in `personen`. */
@@ -191,7 +205,7 @@ export function praxisfrage(frage: string, lage: { patientGewaehlt: boolean }): 
 
 // ── Die Antworten ────────────────────────────────────────────────────────────
 
-const leer = (text: string, reiter: Praxisreiter | null = null): Praxisantwort => ({ text, karten: [], personen: [], weiterePersonen: 0, reiter })
+const leer = (text: string, reiter: Praxisreiter | null = null): Praxisantwort => ({ text, kernabsaetze: 99, karten: [], personen: [], weiterePersonen: 0, reiter })
 
 const OHNE_VERSION = (wofuer: string, reiter: Praxisreiter) =>
   leer(`${wofuer} rechnet das Programm aus der aktiven Version eines CON-Pakets. Noch ist keine Version aktiv — laden Sie im Reiter „Dateiupload“ eine CON-Datei hoch, dann beantworte ich die Frage.`, reiter)
@@ -245,6 +259,12 @@ function pruefzeitantwort(p: Praxispruefzeit, eingabe: { quartal: string; minute
   grundlage.push('Ein anderes Quartal wählen Sie im Reiter.')
   return {
     text: [saetze[0], saetze.slice(1).join(' '), grundlage.join(' '), 'Quelle: Reiter „Prüfzeiten GKV“ (Prüfzeiten laut EBM Anhang 3, Grenzen nach § 8 der Abrechnungsprüfungs-Richtlinien)'].join('\n\n'),
+    kernabsaetze: 1,
+    kennzahl: {
+      wert: stundenText(Math.abs(frei)),
+      text: frei >= 0 ? `noch frei bis zur Grenze von ${stundenText(p.grenze)} · Quartal ${q}` : `über der Grenze von ${stundenText(p.grenze)} · Quartal ${q}`,
+      ...(p.grenze > 0 ? { anteil: p.minuten / p.grenze, hochAnteil: p.hoch ? p.hoch.minuten / p.grenze : null } : {}),
+    },
     karten: [karte],
     personen: [],
     weiterePersonen: 0,
@@ -309,6 +329,8 @@ function faelligantwort(f: Praxisfrage, d: Praxisfaellig): Praxisantwort {
   const gezeigt = personen.slice(0, MAX_PERSONEN)
   return {
     text: [kopf, `${zeilen.join('\n')}${anlaesse.length > zeilen.length ? `\n- … und ${anlaesse.length - zeilen.length} weitere Anlässe` : ''}`, `${grundlage} ${grenzen}`, quelle].join('\n\n'),
+    kernabsaetze: 2,
+    kennzahl: { wert: `${summe.personen.toLocaleString('de-DE')} ${summe.personen === 1 ? 'Patient' : 'Patienten'}`, text: `${thema ? `fällig für ${thema}` : 'mit einem offenen Vorschlag'} · ${summe.posten.toLocaleString('de-DE')} ${summe.posten === 1 ? 'Vorschlag' : 'Vorschläge'}, rund ${euro(summe.cent)} laut EBM` },
     karten: [],
     personen: gezeigt.map((p) => ({ patientennummer: p.patientennummer, alter: p.alter, posten: p.posten.map((x) => ({ gop: x.gop, titel: x.titel })), cent: p.posten.reduce((s, x) => s + x.cent, 0) })),
     weiterePersonen: personen.length - gezeigt.length,
@@ -352,6 +374,11 @@ function bilanzantwort(d: Praxisbilanz): Praxisantwort {
       `Gerechnet ist aus ${versionen === 1 ? 'der einen Version' : `allen ${versionen} Versionen`} des Quartals und den Haken „erledigt“ aus der Prüfung — dieselbe Rechnung wie im Reiter „Bilanz“. Die Beträge sind Näherungen laut EBM (Punkte mal Orientierungswert), kein Honorarbescheid.`,
       'Quelle: Reiter „Bilanz“',
     ].join('\n\n'),
+    kernabsaetze: 1,
+    kennzahl:
+      faktor === null
+        ? { wert: euro(offen.cent), text: `zusätzliches Honorar möglich · ${offen.anzahl} ${offen.anzahl === 1 ? 'offener Hinweis' : 'offene Hinweise'} im Quartal ${q}, noch nichts umgesetzt` }
+        : { wert: euro(b.umgesetztCent), text: `zusätzliches Honorar umgesetzt · Quartal ${q}` },
     karten: [karte],
     personen: [],
     weiterePersonen: 0,
