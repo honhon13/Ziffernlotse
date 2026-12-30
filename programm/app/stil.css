@@ -54,9 +54,6 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--marke); 
 .kachel.blass { opacity: 0.5; }
 .balken { display: block; height: 6px; border-radius: 0; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
 .balken .fuellung { display: block; height: 100%; border-radius: inherit; background: var(--akzent, var(--marke)); transition: width 0.25s; }
-.kachel .kachelstand { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.kachel .kachelstand { color: var(--tinte-2); }
-.kachel .kachelstand .balken { margin-bottom: 4px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06); }
 .fortschritt { margin-bottom: 10px; }
 .fortschritt .kopfzeile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; font-size: 14px; color: var(--tinte-2); font-variant-numeric: tabular-nums; }
 .fortschritt .kopfzeile b { color: var(--tinte); font-size: 15px; }
@@ -1095,3 +1092,50 @@ button.lotse-kachel:focus-visible { outline: 3px solid var(--fokus); outline-off
   body:has(.lotse-raster > #lotse) .kaefer { right: calc(427px + max(0px, (100vw - 232px - 1560px) / 2)); }
   body:has(.rahmen.schmal .lotse-raster > #lotse) .kaefer { right: calc(427px + max(0px, (100vw - 68px - 1560px) / 2)); }
 }
+
+/* ── Prüfung: Fenster „Noch offen“ mit vier Balken, die mit jedem Haken sinken ── */
+.seitentitel.mit-stand { display: flex; justify-content: space-between; align-items: stretch; gap: 16px 28px; margin-bottom: 16px; }
+.seitentitel.mit-stand .links { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pruefstand { margin-top: auto; padding-top: 12px; font-variant-numeric: tabular-nums; }
+.pruefstand .gross { display: block; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+.pruefstand .zahlen { color: var(--tinte-2); font-size: 14px; }
+.pruefstand .betraege { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 1px 14px; margin: 10px 0 0; font-size: 13.5px; }
+.pruefstand dt { color: var(--tinte-3); }
+.pruefstand dd { margin: 0; font-weight: 600; text-align: right; }
+.pruefstand .fuss { margin-top: 6px; }
+.saeule.ENTFERNEN { --akzent: var(--rot); --hell: var(--rot-hell); }
+.saeule.NACHTRAGEN { --akzent: var(--gruen); --hell: var(--gruen-hell); }
+.saeule.PRUEFEN { --akzent: var(--gelb); --hell: var(--gelb-hell); }
+.saeule.POTENZIAL { --akzent: var(--lila); --hell: var(--lila-hell); }
+.saeule { background: none; border: 0; color: var(--tinte); }
+.saeule .rohr { position: relative; display: block; background: var(--hell); border-bottom: 2px solid var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; overflow: hidden; print-color-adjust: exact; }
+.saeule .fuellung { position: absolute; left: 0; right: 0; bottom: 0; background: var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; transition: height 0.35s ease-out; print-color-adjust: exact; }
+@media (prefers-reduced-motion: reduce) { .saeule .fuellung { transition: none; } }
+.offenfenster { flex: none; width: 400px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--ecke-gross); box-shadow: 0 4px 14px rgba(11, 18, 32, 0.09); padding: 12px 16px; font-variant-numeric: tabular-nums; }
+.offenfenster header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.offenfenster header b { font-size: 15px; }
+.offenfenster .summe { font-size: 12.5px; color: var(--tinte-3); }
+.saeulen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.saeulen .saeule { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.saeulen .n { height: 24px; font-size: 19px; font-weight: 700; line-height: 1.2; }
+.saeulen .rohr { width: 44px; height: 92px; margin: 4px 0 7px; }
+.saeulen .name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.saeulen .von { font-size: 12px; color: var(--tinte-3); }
+.haekchen svg { display: block; width: 22px; height: 22px; fill: none; stroke: var(--gruen); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* Haftet ohne eigene Höhe über der Liste; die Liste rückt beim Ein- und Ausblenden nicht. */
+.offenleiste { position: sticky; top: 0; z-index: 6; height: 0; visibility: hidden; container-type: inline-size; }
+.offenleiste.sichtbar { visibility: visible; }
+.offenleiste-innen { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--flaeche); border: 1px solid var(--feldrand); border-top: 0; border-radius: 0 0 var(--ecke-gross) var(--ecke-gross); box-shadow: 0 6px 20px rgba(11, 18, 32, 0.18); padding: 8px 16px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.offenleiste .prozent { color: var(--tinte-2); font-weight: 600; white-space: nowrap; }
+.offenleiste .saeule { display: flex; align-items: flex-end; gap: 7px; }
+.offenleiste .rohr { width: 16px; height: 36px; }
+.offenleiste .rohr, .offenleiste .fuellung { border-radius: var(--ecke-marke) var(--ecke-marke) 0 0; }
+.offenleiste .wert { line-height: 1.2; }
+.offenleiste .wert b { display: block; font-size: 15px; }
+.offenleiste .wert small { font-size: 11.5px; color: var(--tinte-3); }
+@container (max-width: 620px) { .offenleiste .prozent { display: none; } }
+@container (max-width: 500px) { .offenleiste .titel { display: none; } }
+/* Wer mit der Tabulatortaste durch die Liste geht, soll das Ziel nicht unter der Leiste suchen. */
+.pruefergebnis :is(input, button, summary) { scroll-margin-top: 64px; }
+@media (max-width: 860px) { .seitentitel.mit-stand { flex-direction: column; } .offenfenster { width: auto; max-width: 400px; } }
+@media print { .offenleiste { display: none !important; } }

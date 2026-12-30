@@ -305,46 +305,143 @@ function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; 
   }
 }
 
-function balken(prozent: number, beschriftung: string): HTMLElement {
+/** Kurze Namen unter den Balken — die Kacheln darunter nennen die Arten ausgeschrieben. */
+const BALKENNAME: Record<Hinweiskategorie, string> = { ENTFERNEN: 'Entfernen', NACHTRAGEN: 'Fehlend', PRUEFEN: 'Prüfen', POTENZIAL: 'Potenzial' }
+
+/** Höhe jedes Balkens beim letzten Zeichnen: Ein Haken zeichnet alles neu, der Balken soll dabei sichtbar sinken. */
+const letzteHoehe = new Map<string, number>()
+
+/** Ein Balken, der mit jedem Haken sinkt: voll = alles offen, leer = alles abgehakt. */
+function saeule(k: Hinweiskategorie, offen: number, gesamt: number, ort: 'fenster' | 'leiste'): HTMLElement {
+  // Ein einzelner offener Hinweis unter hunderten bliebe sonst unsichtbar.
+  const hoehe = offen === 0 ? 0 : Math.max(4, (offen / gesamt) * 100)
   const fuellung = h('span', { class: 'fuellung' })
-  // Breite über das CSSOM, nicht als style-Attribut: Die Inhaltsrichtlinie (style-src 'self') sperrt Inline-Stile.
-  fuellung.style.width = `${prozent}%`
-  return h('span', { class: 'balken', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(prozent), 'aria-label': beschriftung }, fuellung)
+  const schluessel = `${ort}.${k}`
+  // Höhe über das CSSOM, nicht als style-Attribut: Die Inhaltsrichtlinie (style-src 'self') sperrt Inline-Stile.
+  fuellung.style.height = `${letzteHoehe.get(schluessel) ?? hoehe}%`
+  if ((letzteHoehe.get(schluessel) ?? hoehe) !== hoehe) requestAnimationFrame(() => requestAnimationFrame(() => (fuellung.style.height = `${hoehe}%`)))
+  letzteHoehe.set(schluessel, hoehe)
+  return h('span', { class: 'rohr' }, fuellung)
+}
+
+function haekchen(): HTMLElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  const pfad = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  pfad.setAttribute('d', 'M5 13l4.5 4.5L19 7')
+  svg.append(pfad)
+  const huelle = h('span', { class: 'haekchen' })
+  huelle.append(svg)
+  return huelle
+}
+
+/** Offen und gesamt je Art — immer über alle Vorschläge, unabhängig von Suche, Datum und Kachelwahl. */
+const standJeArt = (alle: Zeile[]) => KATEGORIEN.map((k) => ({ k, ...stand(alle.filter((z) => z.kategorie === k)) }))
+
+/** Fenster oben rechts im Reiter: was je Art noch offen ist. */
+function offenfenster(alle: Zeile[]): HTMLElement {
+  const zahl = (n: number) => n.toLocaleString('de-DE')
+  const s = stand(alle)
+  return h(
+    'section',
+    { class: 'offenfenster', id: 'noch-offen', 'aria-label': 'Noch offen' },
+    h('header', {}, h('b', {}, 'Noch offen'), h('span', { class: 'summe' }, s.offen === 0 ? 'alles abgehakt' : `${zahl(s.offen)} von ${zahl(s.gesamt)}`)),
+    h(
+      'div',
+      { class: 'saeulen' },
+      ...standJeArt(alle).map(({ k, offen, gesamt }) => {
+        const fertig = gesamt > 0 && offen === 0
+        return h(
+          'div',
+          { class: `saeule ${k}`, role: 'img', 'data-offen': String(offen), 'data-gesamt': String(gesamt), 'aria-label': `${KATEGORIE_UEBERSCHRIFT[k]}: ${gesamt === 0 ? 'keine' : fertig ? `alle ${zahl(gesamt)} abgehakt` : `${zahl(offen)} von ${zahl(gesamt)} offen`}` },
+          h('span', { class: 'n' }, fertig ? haekchen() : zahl(offen)),
+          saeule(k, offen, gesamt, 'fenster'),
+          h('span', { class: 'name' }, BALKENNAME[k]),
+          h('span', { class: 'von' }, gesamt === 0 ? 'keine' : fertig ? 'fertig' : `von ${zahl(gesamt)}`)
+        )
+      })
+    )
+  )
+}
+
+/** Dieselben Balken als schmale Leiste über der Liste — sichtbar, sobald das Fenster nach oben hinausgerollt ist. */
+function offenleiste(alle: Zeile[]): HTMLElement {
+  return h(
+    'div',
+    // Wiederholt nur das Fenster; Vorleseprogramme brauchen es nicht doppelt.
+    { class: 'offenleiste', id: 'noch-offen-leiste', 'aria-hidden': 'true' },
+    h(
+      'div',
+      { class: 'offenleiste-innen' },
+      h('b', { class: 'titel' }, 'Noch offen'),
+      ...standJeArt(alle).map(({ k, offen, gesamt }) =>
+        h('span', { class: `saeule ${k}` }, saeule(k, offen, gesamt, 'leiste'), h('span', { class: 'wert' }, h('b', {}, gesamt > 0 && offen === 0 ? '✓' : offen.toLocaleString('de-DE')), h('small', {}, BALKENNAME[k])))
+      ),
+      h('b', { class: 'prozent' }, `${stand(alle).prozent} % erledigt`)
+    )
+  )
 }
 
 /**
- * Fortschritt unter den Kacheln: wie viel der gewählten Arten schon abgehakt ist und wie viel offen bleibt.
+ * Nach jedem Zeichnen und beim Rollen: Die Leiste steht nur da, solange das Fenster nicht zu sehen ist —
+ * und erst, wenn sie oben haftet. Vorher läge sie auf den Kacheln (zwischen Titel und Ergebnis kann ein Hinweis stehen).
+ */
+function richteOffenleiste(): void {
+  const fenster = document.getElementById('noch-offen')
+  const leiste = document.getElementById('noch-offen-leiste')
+  if (!fenster || !leiste) return
+  leiste.classList.toggle('sichtbar', fenster.getBoundingClientRect().bottom < 0 && leiste.getBoundingClientRect().top < 1)
+}
+
+/**
+ * Links unter dem Titel: wie viel schon abgehakt ist und welche Beträge offen bleiben.
  * Zählt auch ausgeblendete Erledigte mit, beachtet aber Kachelwahl, Datum und Suche — also genau den Ausschnitt, den man abarbeitet.
  */
-function fortschritt(imBlick: Zeile[]): HTMLElement {
+function pruefstand(imBlick: Zeile[]): HTMLElement {
   const s = stand(imBlick.filter((z) => imFilter(z.kategorie)))
-  const auswahl = zustand.filter.size === 0 ? 'Alle Vorschläge' : KATEGORIEN.filter((k) => zustand.filter.has(k)).map((k) => KATEGORIE_UEBERSCHRIFT[k]).join(' + ')
   const eingeschraenkt = [zustand.suche.trim() && 'Suche', (zustand.von || zustand.bis) && 'Datum'].filter(Boolean)
-  // Zwei Summen statt einer: Was gestrichen würde, ist kein Honorar, das noch zu holen wäre.
-  const betraege = [s.streichCent > 0 && `Streichrisiko rund ${euro(s.streichCent)}`, s.mehrCent > 0 && `mögliches Mehrhonorar rund ${euro(s.mehrCent)}`].filter(Boolean)
+  const ausschnitt = [
+    zustand.filter.size > 0 && KATEGORIEN.filter((k) => zustand.filter.has(k)).map((k) => KATEGORIE_UEBERSCHRIFT[k]).join(' + '),
+    eingeschraenkt.length > 0 && `nach ${eingeschraenkt.join(' und ')}`,
+  ].filter(Boolean)
   // Die Prüfung läuft über die ganze Datei, die Bilanz nur über die eigene LANR — das steht hier, sobald es einen Unterschied macht.
   const lanr = lanrInDatei().length
   const praxisweit = angemeldeterArzt() && lanr >= 2 ? lanr : 0
   return h(
     'div',
-    { class: `fortschritt${s.gesamt > 0 && s.offen === 0 ? ' fertig' : ''}` },
+    { class: 'pruefstand', id: 'pruefstand' },
+    h('b', { class: 'gross' }, `${s.prozent} % erledigt`),
     h(
-      'div',
-      { class: 'kopfzeile' },
-      h('span', { class: 'fortschrittstitel' }, h('b', {}, `${s.prozent} % erledigt`), ` · ${auswahl}${eingeschraenkt.length ? ` (nach ${eingeschraenkt.join(' und ')})` : ''}`),
-      h(
-        'span',
-        { class: 'zahlen' },
-        s.gesamt === 0
-          ? 'Keine Vorschläge in dieser Auswahl'
-          : s.offen === 0
-            ? `Alle ${s.gesamt.toLocaleString('de-DE')} abgehakt`
-            : `${s.erledigt.toLocaleString('de-DE')} abgehakt · ${s.offen.toLocaleString('de-DE')} offen${betraege.length ? `: ${betraege.join(' · ')}` : ''}`
-      )
+      'span',
+      { class: 'zahlen' },
+      s.gesamt === 0
+        ? 'Keine Vorschläge in dieser Auswahl'
+        : s.offen === 0
+          ? `Alle ${s.gesamt.toLocaleString('de-DE')} abgehakt`
+          : `${s.erledigt.toLocaleString('de-DE')} abgehakt · ${s.offen.toLocaleString('de-DE')} offen`,
+      ausschnitt.length ? ` · nur ${ausschnitt.join(', ')}` : ''
     ),
-    balken(s.prozent, `${s.prozent} Prozent erledigt`),
+    // Zwei Summen statt einer: Was gestrichen würde, ist kein Honorar, das noch zu holen wäre.
+    s.streichCent > 0 || s.mehrCent > 0
+      ? h(
+          'dl',
+          { class: 'betraege' },
+          ...(s.streichCent > 0 ? [h('dt', {}, 'Streichrisiko'), h('dd', {}, `rund ${euro(s.streichCent)}`)] : []),
+          ...(s.mehrCent > 0 ? [h('dt', {}, 'Mögliches Mehrhonorar'), h('dd', {}, `rund ${euro(s.mehrCent)}`)] : [])
+        )
+      : null,
     praxisweit ? h('p', { class: 'fuss', id: 'pruefung-praxisweit' }, `Gezählt ist die ganze Praxisdatei (${praxisweit} LANR). Die Bilanz rechnet nur mit Ihren eigenen Leistungen.`) : null
   )
+}
+
+/** Titel des Reiters; liegt ein Prüfergebnis vor, links der Stand und oben rechts das Fenster „Noch offen“. */
+function pruefkopf(): HTMLElement {
+  const titel = seitentitel('pruefung')
+  const alle = zustand.bestand && zustand.gewaehlt.length > 0 ? zeilen() : []
+  if (alle.length === 0) return titel
+  titel.classList.add('mit-stand')
+  titel.replaceChildren(h('div', { class: 'links' }, ...titel.children, pruefstand(zeilenImBlick())), offenfenster(alle))
+  return titel
 }
 
 function speichereCsv(): void {
@@ -426,7 +523,7 @@ const ANSICHTEN: Record<Reiterkennung, () => { abschnitte: (HTMLElement | null)[
     ],
   }),
   pruefung: () => {
-    const kopf = [seitentitel('pruefung'), zustand.migration ? migrationshinweis() : null]
+    const kopf = [pruefkopf(), zustand.migration ? migrationshinweis() : null]
     const inhalt = [paketkarte(), ergebnis()]
     // Mit offenem KI-Lotsen: links die Liste, rechts der Lotse. Ist das Patientenfenster offen, steht er dort.
     const spalte = zustand.patient ? null : pruefspalte()
@@ -682,15 +779,14 @@ function ergebnis(): HTMLElement | null {
     return { anzahl: z.length, cent: z.reduce((s, x) => s + x.cent, 0) }
   }
 
-  // Eine Zeile Gesamtstand, darunter die Kacheln: Sie zählen je Art und sind zugleich der Filter.
-  karte.append(fortschritt(imBlick))
+  // Der Stand steht oben im Titel (pruefkopf); die Kacheln zählen je Art und sind zugleich der Filter.
+  karte.append(offenleiste(alle))
   karte.append(
     h(
       'div',
       { class: 'kacheln', role: 'group', 'aria-label': 'Nach Art filtern' },
       ...KATEGORIEN.map((k) => {
         const s = summe(k)
-        const st = stand(imBlick.filter((z) => z.kategorie === k))
         const aktiv = zustand.filter.has(k)
         return h(
           'button',
@@ -706,8 +802,7 @@ function ergebnis(): HTMLElement | null {
           },
           h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
           h('span', { class: 'zahl' }, s.anzahl.toLocaleString('de-DE')),
-          h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag'),
-          st.gesamt > 0 && h('span', { class: 'kachelstand' }, st.offen === 0 ? 'alles erledigt' : `${st.prozent} % erledigt · ${st.offen.toLocaleString('de-DE')} offen`)
+          h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag')
         )
       })
     )
@@ -1736,6 +1831,7 @@ function zeichne(fokus?: string): void {
     einrichtung.showModal()
   }
   window.scrollTo(0, rollstand)
+  richteOffenleiste()
   if (fokus) {
     const feld = document.getElementById(fokus) as HTMLInputElement | null
     feld?.focus()
@@ -1891,6 +1987,8 @@ void ladeEinstellungen().then(async () => {
     if (maskeZeigen()) nachDemOeffnen = () => neuerungenZeigen(neu.zeigen)
     else neuerungenZeigen(neu.zeigen)
   }
+  window.addEventListener('scroll', richteOffenleiste, { passive: true })
+  window.addEventListener('resize', richteOffenleiste, { passive: true })
   void ladeZiffern(zeichne)
   void ladePakete()
   // Der Käfer unten rechts: Fehler melden, Wünsche äußern (meldung.ts).
