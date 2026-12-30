@@ -218,6 +218,34 @@ dienst.listen(0, '127.0.0.1', () => {
       await js(`document.getElementById('bilanz-offen').click()`)
       await bis(`document.querySelector('.seitenleiste .reiter[aria-current="page"]')?.textContent.trim() === 'Prüfung'`, 'die Kachel „Noch offen" führt in die Prüfung')
 
+      // ── KI-Lotse: „Wer ist fällig?“ nennt dieselben Patienten wie die Fällig-Liste ──
+      await reiter('Fällig-Liste')
+      await bis(`!!document.querySelector('#faellig-kacheln [data-gruppe] .betrag')`, 'die Fällig-Liste steht für die neue Version')
+      // Der Reiter zeichnet nach dem Rechnen noch einmal — lesen, bis die Kacheln stehen bleiben.
+      let kacheln = {}
+      for (let t = 0; t < 8000 && Object.keys(kacheln).length === 0; t += 200) {
+        await warte(200)
+        kacheln = await js(`Object.fromEntries([...document.querySelectorAll('#faellig-kacheln [data-gruppe]')].map((k) => [k.dataset.gruppe, k.querySelector('.betrag').textContent]))`)
+      }
+      const gruppe = ['impfung', 'vorsorge'].find((g) => /^[1-9]\d* Patient/.test(kacheln[g] ?? '')) ?? 'impfung'
+      const imReiter = /^(\d+) Patient/.exec(kacheln[gruppe] ?? '')?.[1] ?? '?'
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('lotse-schalter')`, 'die Zifferneingabe hat den KI-Lotsen')
+      await js(`document.getElementById('lotse-schalter').click()`)
+      await bis(`!!document.getElementById('lotse-frage')`, 'der KI-Lotse ist ohne Sprachmodell benutzbar')
+      await js(`(() => { const f = document.getElementById('lotse-frage'); f.value = ${JSON.stringify(gruppe === 'impfung' ? 'Wer ist für eine Impfung fällig?' : 'Wer ist für die Vorsorge fällig?')}; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })()`)
+      await bis(`[...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1)?.innerText.includes('Quelle: Reiter „Fällig-Liste“')`, 'der Lotse beantwortet die Frage aus der Fällig-Liste', 30000)
+      const antwort = await js(`(() => { const a = [...document.querySelectorAll('#lotse-verlauf .lotse-blase.antwort')].at(-1); return { text: [...a.children].filter((e) => !e.classList.contains('lotse-personen')).map((e) => e.innerText).join('\\n'), namen: [...a.querySelectorAll('.lotse-person b')].map((b) => b.textContent), geheim: [...a.querySelectorAll('.lotse-person b')].every((b) => b.hasAttribute('data-geheim')) } })()`)
+      const imLotsen = /(?:ist|sind) (\d+) Patient/.exec(antwort.text)?.[1] ?? '?'
+      pruefe(imReiter !== '?' && imLotsen === imReiter, `der Lotse zählt so viele Patienten wie die Kachel im Reiter (${imLotsen} / ${imReiter})`)
+      pruefe(antwort.namen.length === Math.min(8, Number(imLotsen)) && antwort.geheim, `darunter stehen die Patienten mit Namen (${antwort.namen.length})`)
+      pruefe(antwort.namen.length > 0 && antwort.namen.every((n) => !antwort.text.includes(n.split(',')[0].trim())), 'die Namen stehen nur in der Liste, nicht im Text der Antwort')
+      pruefe(antwort.text.includes('20.11.2026'), 'die Antwort nennt den gedachten Besuchstag aus dem Reiter')
+      await js(`(() => { const v = document.getElementById('lotse-verlauf'); const l = [...v.querySelectorAll('.lotse-blase.antwort')].at(-1); v.scrollTop += l.getBoundingClientRect().top - v.getBoundingClientRect().top - 60 })()`)
+      await bild('lotse-faellig')
+      await js(`[...document.querySelectorAll('#lotse-verlauf .lotse-person button')][0].click()`)
+      await bis(`!!document.querySelector('#lotse-verlauf') && /Nr\\. \\d+/.test(document.querySelector('.patientenkopf, #patient-kopf, #ziffern-patient')?.innerText ?? document.body.innerText)`, '„Öffnen“ wählt den Patienten in der Zifferneingabe')
+
       // Das Ausblenden hat den zweiten Upload überstanden.
       pruefe((await js(`window.ziffernlotse.pakete.stand()`)).faelligAus.length === 1, 'das Ausblenden in der Fällig-Liste gilt auch für die neue Version')
     } catch (e) {

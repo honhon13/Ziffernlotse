@@ -6,6 +6,7 @@ import type { Gesamtbestand } from '../../kern/kvabrechnung/pruefung'
 import { quartalAlsText, quartalVonDatum } from '../../kern/kvabrechnung/quartal'
 import type { ConPaket } from '../../kern/kvabrechnung/conpaket'
 import type { Profil } from '../../kern/produkt/regionen'
+import type { Praxisfaellig } from '../../kern/ziffernvorschlag/praxisfragen'
 import { h } from './dom'
 import { leerkarte, menue, schliesseMenues } from './menue'
 import { bereitePatientVor, eintragszahl, heutigerTag, personFuer, verbindeQuelle, ziffernBereit } from './ziffern'
@@ -45,6 +46,8 @@ const f = {
   lauf: null as { merker: string; fertig: number; gesamt: number } | null,
   ausgeblendet: new Set<string>(),
   fehler: null as string | null,
+  /** Wer auf das Ende der laufenden Rechnung wartet (der KI-Lotse). */
+  wartende: [] as (() => void)[],
 }
 
 /** Die Bestände bekommen eine Nummer — so erkennt die Liste einen Versionswechsel. */
@@ -86,6 +89,7 @@ function rechne(umgebung: Faelligumgebung, bestand: Gesamtbestand, tag: string, 
       f.merker = merker
       f.liste = null
       f.fehler = 'Die Fällig-Liste ließ sich nicht berechnen.'
+      weckeWartende()
       return umgebung.zeichne()
     }
     stand.fertig = bis
@@ -103,9 +107,37 @@ function rechne(umgebung: Faelligumgebung, bestand: Gesamtbestand, tag: string, 
     f.merker = merker
     f.liste = lauf.ergebnis()
     f.fehler = null
+    weckeWartende()
     umgebung.zeichne()
   }
   setTimeout(schritt, 0)
+}
+
+function weckeWartende(): void {
+  const wartende = f.wartende
+  f.wartende = []
+  for (const weiter of wartende) weiter()
+}
+
+/**
+ * Für den KI-Lotsen („Wer ist für die Vorsorge fällig?“): dieselbe Liste, die der Reiter zeigt — für denselben
+ * Besuchstag, aus demselben Speicher. Ist sie noch nicht gerechnet, rechnet sie hier stückweise wie im Reiter.
+ * `null`: keine aktive Version. Wirft, wenn die Rechnung scheitert.
+ */
+export async function faelligFuerLotse(umgebung: Pick<Faelligumgebung, 'bestand' | 'paket' | 'profil' | 'ausgeblendet' | 'zeichne'>): Promise<Praxisfaellig | null> {
+  const { bestand, paket } = umgebung
+  if (!paket || !bestand || bestand.quartale.length === 0 || !ziffernBereit()) return null
+  verbindeQuelle(bestand, paket, umgebung.profil)
+  const heute = heutigerTag()
+  const tag = f.tag && quartalVonDatum(f.tag) ? f.tag : heute
+  const merker = [nummerVon(bestand), tag, JSON.stringify(umgebung.profil), eintragszahl()].join('|')
+  if (f.merker !== merker) {
+    if (f.lauf?.merker !== merker) rechne({ ...umgebung, blende: () => {}, zumUpload: () => {}, zurZifferneingabe: () => {} }, bestand, tag, merker)
+    await new Promise<void>((weiter) => f.wartende.push(weiter))
+  }
+  // Inzwischen eine andere Version oder ein anderer Tag: Diese Antwort gälte nicht mehr.
+  if (f.merker !== merker || !f.liste || f.fehler) throw new Error(f.fehler ?? 'Die Fällig-Liste ließ sich nicht berechnen.')
+  return { tag: f.liste.tag, seit: f.liste.seit, personen: f.liste.personen, geprueft: f.liste.geprueft, ohneDaten: f.liste.ohneDaten, ausgeblendet: umgebung.ausgeblendet }
 }
 
 function speichereCsv(personen: readonly Faelligperson[], name: (nummer: string) => string, geburt: (nummer: string) => string, tag: string): void {

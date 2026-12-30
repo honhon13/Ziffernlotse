@@ -52,7 +52,7 @@ import { arztbezeichnung, versorgungsumfang } from '../../kern/kvabrechnung/arzt
 import { aerzteIm, grenzenFuer } from '../../kern/kvabrechnung/pruefzeiten'
 import { quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
-import { erklaere, erklaerterVorschlag, ladeLotse, lotseOffen, lotsenspalte, schalteLotse } from './lotse'
+import { erklaere, erklaerterVorschlag, ladeLotse, lotseOffen, lotsenspalte, schalteLotse, type Praxisquelle } from './lotse'
 
 /**
  * Die Zifferneingabe im Programm „Ziffernlotse".
@@ -716,6 +716,7 @@ function lotsenkontext(bild: Quartalsbild, grenze: number, heute: string): Lotse
       grenze: alsDauer(grenze),
       hochrechnung: laufend && bild.stand.hochrechnung !== null ? alsDauer(bild.stand.hochrechnung) : null,
       tageUeber12: bild.stand.tageUeberGrenze.length,
+      minuten: { quartalsname: quartalAlsText(bild.quartal), quartal: bild.stand.quartal, grenze },
     },
   }
 }
@@ -1180,7 +1181,9 @@ export function ziffernansicht(
   paket: ConPaket | null,
   profil: Profil = STANDARDPROFIL,
   /** Springt in „Prüfzeiten GKV“ — auf dieses Quartal und diesen Arzt. */
-  zuPruefzeiten: ((quartal: Quartal, lanr: string | null) => void) | null = null
+  zuPruefzeiten: ((quartal: Quartal, lanr: string | null) => void) | null = null,
+  /** Die Verbindung des KI-Lotsen zu den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“. */
+  praxis: Praxisquelle | null = null
 ): { abschnitte: (HTMLElement | null)[]; fenster: HTMLDialogElement | null } {
   verbindeQuelle(bestand, paket, profil)
   if (!z.bereit) return { abschnitte: [h('section', { class: 'karte' }, h('p', { class: 'hinweis ohne' }, 'Lade die gespeicherten Einträge …'))], fenster: null }
@@ -1213,7 +1216,7 @@ export function ziffernansicht(
       for (let i = 0; i < anzahl && fuegeHinzu(gop); i++);
       neuZeichnen()
     },
-  })
+  }, praxis)
   const lademeldung = z.lademeldung ? h('p', { class: 'warnung', role: 'alert' }, z.lademeldung) : null
 
   return {

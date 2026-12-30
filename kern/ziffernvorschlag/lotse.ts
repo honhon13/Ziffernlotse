@@ -4,9 +4,12 @@ import { fundstelle, legende } from './ebmsuche'
 import { quartalVonDatum } from '../kvabrechnung/quartal'
 import type { Hinweis } from '../kvabrechnung/typen'
 import { EBM_STAND, ebmStandFuer, gestrichen } from './ebmzeiten'
+import { DOKU_GRENZEN, dokumentation, istDokufrage, type Dokumentationshilfe } from './dokumentation'
+import { normalisiere } from './ebmsuche'
 import { erklaereHinweis, type Hinweiserklaerung } from './hinweiserklaerung'
 import { istLeistungsbeschreibung, ordneZu, type Leistungszuordnung } from './leistungzuziffer'
 import { alterstext, ausgeschlosseneZiffern, ausschlussfakten, ausschlusstext, kurztitel, verstehe, zifferfakten, ziffernNachAlter, type Altersangabe, type Frageverstaendnis } from './lotsenwissen'
+import { praxisantwort, praxisfrage, type Praxisdaten, type Praxisperson, type Praxisreiter } from './praxisfragen'
 import { alsEuro } from './zeitprofil'
 
 /**
@@ -28,6 +31,13 @@ import { alsEuro } from './zeitprofil'
  *            von ihm.
  *   modell   Die Lage in der Eingabe (Vorschläge erklären, Auswahl, Prüfzeit):
  *            wie bisher mit den Vorschlägen der Regelprüfung.
+ *
+ *   fertig   Fragen zur eigenen Praxis („Wie viele Prüfzeit-Stunden habe ich
+ *            noch?“, „Wer ist für die Vorsorge fällig?“, „Was hat die Prüfung
+ *            gebracht?“): Die Zahlen stammen aus den Reitern „Prüfzeiten GKV“,
+ *            „Fällig-Liste“ und „Bilanz“ (`praxisfragen.ts`) — ohne Modell.
+ *   fertig   „Was gehört für die 03230 in die Akte?“ — die Dokumentationshilfe
+ *            aus Legende und Regelwerk (`dokumentation.ts`), ohne Modell.
  *
  * Dazu zwei Anlässe, die keine Frage sind:
  *
@@ -103,7 +113,14 @@ export interface Lotsenkontext {
     grenze: string
     hochrechnung: string | null
     tageUeber12: number
+    /** Dasselbe in Zahlen — für „Wie viele Stunden habe ich noch?“ (`quartalsname`: „4/2026“). */
+    minuten?: { quartalsname: string; quartal: number; grenze: number }
   }
+  /**
+   * Die Zahlen der Praxis zu einer Frage — aus den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“.
+   * Das Fenster holt sie, sobald eine Frage danach fragt (`praxisfrage`). Nichts davon geht an das Modell.
+   */
+  praxis?: Praxisdaten
   /** Wo der Lotse gerade steht — im Reiter „Prüfung“ gibt es keinen gewählten Patienten und keine Auswahl. Fehlt: Zifferneingabe. */
   ort?: 'eingabe' | 'pruefung'
   /** Wie die Praxissoftware heißt („InterARZT“) — für die Schritte zur Behebung. */
@@ -249,6 +266,13 @@ export type Lotsenplan =
       leistung?: Leistungszuordnung | null
       /** Der ganze Text steht unter Karten und Anleitung (sonst leitet sein erster Absatz ein). */
       textDanach?: boolean
+      /** Was zu den Ziffern in die Akte gehört — aus Legende und Regelwerk. */
+      doku?: Dokumentationshilfe[]
+      /** Patienten der Fällig-Liste — nur Nummern; den Namen setzt das Fenster beim Zeichnen dazu. */
+      personen?: Praxisperson[]
+      weiterePersonen?: number
+      /** Der Reiter, aus dem die Zahlen stammen — für den Knopf unter der Antwort. */
+      reiter?: Praxisreiter | null
     }
   | {
       art: 'modell'
@@ -264,6 +288,8 @@ export type Lotsenplan =
       nachschlag?: Faktenkarte[]
       /** Was ohne geladenes Sprachmodell an die Stelle der Antwort tritt (`ohneSprachmodell`). */
       sonst?: string
+      /** Was zu den Ziffern in die Akte gehört — steht zum Aufklappen unter der Antwort. */
+      doku?: Dokumentationshilfe[]
     }
 
 const ZIFFER = /(?<![\d.,])\d{5}[A-Z]?(?![\dA-Za-z])/g
@@ -486,6 +512,27 @@ function faktenanweisung(v: Frageverstaendnis, kontext: Lotsenkontext): { system
   return { system: teile.join('\n\n').slice(0, MAX_SYSTEM), karten, hinweis: namen.length > 0 ? `Weitere Ziffern zum selben Stichwort: ${namen.slice(0, 5).join(' · ')}` : null }
 }
 
+// ── Dokumentationshilfe ──────────────────────────────────────────────────────
+
+/** So viele Ziffern bekommen in einer Antwort ihre Liste — mehr liest niemand. */
+const MAX_DOKU = 2
+
+/** „Was gehört für die 03230 in die Akte?“ — die Liste aus Legende und Regelwerk, ohne Modell. */
+function dokuantwort(v: Frageverstaendnis, kontext: Lotsenkontext): Lotsenplan | null {
+  const doku = v.ziffern.slice(0, MAX_DOKU).flatMap((g) => dokumentation(g, kontext.region) ?? [])
+  if (doku.length === 0) return null
+  const uebrige = [...v.ziffern.slice(MAX_DOKU), ...v.weitere].slice(0, 6)
+  const text = [
+    `Was für die ${doku.map((d) => `**${d.gop}**`).join(' und die ')} in die Akte gehört, steht in der Liste darunter — gelesen aus dem Wortlaut der Legende und dem Regelwerk des Programms, nicht von der KI formuliert.`,
+    uebrige.length > 0 ? `Zum selben Stichwort gibt es weitere Ziffern: ${uebrige.join(', ')}. Fragen Sie mit der Ziffer, um ihre Liste zu sehen.` : null,
+    `${NUR_DOKUMENTIERT} ${DOKU_GRENZEN}`,
+    `Quelle: EBM ${EBM_STAND} (Wortlaut der Ziffern), Regelwerk des Programms`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { art: 'fertig', text, karten: [], uebernehmbar: [], doku }
+}
+
 // ── „Warum?“ an einem Hinweis der Prüfung ────────────────────────────────────
 
 /** Was das Programm zu einem Hinweis festgestellt hat, als Karte: Befund, Regel, Fundstelle. */
@@ -597,8 +644,8 @@ export function ohneSprachmodell(plan: Lotsenplan): Lotsenplan {
     plan.sonst ??
     (plan.karten.length > 0
       ? 'Was im hinterlegten EBM dazu steht, zeigen die Karten oben. Für eine ausformulierte Antwort auf Ihre Frage laden Sie das Sprachmodell (Knopf oben in dieser Spalte).'
-      : 'Für diese Frage braucht der KI-Lotse das Sprachmodell (Knopf oben in dieser Spalte). Ohne Modell beantwortet er, was in den Daten des Programms feststeht: Fragen zu einer Ziffer, zu Altersgrenzen und Ausschlüssen, die Liste der Regelprüfung, „Warum?“ an einem Hinweis und beschriebene Leistungen.')
-  return { art: 'fertig', text: [text, plan.hinweis].filter(Boolean).join('\n\n'), karten: plan.karten, uebernehmbar: [], anleitung: plan.anleitung ?? null, nachschlag: plan.nachschlag ?? [], textDanach: true }
+      : 'Für diese Frage braucht der KI-Lotse das Sprachmodell (Knopf oben in dieser Spalte). Ohne Modell beantwortet er, was in den Daten des Programms feststeht: Fragen zu einer Ziffer, zu Altersgrenzen und Ausschlüssen, was in die Akte gehört, die Liste der Regelprüfung, „Warum?“ an einem Hinweis, beschriebene Leistungen — und Fragen zur eigenen Praxis (Prüfzeit, Fällig-Liste, Bilanz).')
+  return { art: 'fertig', text: [text, plan.hinweis].filter(Boolean).join('\n\n'), karten: plan.karten, uebernehmbar: [], anleitung: plan.anleitung ?? null, nachschlag: plan.nachschlag ?? [], textDanach: true, ...(plan.doku ? { doku: plan.doku } : {}) }
 }
 
 /**
@@ -624,7 +671,8 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
   })
 
   if (anlass.art === 'erklaeren') {
-    return mitModell(systemanweisung(kontext, [anlass.gop]), [], null, 'Was die Regelprüfung festgestellt hat, steht oben. Mit geladenem Sprachmodell erklärt der KI-Lotse den Vorschlag zusätzlich in einfachen Worten.')
+    const doku = dokumentation(anlass.gop, kontext.region)
+    return { ...mitModell(systemanweisung(kontext, [anlass.gop]), [], null, 'Was die Regelprüfung festgestellt hat, steht oben. Mit geladenem Sprachmodell erklärt der KI-Lotse den Vorschlag zusätzlich in einfachen Worten.'), ...(doku ? { doku: [doku] } : {}) }
   }
 
   if (anlass.art === 'warum') {
@@ -649,6 +697,14 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
 
   const fragen = nachrichten.filter((n) => n.rolle === 'nutzer').map((n) => n.text)
   const frage = fragen.at(-1) ?? ''
+  // Fragen zur eigenen Praxis beantworten die Rechnungen der Reiter — nie das Modell.
+  const praxis = anlass.art === 'frage' ? praxisfrage(frage, { patientGewaehlt: kontext.patient !== null }) : null
+  // Ohne Verbindung zu den Reitern (`kontext.praxis` fehlt) geht die Frage den bisherigen Weg.
+  if (praxis && (kontext.praxis || praxis.thema === 'anderes')) {
+    const z = kontext.pruefzeit?.minuten
+    const a = praxisantwort(praxis, kontext.praxis ?? {}, z ? { quartal: z.quartalsname, minuten: z.quartal, grenze: z.grenze } : null)
+    return { art: 'fertig', text: a.text, karten: a.karten, uebernehmbar: [], personen: a.personen, weiterePersonen: a.weiterePersonen, reiter: a.reiter }
+  }
   // Beschriebene Leistungen ordnet das Programm selbst den Ziffern zu — ausdrücklich so gemeint oder daran erkannt, dass es keine Frage ist.
   if (anlass.art === 'leistung' || istLeistungsbeschreibung(frage, kontext.region)) return leistungsantwort(frage, kontext)
   const v = verstehe(frage, { region: kontext.region, patientGewaehlt: kontext.patient !== null, alter: kontext.patient?.alter ?? null }, fragen.slice(0, -1))
@@ -660,6 +716,11 @@ export function plane(kontext: Lotsenkontext, verlauf: readonly Lotsennachricht[
   if (v.art === 'alter') return altersantwort(v, kontext)
   if (v.art === 'nichts') return nichtsantwort(v, kontext)
   if (v.art === 'lage') return mitModell(systemanweisung(kontext), [])
+  // „Was gehört für die 03230 in die Akte?“ — die Liste aus Legende und Regelwerk.
+  if (istDokufrage(normalisiere(frage))) {
+    const antwort = dokuantwort(v, kontext)
+    if (antwort) return antwort
+  }
   if (v.kombination) {
     const antwort = kombinationsantwort(v, kontext)
     if (antwort) return antwort

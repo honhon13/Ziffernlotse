@@ -610,6 +610,26 @@ export const NEUERUNGEN: readonly Neuerung[] = [
       },
     ],
   },
+  {
+    kennung: '2026-12-30-ki-lotse-praxis-akte-beispiele',
+    datum: '2026-12-30',
+    art: 'funktion',
+    kurz: 'Der KI-Lotse beantwortet jetzt auch Fragen zur eigenen Praxis, etwa „Wie viele Prüfzeit-Stunden habe ich noch?“ oder „Wer ist für die Vorsorge fällig?“, mit denselben Zahlen wie die Reiter. Zu jeder Ziffer zeigt er, was in die Akte gehört, und Beispielfragen zum Anklicken ersparen das Tippen.',
+    tour: [
+      {
+        ansicht: 'ziffern',
+        ziel: '#lotse-schalter',
+        titel: 'Fragen zur eigenen Praxis',
+        text: 'Fragen Sie den KI-Lotsen nach Prüfzeit, fälligen Patienten oder dem Ertrag der Prüfung. Die Zahlen rechnet das Programm wie in den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“, auch ohne geladenes Sprachmodell.',
+      },
+      {
+        ansicht: 'ziffern',
+        ziel: '#lotse-schalter',
+        titel: 'Was gehört in die Akte?',
+        text: 'Auf „Was gehört für die 03230 in die Akte?“ zeigt der Lotse eine kurze Liste aus dem Wortlaut der Legende und dem Regelwerk. Unter jeder Antwort stehen Fragen zum Anklicken, die zum gewählten Patienten passen.',
+      },
+    ],
+  },
 ]
 
 export const ART_TITEL: Record<Neuerungsart, string> = { funktion: 'Neue Funktion', regeln: 'Regelwerk', fehlerbehebung: 'Fehlerbehebung' }

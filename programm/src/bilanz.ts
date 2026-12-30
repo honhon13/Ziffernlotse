@@ -4,6 +4,7 @@ import { quartalAlsText } from '../../kern/kvabrechnung/quartal'
 import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Quartal } from '../../kern/kvabrechnung/typen'
 import { tarif, type TarifId } from '../../kern/produkt/tarife'
+import type { Praxisbilanz } from '../../kern/ziffernvorschlag/praxisfragen'
 import { h } from './dom'
 import { leerkarte } from './menue'
 import { gemerktesQuartal, quartalsknoepfe } from './quartalswahl'
@@ -50,6 +51,20 @@ export async function ladeBilanz(zeichne: () => void): Promise<void> {
   b.laedt = false
   b.geladen = true
   zeichne()
+}
+
+/**
+ * Für den KI-Lotsen („Was hat die Prüfung gebracht?“): die Bilanz desselben Quartals, das der Reiter zeigt —
+ * frisch aus dem Hauptprozess, denn Haken und Versionen können sich geändert haben. `null`: keine Version.
+ */
+export async function bilanzFuerLotse(tarifId: TarifId | null): Promise<Praxisbilanz | null> {
+  const bruecke = window.ziffernlotse
+  if (!bruecke) return null
+  const antwort = await bruecke.pakete.bilanz(gemerktesQuartal() ?? b.quartal ?? undefined)
+  if (!antwort.ok) throw new Error(antwort.meldung)
+  if (!antwort.bilanz) return null
+  const vergleich = lizenzvergleich(antwort.bilanz, tarifId)
+  return { bilanz: antwort.bilanz, vergleich, tarifname: tarif(vergleich.tarif).name }
 }
 
 /** Nach einem Wechsel des Reiters oder der Versionen gilt die alte Bilanz nicht mehr. */

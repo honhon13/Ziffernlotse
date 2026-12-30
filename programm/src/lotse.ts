@@ -1,6 +1,9 @@
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
 import type { Leistungstreffer, Leistungszuordnung } from '../../kern/ziffernvorschlag/leistungzuziffer'
-import { anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, verwerfungsgrund, vorgeschlageneInAntwort, type Anlass, type Anleitung, type Faktenkarte, type Lotsenkontext } from '../../kern/ziffernvorschlag/lotse'
+import { anlasstext, ohneAufforderungen, ohneSprachmodell, plane, preistext, verwerfungsgrund, vorgeschlageneInAntwort, type Anlass, type Anleitung, type Faktenkarte, type Lotsenkontext, type Lotsenplan } from '../../kern/ziffernvorschlag/lotse'
+import { anschlussfragen, beispielfragen, type Antwortthema } from '../../kern/ziffernvorschlag/beispielfragen'
+import { dokumentation, type Dokumentationshilfe } from '../../kern/ziffernvorschlag/dokumentation'
+import { MAX_PERSONEN, REITERTITEL, praxisfrage, type Praxisdaten, type Praxisperson, type Praxisreiter } from '../../kern/ziffernvorschlag/praxisfragen'
 import type { Antwortstueck, KiStand } from './bruecke'
 import { h } from './dom'
 
@@ -27,6 +30,17 @@ import { h } from './dom'
  * Ohne geladenes Sprachmodell bleibt alles, was in den Daten feststeht: die
  * Karten, die Schritte, die Zuordnung von Leistungen. Nur die ausformulierten
  * Sätze fehlen dann (`ohneSprachmodell`).
+ *
+ * Fragen zur eigenen Praxis („Wie viele Prüfzeit-Stunden habe ich noch?“, „Wer
+ * ist für die Vorsorge fällig?“, „Was hat die Prüfung gebracht?“) beantwortet
+ * der Lotse mit den Zahlen der Reiter „Prüfzeiten GKV“, „Fällig-Liste“ und
+ * „Bilanz“: Das Fenster holt sie dort ab (`Praxisquelle`), gerechnet wird nicht
+ * noch einmal. Namen von Patienten stehen dabei nur in der Anzeige — nie im
+ * Text des Gesprächs, den ein Sprachmodell zu lesen bekommen kann.
+ *
+ * Zu jeder Ziffer gibt es die Dokumentationshilfe („Was gehört in die Akte?“)
+ * aus Legende und Regelwerk, und unter jeder Antwort stehen zwei, drei Fragen
+ * zum Anklicken, die an sie anschließen (`beispielfragen.ts`).
  *
  * Das Gespräch lebt, bis das Programm schließt, und wird nirgends gespeichert.
  * Wechselt der Patient, der Tag oder der Reiter, beginnt es neu.
@@ -64,6 +78,31 @@ interface Beitrag {
   gesperrt: string[] | null
   /** Ein Satz des Programms unter den Karten (weitere Ziffern zum Stichwort). */
   hinweis: string | null
+  /** Was zu den Ziffern in die Akte gehört — aus Legende und Regelwerk. */
+  doku: Dokumentationshilfe[]
+  /** Patienten der Fällig-Liste — den Namen setzt die Anzeige dazu, im Text steht keiner. */
+  personen: Praxisperson[]
+  weiterePersonen: number
+  /** Der Reiter, aus dem die Zahlen stammen. */
+  reiter: Praxisreiter | null
+  /** Die Antwort wartet auf Zahlen der Praxis (kein Sprachmodell). */
+  rechnet: boolean
+  /** Worum es ging — daraus ergeben sich die Anschlussfragen. */
+  thema: Antwortthema
+}
+
+/**
+ * Die Verbindung zu den Reitern „Prüfzeiten GKV“, „Fällig-Liste“ und „Bilanz“: Der Lotse rechnet nichts selbst,
+ * er holt die Zahlen dort ab.
+ */
+export interface Praxisquelle {
+  /** Holt, was eine Frage braucht — dieselbe Rechnung wie im Reiter. */
+  hole: (thema: 'pruefzeit' | 'faellig' | 'bilanz') => Promise<Praxisdaten>
+  zumReiter: (reiter: Praxisreiter) => void
+  /** Wie der Patient im Programm heißt — nur für die Anzeige. */
+  name: (patientennummer: string) => string
+  /** Öffnet die Zifferneingabe mit diesem Patienten. */
+  oeffnePatient: (patientennummer: string) => void
 }
 
 export interface Lotsenaktionen {
@@ -86,6 +125,10 @@ const k = {
   kontext: null as Lotsenkontext | null,
   /** Nach dem nächsten Zeichnen ans Ende des Gesprächs rollen (neue Frage, fertige Antwort). */
   zumEnde: false,
+  /** Die Verbindung zu den Reitern — beim Zeichnen gesetzt. */
+  praxis: null as Praxisquelle | null,
+  /** Der nächste Wechsel des Bezugs (Patient aus einer Antwort geöffnet) lässt das Gespräch stehen. */
+  bezugHalten: false,
 }
 
 let neuZeichnen: (fokus?: string) => void = () => {}
@@ -171,6 +214,11 @@ export function schalteLotse(): void {
 function setzeBezug(schluessel: string): void {
   if (schluessel === k.bezug) return
   k.bezug = schluessel
+  // Aus einer Antwort heraus einen Patienten geöffnet: Die Liste, aus der er stammt, bleibt stehen.
+  if (k.bezugHalten) {
+    k.bezugHalten = false
+    return
+  }
   if (k.laeuft === null) {
     k.verlauf = []
     k.meldung = null
@@ -197,6 +245,55 @@ export function frageWarum(hinweis: Hinweis, kontext: Lotsenkontext, schluessel:
 
 // ── Fragen und Antworten ─────────────────────────────────────────────────────
 
+const KEIN_THEMA: Antwortthema = { ziffern: [], praxis: null, doku: false, patientenliste: false }
+
+/** Worum es in einer Antwort geht: ihre Ziffern, ihr Reiter — für die Fragen zum Anklicken darunter. */
+function themaVon(plan: Lotsenplan, anlass: Anlass, praxis: Antwortthema['praxis']): Antwortthema {
+  const ziffern = [
+    ...(anlass.art === 'erklaeren' ? [anlass.gop] : []),
+    ...(anlass.art === 'warum' ? [anlass.hinweis.gop] : []),
+    ...(plan.art === 'fertig' ? (plan.doku ?? []).map((d) => d.gop) : []),
+    ...plan.karten.map((x) => x.gop),
+    ...(plan.art === 'fertig' ? (plan.leistung?.teile ?? []).flatMap((t) => t.treffer.slice(0, 1).map((x) => x.gop)) : []),
+  ].filter((g) => g !== '')
+  return {
+    ziffern: [...new Set(ziffern)].slice(0, 3),
+    praxis,
+    doku: plan.art === 'fertig' && anlass.art === 'frage' && (plan.doku?.length ?? 0) > 0,
+    patientenliste: plan.art === 'fertig' && plan.text.startsWith('Für diesen Patienten'),
+  }
+}
+
+/** Eine Antwort, die feststeht — aus den Daten des Programms, ohne Sprachmodell. */
+function fertigeAntwort(frage: Beitrag, plan: Extract<Lotsenplan, { art: 'fertig' }>, thema: Antwortthema): Beitrag {
+  return {
+    ...frage,
+    rolle: 'assistent',
+    zustand: 'fertig',
+    status: null,
+    rechnet: false,
+    text: plan.text,
+    karten: plan.karten,
+    uebernehmbar: plan.uebernehmbar,
+    ohneModell: true,
+    anleitung: plan.anleitung ?? null,
+    leistung: plan.leistung ?? null,
+    textDanach: plan.textDanach === true,
+    nachschlag: plan.nachschlag ?? [],
+    doku: plan.doku ?? [],
+    personen: plan.personen ?? [],
+    weiterePersonen: plan.weiterePersonen ?? 0,
+    reiter: plan.reiter ?? null,
+    thema,
+  }
+}
+
+const RECHNET: Record<'pruefzeit' | 'faellig' | 'bilanz', string> = {
+  pruefzeit: 'Liest die Prüfzeiten …',
+  faellig: 'Rechnet die Fällig-Liste …',
+  bilanz: 'Rechnet die Bilanz …',
+}
+
 function stelle(anlass: Anlass, kontext: Lotsenkontext): void {
   const bruecke = window.ziffernlotse
   if (!bruecke || k.laeuft !== null) return
@@ -207,28 +304,66 @@ function stelle(anlass: Anlass, kontext: Lotsenkontext): void {
   // Fragen ohne brauchbare Antwort (Fehler, abgebrochen, verworfen) gehen nicht mit ins Gespräch.
   const taub = new Set(k.verlauf.filter((b) => b.rolle === 'assistent' && (b.zustand !== 'fertig' || b.text.trim() === '')).map((b) => b.id))
   const bisher = k.verlauf.filter((b) => !taub.has(b.id) && b.text.trim() !== '').map((b) => ({ rolle: b.rolle, text: b.text }))
-  const geplant = plane(kontext, [...bisher, { rolle: 'nutzer', text }], anlass)
-  // Ohne geladenes Sprachmodell bleibt, was das Programm nachgeschlagen hat.
-  const plan = k.stand?.zustand === 'bereit' ? geplant : ohneSprachmodell(geplant)
+  const verlauf = [...bisher, { rolle: 'nutzer' as const, text }]
   const erklaert = anlass.art === 'erklaeren' ? anlass.gop : null
   const warum = anlass.art === 'warum' ? anlass.hinweis.schluessel : null
-  const leer = { status: null, sekunden: null, vollstaendig: true, karten: [], uebernehmbar: [], ohneModell: false, erlaubt: null, gesperrt: null, hinweis: null, anleitung: null, leistung: null, textDanach: false, nachschlag: [] as Faktenkarte[] }
+  const leer = { status: null, sekunden: null, vollstaendig: true, karten: [], uebernehmbar: [], ohneModell: false, erlaubt: null, gesperrt: null, hinweis: null, anleitung: null, leistung: null, textDanach: false, nachschlag: [] as Faktenkarte[], doku: [] as Dokumentationshilfe[], personen: [] as Praxisperson[], weiterePersonen: 0, reiter: null, rechnet: false, thema: KEIN_THEMA }
   const frage: Beitrag = { id, rolle: 'nutzer', text, erklaert, warum, zustand: 'fertig', ...leer }
   k.frage = ''
   k.zumEnde = true
+
+  // Eine Frage zur eigenen Praxis: Die Zahlen kommen aus den Reitern — erst holen, dann antworten.
+  const quelle = k.praxis
+  const zurPraxis = anlass.art === 'frage' && quelle ? praxisfrage(text, { patientGewaehlt: kontext.patient !== null }) : null
+  if (zurPraxis && zurPraxis.thema !== 'anderes' && quelle) {
+    const thema = zurPraxis.thema
+    k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: '', zustand: 'laeuft', status: RECHNET[thema], rechnet: true, ohneModell: true }]
+    k.laeuft = id
+    neuZeichnen('lotse-frage')
+    void quelle
+      .hole(thema)
+      .catch((fehler: unknown): Praxisdaten => ({ fehler: fehler instanceof Error && fehler.message ? fehler.message : 'Die Zahlen der Praxis ließen sich nicht berechnen.' }))
+      .then((daten) => {
+        const stelleImVerlauf = k.verlauf.findIndex((x) => x.id === id && x.rolle === 'assistent')
+        // Inzwischen abgebrochen oder ein neues Gespräch: Die Antwort gilt nicht mehr.
+        if (stelleImVerlauf < 0 || k.verlauf[stelleImVerlauf].zustand !== 'laeuft') return
+        const plan = plane({ ...kontext, praxis: daten }, verlauf, anlass)
+        if (plan.art === 'fertig') k.verlauf[stelleImVerlauf] = fertigeAntwort(frage, plan, themaVon(plan, anlass, thema))
+        if (k.laeuft === id) k.laeuft = null
+        k.zumEnde = true
+        neuZeichnen(document.activeElement?.id === 'lotse-frage' ? 'lotse-frage' : undefined)
+      })
+    return
+  }
+
+  const geplant = plane(quelle ? { ...kontext, praxis: {} } : kontext, verlauf, anlass)
+  // Ohne geladenes Sprachmodell bleibt, was das Programm nachgeschlagen hat.
+  const plan = k.stand?.zustand === 'bereit' ? geplant : ohneSprachmodell(geplant)
+  const thema = themaVon(plan, anlass, zurPraxis?.thema ?? null)
   if (plan.art === 'fertig') {
     // Die Antwort steht in den Daten des Programms — das Sprachmodell wird nicht gefragt.
-    k.verlauf = [
-      ...k.verlauf,
-      frage,
-      { ...frage, rolle: 'assistent', text: plan.text, karten: plan.karten, uebernehmbar: plan.uebernehmbar, ohneModell: true, anleitung: plan.anleitung ?? null, leistung: plan.leistung ?? null, textDanach: plan.textDanach === true, nachschlag: plan.nachschlag ?? [] },
-    ]
+    k.verlauf = [...k.verlauf, frage, fertigeAntwort(frage, plan, thema)]
     return neuZeichnen('lotse-frage')
   }
-  k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: '', zustand: 'laeuft', status: 'Denkt nach …', karten: plan.karten, erlaubt: plan.erlaubt, hinweis: plan.hinweis, anleitung: plan.anleitung ?? null, nachschlag: plan.nachschlag ?? [] }]
+  k.verlauf = [...k.verlauf, frage, { ...frage, rolle: 'assistent', text: '', zustand: 'laeuft', status: 'Denkt nach …', karten: plan.karten, erlaubt: plan.erlaubt, hinweis: plan.hinweis, anleitung: plan.anleitung ?? null, nachschlag: plan.nachschlag ?? [], doku: plan.doku ?? [], thema }]
   k.laeuft = id
   neuZeichnen('lotse-frage')
   void bruecke.ki.frage(id, { system: plan.system, nachrichten: plan.nachrichten }).catch(() => nimmAntwort(id, { art: 'fehler', meldung: 'Die Frage ließ sich nicht stellen.' }))
+}
+
+/** „Abbrechen“: die Antwort des Sprachmodells anhalten — oder das Warten auf die Zahlen der Praxis beenden. */
+function brichAb(): void {
+  const id = k.laeuft
+  if (id === null) return
+  const b = k.verlauf.find((x) => x.id === id && x.rolle === 'assistent')
+  if (b?.rechnet) {
+    b.zustand = 'fertig'
+    b.status = null
+    b.vollstaendig = false
+    k.laeuft = null
+    return neuZeichnen('lotse-frage')
+  }
+  void window.ziffernlotse?.ki.abbrich(id)
 }
 
 /** Nennt die Antwort eine Ziffer, die das Modell nicht zu lesen bekam? Dann gilt sie nicht — und das Modell muss nicht weiterschreiben. */
@@ -346,7 +481,7 @@ function faktenkarten(karten: readonly Faktenkarte[], herkunft = 'Aus den Daten 
       h(
         'div',
         { class: 'lotse-karte' },
-        h('div', { class: 'lotse-titel' }, h('span', { class: 'ziffer neutral' }, karte.gop), karte.titel),
+        h('div', { class: 'lotse-titel' }, karte.gop ? h('span', { class: 'ziffer neutral' }, karte.gop) : null, karte.titel),
         h('dl', { class: 'lotse-fakten' }, ...karte.zeilen.flatMap((z) => [h('dt', {}, z.name), h('dd', {}, z.wert)]))
       )
     )
@@ -356,6 +491,45 @@ function faktenkarten(karten: readonly Faktenkarte[], herkunft = 'Aus den Daten 
 /** Die Schritte, die das Programm vorgibt — nummeriert, weil die Reihenfolge zählt. */
 function anleitungsteil(a: Anleitung): HTMLElement {
   return h('div', { class: 'lotse-anleitung' }, h('p', { class: 'lotse-herkunft' }, a.titel), h('ol', {}, ...a.schritte.map((x) => h('li', {}, ...inhalt(x)))))
+}
+
+/** Die Dokumentationshilfe zu einer Ziffer: je Abschnitt, woher die Punkte stammen — zum Abhaken beim Blick in die Akte. */
+function dokukarte(d: Dokumentationshilfe): HTMLElement {
+  return h(
+    'div',
+    { class: 'lotse-karte lotse-doku', 'data-gop': d.gop },
+    h('div', { class: 'lotse-titel' }, h('span', { class: 'ziffer neutral' }, d.gop), d.titel),
+    ...d.abschnitte.flatMap((a) => [h('p', { class: 'lotse-doku-titel' }, a.titel, h('span', { class: 'lotse-doku-quelle' }, a.quelle)), h('ul', { class: `lotse-haken ${a.art}` }, ...a.punkte.map((x) => h('li', {}, x)))]),
+    h('p', { class: 'fuss lotse-doku-fund' }, d.fundstelle)
+  )
+}
+
+/** „Für die Akte“: offen bei einer Frage danach, sonst zum Aufklappen unter der Antwort. */
+function dokuteil(doku: readonly Dokumentationshilfe[], offen: boolean): HTMLElement {
+  const karten = h('div', { class: 'lotse-karten lotse-dokuliste' }, h('p', { class: 'lotse-herkunft' }, 'Für die Akte · aus Legende und Regelwerk (nicht von der KI)'), ...doku.map(dokukarte))
+  return offen ? karten : h('details', { class: 'lotse-mehr lotse-dokumehr' }, h('summary', {}, `Was für die ${doku.map((d) => d.gop).join(' und die ')} in die Akte gehört`), karten)
+}
+
+/** Die Patienten der Fällig-Liste zu einer Antwort — mit Namen, die nur hier in der Anzeige stehen. */
+function personenteil(b: Beitrag, quelle: Praxisquelle | null): HTMLElement {
+  const gesamt = b.personen.length + b.weiterePersonen
+  const block = h('div', { class: 'lotse-personen' }, h('p', { class: 'lotse-herkunft' }, `${b.weiterePersonen > 0 ? `Die ersten ${b.personen.length} von ${gesamt.toLocaleString('de-DE')}` : gesamt === 1 ? 'Der Patient' : `Alle ${gesamt}`} · höchster Wert zuerst · aus der Fällig-Liste (nicht von der KI)`))
+  for (const p of b.personen) {
+    const name = quelle?.name(p.patientennummer) || `Patientennummer ${p.patientennummer}`
+    block.append(
+      h(
+        'div',
+        { class: 'lotse-person', 'data-patient': p.patientennummer },
+        h('div', { class: 'lotse-person-kopf' }, h('b', { 'data-geheim': true }, name), h('span', { class: 'fuss' }, `${p.alter} J.`), quelle ? h('button', { class: 'textknopf', title: 'Die Zifferneingabe mit diesem Patienten öffnen', click: () => {
+            k.bezugHalten = true
+            quelle.oeffnePatient(p.patientennummer)
+          } }, 'Öffnen') : null),
+        h('div', { class: 'lotse-person-posten' }, ...p.posten.slice(0, 5).map((x) => h('span', {}, h('span', { class: 'ziffer neutral' }, x.gop), x.titel)), p.posten.length > 5 ? h('span', { class: 'fuss' }, `+ ${p.posten.length - 5} weitere`) : null)
+      )
+    )
+  }
+  if (b.weiterePersonen > 0) block.append(h('p', { class: 'fuss' }, `… und ${b.weiterePersonen.toLocaleString('de-DE')} weitere im Reiter „Fällig-Liste“ (hier stehen höchstens ${MAX_PERSONEN}).`))
+  return block
 }
 
 const mal = (anzahl: number, gop: string) => (anzahl > 1 ? `${anzahl} × ${gop}` : gop)
@@ -379,6 +553,8 @@ function leistungskarte(t: Leistungstreffer, erste: boolean, kontext: Lotsenkont
     // Die passendste Ziffer steht ausgeklappt da, die anderen auf einen Klick — so bleibt die Antwort kurz.
     erste ? fakten : h('details', { class: 'lotse-mehr' }, h('summary', {}, 'Was die Legende verlangt'), fakten)
   )
+  const doku = dokumentation(t.gop, kontext.region)
+  if (doku) karte.append(dokuteil([doku], false))
   if (t.rechnung) karte.append(h('p', { class: 'fuss lotse-rechnung' }, `${t.rechnung}${t.anzahl > 1 ? ` — das ergibt ${t.anzahl}-mal.` : '.'}`))
   if (t.einwand) {
     karte.append(h('p', { class: 'lotse-achtung' }, t.einwand))
@@ -418,6 +594,7 @@ function leistungsteile(z: Leistungszuordnung, kontext: Lotsenkontext, aktionen:
 }
 
 function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null): HTMLElement {
+  const quelle = k.praxis
   const liste = h('div', { id: 'lotse-verlauf', class: 'lotse-verlauf', 'aria-live': 'polite' })
   for (const b of k.verlauf) {
     if (b.rolle === 'nutzer') {
@@ -436,7 +613,9 @@ function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null):
     // Bei einer fertigen Antwort ohne Modell leitet der Text ein, die Karten folgen; sonst stehen die Fakten vor der Antwort der KI.
     const vorweg = b.ohneModell && !b.textDanach
     if (vorweg) kasten.append(...antworttext(b.text.split(/\n\n/)[0]))
-    if (b.karten.length > 0) kasten.append(faktenkarten(b.karten))
+    if (b.personen.length > 0) kasten.append(personenteil(b, quelle))
+    if (b.karten.length > 0) kasten.append(faktenkarten(b.karten, b.reiter ? `Aus dem Reiter „${REITERTITEL[b.reiter]}“ (nicht von der KI)` : undefined))
+    if (b.doku.length > 0 && b.thema.doku) kasten.append(dokuteil(b.doku, true))
     if (b.leistung) kasten.append(leistungsteile(b.leistung, kontext, aktionen))
     if (b.anleitung) kasten.append(anleitungsteil(b.anleitung))
     if (b.hinweis) kasten.append(h('p', { class: 'fuss lotse-hinweis' }, b.hinweis))
@@ -448,6 +627,8 @@ function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null):
     if (b.nachschlag.length > 0 && b.zustand !== 'laeuft') {
       kasten.append(h('details', { class: 'lotse-mehr lotse-nachschlag' }, h('summary', {}, `Was die Legende der ${b.nachschlag.map((x) => x.gop).join(' und der ')} verlangt`), faktenkarten(b.nachschlag, 'Aus dem hinterlegten EBM (nicht von der KI)')))
     }
+    // Zu einem erklärten Vorschlag: was dafür in die Akte gehört, zum Aufklappen.
+    if (b.doku.length > 0 && !b.thema.doku && b.zustand !== 'laeuft') kasten.append(dokuteil(b.doku, false))
     if (b.gesperrt) {
       kasten.append(
         h(
@@ -459,16 +640,18 @@ function verlaufsliste(kontext: Lotsenkontext, aktionen: Lotsenaktionen | null):
         )
       )
     }
-    if (b.zustand === 'laeuft') kasten.append(h('p', { class: 'lotse-status' }, h('span', { class: 'lotse-punkte', 'aria-hidden': 'true' }), b.status ?? 'Schreibt …'))
+    if (b.zustand === 'laeuft') kasten.append(h('p', { class: 'lotse-status', id: b.rechnet ? 'lotse-rechnet' : undefined }, h('span', { class: 'lotse-punkte', 'aria-hidden': 'true' }), b.status ?? 'Schreibt …'))
     if (b.zustand === 'fehler' && b.text === '' && !b.gesperrt) kasten.append(h('p', { class: 'fuss' }, b.anleitung ? 'Die Zusammenfassung der KI ist ausgeblieben — Befund, Regel und Schritte oben gelten.' : 'Keine Antwort.'))
     if (b.zustand === 'fertig') {
       if (!b.vollstaendig && !b.gesperrt) kasten.append(h('p', { class: 'fuss' }, 'Abgebrochen.'))
       if (b.erklaert) kasten.append(h('p', { class: 'lotse-achtung' }, 'Nur ansetzen, was heute erbracht und in der Akte dokumentiert ist.'))
       const vorgeschlagen = (gop: string) => kontext.vorschlaege.some((v) => v.gop === gop)
-      const ziffern = [...new Set([...(b.erklaert && vorgeschlagen(b.erklaert) ? [b.erklaert] : []), ...b.uebernehmbar.filter(vorgeschlagen), ...(b.leistung ? [] : vorgeschlageneInAntwort(b.text, kontext))])]
+      const ziffern = b.thema.praxis ? [] : [...new Set([...(b.erklaert && vorgeschlagen(b.erklaert) ? [b.erklaert] : []), ...b.uebernehmbar.filter(vorgeschlagen), ...(b.leistung ? [] : vorgeschlageneInAntwort(b.text, kontext))])]
       if (aktionen && ziffern.length > 0) {
         kasten.append(h('div', { class: 'lotse-aktionen' }, ...ziffern.map((gop) => h('button', { class: 'knopf klein haupt', click: () => aktionen.inAuswahl(gop) }, `+ ${gop} in die Auswahl`))))
       }
+      const reiter = b.reiter
+      if (reiter && quelle) kasten.append(h('div', { class: 'lotse-aktionen' }, h('button', { class: 'knopf klein lotse-zum-reiter', 'data-reiter': reiter, click: () => quelle.zumReiter(reiter) }, `Reiter „${REITERTITEL[reiter]}“ öffnen`)))
       if (b.ohneModell) kasten.append(h('p', { class: 'lotse-zeit' }, 'Aus den Daten des Programms · ohne Sprachmodell'))
       else if (b.sekunden) kasten.append(h('p', { class: 'lotse-zeit' }, `Antwort in ${b.sekunden} Sek. · auf diesem Rechner`))
     }
@@ -529,23 +712,24 @@ function einrichtung(s: KiStand, kurz: boolean): HTMLElement[] {
   return teile
 }
 
-/** Beispiele zum Antippen, die zur Lage passen — im Modus „Leistung beschreiben" sind es Beschreibungen. */
+/**
+ * Fragen zum Anklicken: am Anfang Beispiele, die zum gewählten Patienten und zur Praxis passen — im Gespräch
+ * zwei, drei, die an die letzte Antwort anschließen. Im Modus „Leistung beschreiben" sind es Beschreibungen.
+ */
 function schnellfragen(kontext: Lotsenkontext): string[] {
-  if (k.modus === 'leistung') return ['Hausbesuch, 20 Minuten Gespräch, Wundversorgung', 'Check-up und Hautkrebsscreening']
-  const fragen: string[] = []
-  if (kontext.ort === 'pruefung') return ['Wie viele Minuten braucht das problemorientierte Gespräch?', 'Geht die 03230 neben der 35110?']
-  if (kontext.patient) fragen.push('Welche Ziffern kann ich bei diesem Patienten noch setzen?')
-  if (kontext.patient && kontext.vorschlaege.length > 1) fragen.push('Welcher Vorschlag ist heute am wichtigsten?')
-  if (kontext.auswahl.length > 0) fragen.push(`Was muss für die ${kontext.auswahl[0].gop} dokumentiert sein?`)
-  if (!kontext.patient) fragen.push('Wie viele Minuten braucht das problemorientierte Gespräch?', 'Welche Ziffern gibt es ab 35 Jahren?')
-  if (kontext.pruefzeit) fragen.push('Wie steht es um die Prüfzeit?')
-  return fragen.slice(0, 3)
+  const lage = { mitModell: k.stand?.zustand === 'bereit', mitPraxis: k.praxis !== null }
+  if (k.verlauf.length === 0) return k.modus === 'leistung' ? ['Hausbesuch, 20 Minuten Gespräch, Wundversorgung', 'Check-up und Hautkrebsscreening'] : beispielfragen(kontext, lage)
+  if (k.modus === 'leistung') return []
+  const letzte = [...k.verlauf].reverse().find((b) => b.rolle === 'assistent')
+  if (!letzte || letzte.zustand !== 'fertig') return []
+  return anschlussfragen(kontext, letzte.thema, k.verlauf.filter((b) => b.rolle === 'nutzer').map((b) => b.text), lage)
 }
 
 /** Die Spalte. `bezugstext`: wie der Patient im Programm heißt — nur zur Anzeige, nichts davon geht an das Modell. `aktionen`: `null`, wo es keine Auswahl gibt (Prüfung). */
-export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugstext: string, aktionen: Lotsenaktionen | null): HTMLElement | null {
+export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugstext: string, aktionen: Lotsenaktionen | null, praxis: Praxisquelle | null = null): HTMLElement | null {
   if (!k.offen) return null
   k.kontext = kontext
+  k.praxis = praxis
   // Das Gespräch wird bei jedem Zeichnen neu gebaut — die Rollstelle bleibt, nach einer neuen Frage oder Antwort geht es ans Ende.
   const rollstand = document.getElementById('lotse-verlauf')?.scrollTop ?? 0
   requestAnimationFrame(() => {
@@ -587,10 +771,10 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
           'p',
           { class: 'lotse-text' },
           inPruefung
-            ? 'An jedem Hinweis steht „Warum?“: Der Lotse zeigt, was aufgefallen ist, welche Regel gilt und wie Sie es beheben. Unten können Sie zu jeder Ziffer nachfragen.'
+            ? 'An jedem Hinweis steht „Warum?“: Der Lotse zeigt, was aufgefallen ist, welche Regel gilt und wie Sie es beheben. Unten können Sie zu jeder Ziffer nachfragen — oder zur Praxis: „Was hat die Prüfung in diesem Quartal gebracht?“'
             : kontext.vorschlaege.length > 0
-              ? 'Bei jedem Vorschlag steht „Erklären“. Unten können Sie fragen („Welche Ziffern kann ich bei diesem Patienten noch setzen?“) oder beschreiben, was Sie gemacht haben — der Lotse nennt die Ziffern dazu.'
-              : 'Fragen Sie in eigenen Worten nach einer Ziffer („Was ist die Palliativziffer?“) — oder beschreiben Sie, was Sie gemacht haben („Hausbesuch, 20 Minuten Gespräch, Wundversorgung“): Der Lotse nennt die Ziffern dazu und was dafür erbracht sein muss.'
+              ? 'Bei jedem Vorschlag steht „Erklären“. Unten können Sie fragen — zu diesem Patienten, zu einer Ziffer („Was gehört für die 03230 in die Akte?“) oder zur Praxis („Wie viele Prüfzeit-Stunden habe ich noch?“) — oder beschreiben, was Sie gemacht haben: Der Lotse nennt die Ziffern dazu.'
+              : 'Fragen Sie in eigenen Worten nach einer Ziffer („Was ist die Palliativziffer?“, „Was gehört für die 03230 in die Akte?“) oder nach der eigenen Praxis („Wer ist für die Vorsorge fällig?“) — oder beschreiben Sie, was Sie gemacht haben („Hausbesuch, 20 Minuten Gespräch, Wundversorgung“): Der Lotse nennt die Ziffern dazu und was dafür erbracht sein muss.'
         )
       )
     )
@@ -600,10 +784,19 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
 
   const laeuft = k.laeuft !== null
   const anlass = (text: string): Anlass => (k.modus === 'leistung' ? { art: 'leistung', text } : { art: 'frage', text })
-  // Beispiele zum Antippen stehen nur am Anfang — im Gespräch gehört der Platz den Antworten.
-  if (!laeuft && k.verlauf.length === 0) {
+  // Fragen zum Anklicken: am Anfang Beispiele zur Lage, im Gespräch die, die an die letzte Antwort anschließen.
+  if (!laeuft) {
     const fragen = schnellfragen(kontext)
-    if (fragen.length > 0) spalte.append(h('div', { class: 'lotse-schnell' }, ...fragen.map((f) => h('button', { click: () => stelle(anlass(f), kontext) }, f))))
+    if (fragen.length > 0) {
+      spalte.append(
+        h(
+          'div',
+          { class: `lotse-schnell${k.verlauf.length > 0 ? ' anschluss' : ''}`, id: 'lotse-schnell', role: 'group', 'aria-label': k.verlauf.length > 0 ? 'Fragen, die anschließen' : 'Beispielfragen' },
+          k.verlauf.length > 0 ? h('span', { class: 'lotse-schnell-titel' }, 'Weiter fragen:') : null,
+          ...fragen.map((f) => h('button', { click: () => stelle(anlass(f), kontext) }, f))
+        )
+      )
+    }
   }
 
   const moduswahl = (wert: 'frage' | 'leistung', titel: string) =>
@@ -647,7 +840,7 @@ export function lotsenspalte(kontext: Lotsenkontext, schluessel: string, bezugst
         { class: 'feld' },
         feld,
         laeuft
-          ? h('button', { class: 'knopf', click: () => void bruecke.ki.abbrich(k.laeuft!) }, 'Abbrechen')
+          ? h('button', { class: 'knopf', click: () => brichAb() }, 'Abbrechen')
           : h('button', { class: 'knopf haupt', id: 'lotse-fragen', click: () => k.frage.trim() && stelle(anlass(k.frage), kontext) }, k.modus === 'leistung' ? 'Ziffern finden' : 'Fragen')
       ),
       h(
