@@ -9,6 +9,12 @@
  *   (mit ZL_PROBE_BILDER=<Ordner> zusätzlich Bilder)
  *
  * Alle Scheine und Namen sind erfunden (`testhilfe.ts`).
+ *
+ * Die Uhr des Fensters steht in dieser Probe fest (`stelleUhr`): Das Paket
+ * endet mit 4/2026, und „laufendes Quartal" hängt am heutigen Tag. Mit der
+ * echten Uhr wurde die Probe am 01.01.2027 rot, obwohl das Programm richtig
+ * lag — 4/2026 war abgeschlossen, also ohne Hochrechnung. Genau diesen
+ * Wechsel prüft die Probe am Ende selbst.
  */
 
 const fs = require('node:fs')
@@ -97,6 +103,25 @@ dienst.listen(0, '127.0.0.1', () => {
     const fenster = BrowserWindow.getAllWindows()[0]
     fenster.setSize(1400, 1100)
     const js = (code) => fenster.webContents.executeJavaScript(code)
+    // Feste Uhr im Fenster: `new Date()` und `Date.now()` laufen ab dem gestellten Tag weiter.
+    // Nach jedem Neuladen des Fensters wird sie wieder gestellt.
+    let versatz = 0
+    const uhr = () => js(`(() => {
+      window.__probeVersatz = ${versatz}
+      if (window.__probeUhr) return
+      window.__probeUhr = true
+      const Echt = Date
+      window.Date = class extends Echt {
+        constructor(...a) { if (a.length) super(...a); else super(Echt.now() + window.__probeVersatz) }
+        static now() { return Echt.now() + window.__probeVersatz }
+      }
+    })()`).catch(() => {})
+    const stelleUhr = async (zeitpunkt) => {
+      versatz = Date.parse(zeitpunkt) - Date.now()
+      await uhr()
+    }
+    fenster.webContents.on('dom-ready', uhr)
+    await stelleUhr('2026-12-15T10:00:00+01:00')
     const bis = async (code, was, hoechstens = 6000) => {
       for (let t = 0; t < hoechstens; t += 100) {
         if (await js(code).catch(() => false)) return pruefe(true, was)
@@ -204,6 +229,18 @@ dienst.listen(0, '127.0.0.1', () => {
       await bis(`!!document.getElementById('kachel-hochrechnung')`, 'Zifferneingabe: Kachel „Hochrechnung Quartalsende" im laufenden Quartal')
       pruefe((await js(`[...document.querySelectorAll('#zeitkacheln .pz-kachel')].map((k) => k.id).join()`)) === 'kachel-tag,kachel-quartal,kachel-hochrechnung,kachel-uebertage', 'Zifferneingabe: Kacheln in der Reihenfolge Tag, Quartal, Hochrechnung, Tage über 12 Std.')
       await bild('zifferneingabe-hochrechnung')
+
+      // Quartals- und Jahreswechsel: Am 01.01.2027 ist 4/2026 abgeschlossen — keine Hochrechnung mehr,
+      // weder als Kachel noch gestrichelt im Diagramm. Die Zifferneingabe rechnet erst für einen Tag in 1/2027 wieder hoch.
+      await stelleUhr('2027-01-01T10:00:00+01:00')
+      await reiter('Prüfzeiten GKV')
+      await js(`document.querySelector('#pz-quartal [data-quartal="2026-4"]').click()`)
+      await bis(`document.getElementById('pz-quartal')?.dataset.wert === '2026-4' && !document.getElementById('pz-hochrechnung') && document.querySelector('.pz-kacheln').classList.contains('ohne-hochrechnung')`, 'nach dem Jahreswechsel: 4/2026 ist abgeschlossen, keine Hochrechnung')
+      pruefe((await js(`document.querySelectorAll('#pz-quartale .pz-prognose').length`)) === 0, 'nach dem Jahreswechsel: kein gestrichelter Balken im Quartalsdiagramm')
+      await reiter('Zifferneingabe')
+      await bis(`!!document.getElementById('zeitkacheln') && !document.getElementById('kachel-hochrechnung') && document.getElementById('zeitkacheln').classList.contains('ohne-hochrechnung')`, 'nach dem Jahreswechsel: Zifferneingabe am gewählten Tag in 4/2026 ohne Hochrechnung')
+      await js(`(() => { const t = document.querySelector('.karte.eintragen input[type=date]'); t.value = '2027-01-01'; t.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await bis(`!!document.getElementById('kachel-hochrechnung')`, 'nach dem Jahreswechsel: Zifferneingabe am 01.01.2027 mit der Kachel für das neue Quartal')
     } catch (e) {
       pruefe(false, `Ausnahme: ${e.message}`)
     }
