@@ -117,7 +117,7 @@ function schreibeZiffern(daten) {
 
 const einstellungsdatei = () => path.join(datenort.ordner(), 'einstellungen.json')
 
-/** Mit Kundenkonto kommt der Arzt aus dem Konto; nur ein Bau ohne Dienst hält ihn in `einstellungen.json`. */
+/** Mit Kundenkonto steht der Arzt am Konto; nur ein Bau ohne Dienst hält ihn in `einstellungen.json`. */
 let arztAusKonto = false
 
 /**
@@ -147,10 +147,13 @@ function schreibeEinstellungen(daten, aerzte) {
 
 // ── Arzt und LANR ────────────────────────────────────────────────────────────
 // Ein Login, ein Arzt. Mit Kundenkonto ist die einzige Quelle das Konto
-// (`konto.cjs`, vom Admin-Bereich): Name, LANR, Versorgungsauftrag — das
-// Fenster kann sie nicht ändern. Ein Bau ohne Dienst (Entwicklung, Proben)
-// hält den einen Arzt in `aerzte` in `einstellungen.json`; geprüft wird hier,
-// mit derselben Regel wie im Fenster (`kern/kvabrechnung/arztnummer.ts`).
+// (`konto.cjs`): Name, LANR, Versorgungsauftrag. Sie kommen vom Testformular
+// der Website oder aus dem Admin — und die Einstellungen können sie eintragen
+// und berichtigen: Das Fenster schickt sie über `aerzte:speichere`, gespeichert
+// wird am Konto (`konto.setzeArzt`), nicht in `einstellungen.json`.
+// Ein Bau ohne Dienst (Entwicklung, Proben) hält den einen Arzt in `aerzte`
+// in `einstellungen.json`; geprüft wird hier, mit derselben Regel wie im
+// Fenster (`kern/kvabrechnung/arztnummer.ts`).
 // Nach jeder Änderung erfahren es alle Fenster sofort.
 
 const ladeAerzteOhneKonto = () => kern.leseAerzte(leseDatei(einstellungsdatei())?.aerzte)
@@ -160,7 +163,6 @@ const meldeAerzte = (aerzte) => {
 }
 
 function speichereAerzte(roh) {
-  if (arztAusKonto) return { ok: false, meldung: 'Name, LANR und Versorgungsauftrag kommen aus Ihrem Kundenkonto. Ändern kann sie der Anbieter.' }
   const geprueft = kern.pruefeAerzte(roh)
   if (!geprueft.ok) return geprueft
   const geschrieben = schreibeEinstellungen(leseDatei(einstellungsdatei()) ?? {}, geprueft.aerzte)
@@ -225,7 +227,8 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
   ipcMain.handle('einstellungen:speichere', nur((_e, daten) => schreibeEinstellungen(daten)))
   // Mit Konto: der Arzt des Logins (kein Geheimnis — auch die Willkommensmaske nennt ihn).
   ipcMain.handle('aerzte:lade', nur(() => aerzteJetzt()))
-  ipcMain.handle('aerzte:speichere', nur((_e, aerzte) => speichereAerzte(aerzte)))
+  // Mit Konto speichert der Dienst am Konto (ein Arzt, nie keiner); ohne Dienst die Datei.
+  ipcMain.handle('aerzte:speichere', nur((_e, aerzte) => (kontodienst === null ? speichereAerzte(aerzte) : konto.setzeArzt(aerzte))))
 
   let suchtGerade = false
   ipcMain.handle('programm:sucheAktualisierung', nur(async () => {
@@ -273,7 +276,7 @@ function richteDiensteEin({ dienst, seite, sucheAktualisierung }) {
     geaendert: () => {
       for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')
     },
-    // Im Admin umgestellt (Name, LANR, Versorgungsauftrag): Alle Reiter rechnen sofort mit dem neuen Stand.
+    // In den Einstellungen oder im Admin umgestellt (Name, LANR, Versorgungsauftrag): Alle Reiter rechnen sofort mit dem neuen Stand.
     arztGeaendert: (arzt) => {
       meldeAerzte(arzt ? [arzt] : [])
       for (const fenster of BrowserWindow.getAllWindows()) if (!fenster.isDestroyed()) fenster.webContents.send('konto:geaendert')

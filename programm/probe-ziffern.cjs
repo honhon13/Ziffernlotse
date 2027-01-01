@@ -315,7 +315,7 @@ dienst.listen(0, '127.0.0.1', () => {
         await klick('#einrichtung-weiter')
         await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-2')`, 'Schritt 2 zeigt den Arzt dieses Logins')
         // Ein Login, ein Arzt: Er kommt aus dem Konto (hier noch keiner eingetragen) — nichts einzutragen, nur der Hinweis.
-        pruefe(await js(`!document.querySelector('dialog.einrichtung #arzt-neu-lanr') && /Anbieter/.test(document.querySelector('dialog.einrichtung #aerzte-leer')?.textContent ?? '') && document.getElementById('einrichtung-weiter').textContent === 'Weiter'`), 'der Arzt kommt aus dem Konto — in der Einrichtung nichts einzutragen')
+        pruefe(await js(`!document.querySelector('dialog.einrichtung #arzt-neu-lanr') && /tragen Sie hier Name und LANR ein/.test(document.querySelector('dialog.einrichtung #aerzte-leer')?.textContent ?? '') && !!document.querySelector('dialog.einrichtung #kontoarzt-lanr') && document.getElementById('einrichtung-weiter').textContent === 'Weiter'`), 'der Arzt steht am Konto — fehlt er, lässt er sich in der Einrichtung eintragen, „Weiter“ geht auch ohne')
         await klick('#einrichtung-weiter')
         await bis(`document.querySelector('dialog.einrichtung')?.classList.contains('schritt-3')`, 'Schritt 3 bietet den Upload an')
         pruefe(await js(`!!document.querySelector('dialog.einrichtung #con-dateien')`), 'die CON-Dateien lassen sich gleich in der Einrichtung hochladen')

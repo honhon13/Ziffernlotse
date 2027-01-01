@@ -7,9 +7,10 @@ import { k as konto } from './konto'
 /**
  * Der Arzt mit LANR im Fenster — ein Login, ein Arzt.
  *
- * Mit Kundenkonto kommen Name, LANR und Versorgungsauftrag aus dem Konto
- * (eingetragen im Admin-Bereich, `programm/konto.cjs`); die Einstellungen
- * zeigen sie nur an. Jede weitere Ärztin und jeder weitere Arzt der Praxis
+ * Mit Kundenkonto stehen Name, LANR und Versorgungsauftrag am Konto
+ * (`programm/konto.cjs`): Sie kommen vom Testformular der Website oder aus dem
+ * Admin-Bereich, und die Einstellungen können sie eintragen und berichtigen —
+ * gespeichert wird am Konto. Jede weitere Ärztin und jeder weitere Arzt der Praxis
  * meldet sich mit einem eigenen Konto an — mit eigenen, getrennten Daten.
  * Nur ein Bau ohne Dienst (Entwicklung, Proben) trägt den einen Arzt in den
  * Einstellungen ein (`einstellungen.json` über `window.ziffernlotse.aerzte`).
@@ -50,7 +51,11 @@ const k = {
   neu: { name: '', lanr: '', umfang: '1' },
   /** Eine abgelehnte Änderung an einer bestehenden Zeile: Sie bleibt sichtbar, mit Meldung. */
   zeile: null as null | { stelle: number; name: string; lanr: string; umfang: string },
-  fehler: null as null | { stelle: number | 'neu'; feld?: Arztfeld; meldung: string },
+  /** Mit Kundenkonto: was im Formular „Arzt dieses Logins“ steht, solange es noch nicht gespeichert ist. */
+  konto: null as null | { name: string; lanr: string; umfang: string },
+  /** „Speichern“ wartet gerade auf den Dienst. */
+  laeuft: false,
+  fehler: null as null | { stelle: number | 'neu' | 'konto'; feld?: Arztfeld; meldung: string },
   gespeichert: null as string | null,
 }
 
@@ -70,33 +75,96 @@ function livepruefung(feld: HTMLInputElement, ausgabe: HTMLElement): void {
   else feld.setAttribute('aria-invalid', 'true')
 }
 
-/** Mit Kundenkonto: der Arzt dieses Logins — nur zum Ansehen. */
+/**
+ * Mit Kundenkonto: der Arzt dieses Logins. Name und LANR kommen vom Testformular der Website
+ * oder aus dem Admin und stehen hier schon drin; fehlen sie oder stimmen sie nicht, trägt die
+ * Ärztin oder der Arzt sie hier ein. „Speichern“ schreibt ans Kundenkonto (dafür braucht es
+ * Internet) — erst danach gilt der neue Stand in allen Reitern.
+ */
 function kontoarztkarte(zeichne: (fokus?: string) => void): HTMLElement {
   const a = quelle.aerzte()[0] ?? null
-  const p = a ? pruefeLanr(a.lanr) : null
   const email = konto.stand?.email ?? ''
+  const sicht = k.konto ?? { name: a?.name ?? '', lanr: a?.lanr ?? '', umfang: String(a?.umfang ?? 1) }
+  const fehler = k.fehler?.stelle === 'konto' ? k.fehler : null
+  const geaendert = !a || sicht.name.replace(/\s+/g, ' ').trim() !== a.name || sicht.lanr.replace(/\s+/g, '') !== a.lanr || sicht.umfang !== String(a.umfang)
+  const merke = (feld: 'name' | 'lanr' | 'umfang', wert: string) => {
+    k.konto = { ...sicht, ...k.konto, [feld]: wert }
+    k.gespeichert = null
+    // Ohne neu zu zeichnen (der Cursor bleibt im Feld): Der Knopf folgt der Eingabe.
+    const jetzt = k.konto
+    knopf.disabled = k.laeuft || (!!a && jetzt.name.replace(/\s+/g, ' ').trim() === a.name && jetzt.lanr.replace(/\s+/g, '') === a.lanr && jetzt.umfang === String(a.umfang))
+  }
+  const speichere = async () => {
+    if (k.laeuft) return
+    const eingabe = k.konto ?? sicht
+    k.laeuft = true
+    knopf.disabled = true
+    knopf.textContent = 'Speichert …'
+    const antwort = await quelle.setze([{ name: eingabe.name, lanr: eingabe.lanr, umfang: Number(eingabe.umfang) }])
+    k.laeuft = false
+    if (antwort.ok) {
+      k.konto = null
+      k.fehler = null
+      k.gespeichert = 'Gespeichert an Ihrem Kundenkonto. Alle Reiter verwenden den neuen Stand.'
+      zeichne('kontoarzt-speichern')
+    } else {
+      k.konto = eingabe
+      k.fehler = { stelle: 'konto', feld: antwort.feld, meldung: antwort.meldung }
+      k.gespeichert = null
+      zeichne(antwort.feld ? `kontoarzt-${antwort.feld}` : 'kontoarzt-speichern')
+    }
+  }
+  const live = h('small', { class: 'lanr-live', id: 'kontoarzt-pruefung', 'aria-live': 'polite' })
+  const knopf = h('button', { id: 'kontoarzt-speichern', class: 'knopf haupt', type: 'submit', disabled: k.laeuft || !geaendert }, k.laeuft ? 'Speichert …' : 'Speichern') as HTMLButtonElement
+  const lanrfeld = h('input', {
+    id: 'kontoarzt-lanr',
+    type: 'text',
+    inputmode: 'numeric',
+    maxlength: 13,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    placeholder: '9 Ziffern',
+    value: sicht.lanr,
+    'aria-invalid': fehler?.feld === 'lanr' ? 'true' : undefined,
+    'aria-describedby': 'kontoarzt-pruefung',
+    input: (ereignis) => {
+      merke('lanr', (ereignis.target as HTMLInputElement).value)
+      livepruefung(ereignis.target as HTMLInputElement, live)
+    },
+  }) as HTMLInputElement
+  // Eine angefangene oder abgelehnte Eingabe: Die Prüfung steht gleich wieder da.
+  if (k.konto && !(fehler?.feld === 'lanr')) livepruefung(lanrfeld, live)
   return h(
     'section',
     { class: 'karte aerzte', id: 'aerzte' },
     h('h2', {}, 'Arzt dieses Logins'),
-    a
-      ? h(
-          'dl',
-          { class: 'kontoarzt', id: 'kontoarzt' },
-          h('dt', {}, 'Name'),
-          h('dd', { id: 'kontoarzt-name' }, a.name),
-          h('dt', {}, 'LANR'),
-          h('dd', { id: 'kontoarzt-lanr', class: 'mono' }, a.lanr, p?.ok ? h('small', {}, ` · Fachgruppe ${p.fachgruppe}`) : null),
-          h('dt', {}, 'Versorgungsauftrag'),
-          h('dd', { id: 'kontoarzt-umfang' }, UMFANG_TITEL[String(a.umfang)])
-        )
-      : h('p', { class: 'lanr-leer', id: 'aerzte-leer', role: 'alert' }, 'Für dieses Konto ist noch kein Arzt mit LANR hinterlegt. Bitte wenden Sie sich an den Anbieter — sobald er eingetragen ist, übernimmt das Programm ihn beim nächsten Abgleich.'),
     h(
       'p',
       { class: 'hinweis' },
-      `Jedes Login gehört genau einer Ärztin oder einem Arzt${email ? ` (hier: ${email})` : ''}. Name, LANR und Versorgungsauftrag kommen aus dem Kundenkonto und gelten in allen Reitern; ändern kann sie der Anbieter. Weitere Ärztinnen und Ärzte der Praxis melden sich mit einem eigenen Konto an — ihre Daten bleiben getrennt.`
+      `Jedes Login gehört genau einer Ärztin oder einem Arzt${email ? ` (hier: ${email})` : ''}. ${a ? 'Name und LANR kommen aus Ihrem Kundenkonto, zum Beispiel aus der Anmeldung zur Testversion; Sie können sie hier berichtigen.' : 'Name und LANR tragen Sie hier selbst ein.'} Die LANR hat 9 Ziffern: Arztnummer (Stellen 1–6), Prüfziffer (7), Fachgruppe (8–9). Der Versorgungsauftrag bestimmt die Quartalsgrenze der Prüfzeiten.`
     ),
-    h('p', { class: 'fuss' }, 'Hat der Anbieter etwas geändert, holt „Jetzt abgleichen“ unter Kundenkonto den neuen Stand sofort.')
+    a ? null : h('p', { class: 'lanr-leer', id: 'aerzte-leer', role: 'alert' }, 'Für dieses Konto ist noch kein Arzt mit LANR hinterlegt. Bitte tragen Sie hier Name und LANR ein — Prüfzeiten, Höchstzahlen und Bilanz rechnen mit dieser LANR.'),
+    h(
+      'form',
+      {
+        class: fehler ? 'arzt konto falsch' : 'arzt konto',
+        id: 'kontoarzt',
+        submit: (ereignis) => {
+          ereignis.preventDefault()
+          void speichere()
+        },
+      },
+      h('label', { class: 'beschriftung', for: 'kontoarzt-name' }, 'Name'),
+      h('input', { id: 'kontoarzt-name', type: 'text', maxlength: 80, autocomplete: 'off', placeholder: 'z. B. Dr. Anna Beispiel', value: sicht.name, 'aria-invalid': fehler?.feld === 'name' ? 'true' : undefined, input: (ereignis) => merke('name', (ereignis.target as HTMLInputElement).value) }),
+      h('label', { class: 'beschriftung', for: 'kontoarzt-lanr' }, 'LANR'),
+      lanrfeld,
+      umfangwahl('kontoarzt-umfang', sicht.umfang, (ereignis) => merke('umfang', (ereignis.target as HTMLSelectElement).value)),
+      knopf,
+      live,
+      fehler ? h('p', { class: 'fehler flach', role: 'alert', id: 'kontoarzt-fehler' }, fehler.meldung) : null
+    ),
+    k.gespeichert && !k.fehler ? h('p', { class: 'fuss', role: 'status', id: 'kontoarzt-gespeichert' }, k.gespeichert) : null,
+    h('p', { class: 'fuss' }, 'Gespeichert wird an Ihrem Kundenkonto, nicht nur auf diesem Rechner — dafür braucht „Speichern“ eine Internetverbindung. Weitere Ärztinnen und Ärzte der Praxis melden sich mit einem eigenen Konto an; ihre Daten bleiben getrennt.')
   )
 }
 
@@ -215,6 +283,7 @@ function umfangwahl(id: string, wert: string, aendere: (ereignis: Event) => void
 /** Vergisst Entwürfe und Meldungen, wenn die Einstellungen verlassen werden. */
 export function vergissEntwuerfe(): void {
   k.zeile = null
+  k.konto = null
   k.fehler = null
   k.gespeichert = null
 }

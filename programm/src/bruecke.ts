@@ -97,10 +97,10 @@ export interface Bruecke {
     lade(): Promise<unknown>
     speichere(daten: object): Promise<{ ok: boolean }>
   }
-  /** Die Ärzte der Praxis mit LANR — einzige Quelle, geprüft im Hauptprozess. */
+  /** Der Arzt dieses Logins mit LANR — einzige Quelle, geprüft im Hauptprozess. Mit Kundenkonto speichert `speichere` am Konto (über den Dienst). */
   aerzte: {
     lade(): Promise<unknown>
-    speichere(aerzte: Arzt[]): Promise<{ ok: true; aerzte: Arzt[] } | { ok: false; meldung: string; stelle?: number; feld?: 'name' | 'lanr' }>
+    speichere(aerzte: Arzt[]): Promise<{ ok: true; aerzte: Arzt[] } | { ok: false; meldung: string; stelle?: number; feld?: 'name' | 'lanr' | 'umfang' }>
     beiAenderung(hoerer: (aerzte: unknown) => void): void
   }
   programm: {
@@ -177,7 +177,7 @@ export interface Kontostand {
   hinweis: string | null
   /** Die Daten dieses Kontos liegen verschlüsselt auf dem Rechner (Schlüssel je Konto). */
   verschluesselt?: boolean
-  /** Der Arzt, dem dieses Konto gehört (ein Login, ein Arzt) — `null`, solange der Anbieter keinen eingetragen hat. */
+  /** Der Arzt, dem dieses Konto gehört (ein Login, ein Arzt) — `null`, solange keiner eingetragen ist. */
   arzt?: Arzt | null
   /** Andere Konten, die dieser Rechner schon kennt (ohne das angemeldete) — zum Anklicken beim Kontowechsel. */
   weitere?: { email: string; name: string | null }[]

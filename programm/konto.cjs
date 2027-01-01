@@ -22,8 +22,9 @@
  *     arzt      { name, lanr, umfang } — der Arzt, dem dieses Konto gehört
  *               (vom Dienst, bei jeder Anmeldung und jedem Abgleich). Ein
  *               Login, ein Arzt: Das Programm zeigt ihn rechts oben und
- *               rechnet in allen Reitern mit seiner LANR; ändern lässt er
- *               sich nur im Admin-Bereich.
+ *               rechnet in allen Reitern mit seiner LANR; eintragen und
+ *               ändern lässt er sich in den Einstellungen (`setzeArzt`,
+ *               gespeichert am Konto) und im Admin-Bereich.
  * Ob die Maske gerade offen ist („entsperrt“), steht nur im Arbeitsspeicher:
  * Jedes Öffnen des Programms beginnt gesperrt.
  *
@@ -179,7 +180,7 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     return { dienst: ADRESSE !== null, angemeldet, entsperrt: angemeldet && entsperrt, email: m.email ?? null, geprueft: m.geprueft ?? null, hinweis: m.hinweis ?? null, verschluesselt: tresor.eingerichtet(), arzt: m.arzt ?? null, weitere: datenort.weitereKonten() }
   }
 
-  /** Der Arzt des angemeldeten Kontos — `null` ohne Anmeldung oder solange der Admin keinen eingetragen hat. */
+  /** Der Arzt des angemeldeten Kontos — `null` ohne Anmeldung oder solange keiner eingetragen ist. */
   function arzt() {
     return lies().arzt ?? null
   }
@@ -430,7 +431,30 @@ function richteKontoEin({ dienst, bezirk, uebernimm, entferne, setzeBezirk, geae
     }
   }
 
-  return { stand, arzt, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, loescheDaten, pruefe }
+  /**
+   * Die Ärztin oder der Arzt trägt Name, LANR und Versorgungsauftrag in den Einstellungen selbst ein oder
+   * berichtigt sie. Gespeichert wird am Kundenkonto (es bleibt die eine Quelle — auch für andere Rechner
+   * desselben Logins und für den Admin); erst wenn der Dienst zugestimmt hat, gilt der neue Stand hier.
+   */
+  async function setzeArzt(roh) {
+    const geprueft = kern.pruefeAerzte(Array.isArray(roh) ? roh : [roh])
+    if (!geprueft.ok) return geprueft
+    if (geprueft.aerzte.length !== 1) return { ok: false, feld: 'name', meldung: 'Zu jedem Login gehört eine Ärztin oder ein Arzt. Bitte Name und LANR eintragen.' }
+    const m = lies()
+    if (!m.ausweis || !entsperrt) return { ok: false, meldung: 'Bitte zuerst anmelden.' }
+    const hier = datenort.ordner()
+    const a = await frage({ aktion: 'arzt', ...geprueft.aerzte[0] }, m.ausweis)
+    if (!a || a.status === 429 || a.status >= 500) return { ok: false, meldung: 'Der Arzt wird an Ihrem Kundenkonto gespeichert — dafür ist der Dienst gerade nicht erreichbar. Bitte die Internetverbindung prüfen und noch einmal speichern.' }
+    // Inzwischen ist ein anderes Konto dran (oder abgemeldet): Die Antwort gehört nicht hierher.
+    if (datenort.ordner() !== hier || lies().ausweis !== m.ausweis) return { ok: false, meldung: 'Bitte zuerst anmelden.' }
+    if (a.status === 400) return { ok: false, meldung: 'Der Dienst kann den Arzt noch nicht aus dem Programm übernehmen. Bitte später noch einmal versuchen oder an den Anbieter wenden.' }
+    const arztNeu = a.status === 200 ? kern.arztAusKonto(a.daten.arzt) : null
+    if (!arztNeu) return { ok: false, ...(a.status === 409 || a.status === 422 ? { stelle: 0, feld: 'lanr' } : {}), meldung: fehlertext(a) }
+    if (!merke({ ...lies(), arzt: arztNeu })) return { ok: false, meldung: 'Der Arzt ist am Kundenkonto gespeichert, ließ sich auf diesem Rechner aber nicht vermerken (Datenordner nicht beschreibbar?).' }
+    return { ok: true, aerzte: [arztNeu] }
+  }
+
+  return { stand, arzt, setzeArzt, anmelden, entsperren, sperren, code, zuruecksetzen, abmelden, loescheDaten, pruefe }
 }
 
 module.exports = { richteKontoEin }
