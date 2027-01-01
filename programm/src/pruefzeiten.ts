@@ -9,7 +9,7 @@ import { kalender as baueKalender, type Kalendertag } from '../../kern/kvabrechn
 import { KATEGORIE_TITEL } from '../../kern/kvabrechnung/konfiguration'
 import { regel } from '../../kern/kvabrechnung/regeln'
 import type { Hinweis } from '../../kern/kvabrechnung/typen'
-import { arztAusKonto, quelle as aerztequelle } from './aerzte'
+import { quelle as aerztequelle } from './aerzte'
 import { h } from './dom'
 import { leerkarte } from './menue'
 import { gemerktesQuartal, merkeQuartal, quartalsknoepfe } from './quartalswahl'
@@ -313,7 +313,7 @@ export function pruefzeitansicht({
       'div',
       { class: 'pz-filter pz-umfang', id: 'pz-umfang' },
       h('span', {}, 'Versorgungsauftrag'),
-      h('span', { class: 'pz-wert' }, umfangtext, h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, arztAusKonto() ? 'ansehen' : 'ändern'))
+      h('span', { class: 'pz-wert' }, umfangtext, h('button', { class: 'textknopf', id: 'pz-umfang-aendern', click: zuDenAerzten }, 'ändern'))
     )
   )
 

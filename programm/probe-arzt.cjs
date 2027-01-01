@@ -10,8 +10,8 @@
  * Versorgungsauftrag), dazu ein drittes Konto ohne eingetragenen Arzt.
  * Geprüft wird:
  *   - nach der Anmeldung steht der Arzt des Kontos rechts oben, die Maske grüßt ihn
- *   - die Einstellungen zeigen ihn nur an — kein Feld für einen zweiten Arzt,
- *     die Schnittstelle zum Speichern lehnt ab
+ *   - die Einstellungen zeigen ihn in einem Formular — kein Feld für einen zweiten
+ *     Arzt; „Speichern“ schreibt ans Konto (der Dienst prüft: eine LANR je Konto)
  *   - jeder Reiter mit LANR nennt ihn; eine CON-Datei mit zwei LANR: Die Prüfung
  *     sieht beide, Prüfzeiten zählen nur die eigene (keine „Ganze Praxis“), die
  *     Leiste nennt die andere LANR
@@ -19,7 +19,10 @@
  *     Programm den neuen Stand ohne Neustart; die Prüfzeiten-Grenze folgt
  *   - der zweite Arzt meldet sich am selben Rechner an: sein Name rechts oben,
  *     nichts von den Dateien des ersten
- *   - ein Konto ohne Arzt: rechts oben „Kein Arzt im Konto“, überall der Hinweis
+ *   - ein Konto ohne Arzt: rechts oben „Kein Arzt im Konto“, überall der Hinweis;
+ *     in den Einstellungen von Hand eingetragen (falsche Prüfziffer, LANR eines
+ *     anderen Kontos, Dienst nicht erreichbar, dann richtig): Der Arzt steht am
+ *     Konto, rechts oben und in allen Reitern — auch nach Neustart der Anmeldung
  * Mit ZL_PROBE_BILDER=<Ordner> entstehen Bildschirmfotos. Alle Namen und Nummern sind erfunden.
  */
 
@@ -49,6 +52,8 @@ const KONTEN = [
   { kunde: 3, email: 'ohne@praxis-beispiel.de', passwort: 'Ohne-Passwort-333', arzt: null, ausweise: new Set() },
 ]
 
+/** Der Dienst ist gerade gestört (für „Speichern“ ohne Verbindung). */
+let gestoert = false
 const dienst = http.createServer((anfrage, antwort) => {
   antwort.setHeader('Content-Type', 'application/json')
   if (anfrage.url === '/api/programm/version') return antwort.end(JSON.stringify({ version: null, dateien: {}, ebm: null }))
@@ -84,6 +89,13 @@ const dienst = http.createServer((anfrage, antwort) => {
       return sende(200, antwortFuer(konto, { hilfe: String(konto.kunde).repeat(43) }))
     }
     if (k.aktion === 'pruefen') return sende(200, antwortFuer(konto))
+    // Einstellungen → „Arzt dieses Logins“: Der Dienst speichert am Konto; eine LANR gehört höchstens einem Konto.
+    if (k.aktion === 'arzt') {
+      if (gestoert) return sende(503, { fehler: 'Gestört.' })
+      if (KONTEN.some((x) => x !== konto && x.arzt?.lanr === k.lanr)) return sende(409, { fehler: `Die LANR ${k.lanr} ist schon bei einem anderen Konto hinterlegt.` })
+      konto.arzt = { name: k.name, lanr: k.lanr, umfang: k.umfang }
+      return sende(200, { ok: true, arzt: konto.arzt })
+    }
     sende(400, { fehler: 'Unbekannt' })
   })
 })
@@ -225,8 +237,8 @@ dienst.listen(0, '127.0.0.1', () => {
     try {
       // ── 1. Dr. Anna Beispiel meldet sich an ──
       const fertigAnna = await melde(KONTEN[0], false)
-      await bis(`document.getElementById('einrichtung-titel')?.textContent === 'Ihr Arzt in diesem Login' && (document.getElementById('kontoarzt-name')?.textContent ?? '') === 'Dr. Anna Beispiel'`, '1. Einrichtung, Schritt 2: der Arzt aus dem Konto, nur zum Ansehen')
-      pruefe(await js(`!document.getElementById('arzt-neu-name') && !document.querySelector('dialog.einrichtung input#arzt-lanr-0')`), '1. kein Feld, um einen Arzt einzutragen')
+      await bis(`document.getElementById('einrichtung-titel')?.textContent === 'Ihr Arzt in diesem Login' && (document.querySelector('dialog.einrichtung #kontoarzt-name')?.value ?? '') === 'Dr. Anna Beispiel' && document.querySelector('dialog.einrichtung #kontoarzt-lanr')?.value === '${A}'`, '1. Einrichtung, Schritt 2: Name und LANR aus dem Konto stehen schon da')
+      pruefe(await js(`!document.getElementById('arzt-neu-name') && !document.querySelector('dialog.einrichtung input#arzt-lanr-0') && document.getElementById('kontoarzt-speichern').disabled`), '1. kein Feld für einen zweiten Arzt; ohne Änderung nichts zu speichern')
       await bild('einrichtung-arzt')
       await fertigAnna()
       await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel'`, '1. rechts oben steht Dr. Anna Beispiel')
@@ -234,14 +246,17 @@ dienst.listen(0, '127.0.0.1', () => {
       const lage = await js(`(() => { const r = document.getElementById('angemeldeter-arzt').getBoundingClientRect(); return { rechts: window.innerWidth - r.right, oben: r.top } })()`)
       pruefe(lage.rechts < 80 && lage.oben < 60, `1. und zwar wirklich rechts oben (${JSON.stringify(lage)})`)
       const gespeichert = await js(`window.ziffernlotse.aerzte.speichere([{ name: 'Zweiter Arzt', lanr: '${B}', umfang: 1 }])`)
-      pruefe(gespeichert.ok === false && /Kundenkonto/.test(gespeichert.meldung), '1. die Schnittstelle nimmt keinen anderen oder zweiten Arzt an')
+      pruefe(gespeichert.ok === false && /anderen Konto/.test(gespeichert.meldung), `1. die LANR eines anderen Kontos lehnt der Dienst ab (${gespeichert.meldung})`)
+      const zwei = await js(`window.ziffernlotse.aerzte.speichere([{ name: 'Dr. Anna Beispiel', lanr: '${A}', umfang: 1 }, { name: 'Zweiter Arzt', lanr: '010000101', umfang: 1 }])`)
+      const keiner = await js(`window.ziffernlotse.aerzte.speichere([])`)
+      pruefe(zwei.ok === false && keiner.ok === false, '1. weder ein zweiter Arzt noch gar keiner lässt sich speichern')
       pruefe(JSON.stringify(await js(`window.ziffernlotse.aerzte.lade()`)) === JSON.stringify([KONTEN[0].arzt]), '1. geladen wird genau der Arzt des Kontos')
 
-      // ── 2. Einstellungen: nur Anzeige ──
+      // ── 2. Einstellungen: der Arzt des Kontos im Formular ──
       await reiter('einstellungen')
       pruefe((await js(`document.querySelector('.leistenkopf span').textContent`)) === 'Praxis Beispiel' && /Praxis Beispiel \(aus der Lizenz\)/.test(await js(`document.getElementById('praxisname').placeholder`)), 'ohne eigenen Praxisnamen gilt der aus der Lizenz: Seitenleiste und Feld zeigen ihn')
-      await bis(`(document.getElementById('kontoarzt-name')?.textContent ?? '') === 'Dr. Anna Beispiel' && /voll/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '2. Einstellungen: „Arzt dieses Logins“ mit Name und Versorgungsauftrag')
-      pruefe(await js(`!document.querySelector('#aerzte input, #aerzte select') && !document.getElementById('arzt-hinzufuegen')`), '2. kein Eingabefeld, kein „Hinzufügen“')
+      await bis(`document.getElementById('kontoarzt-name')?.value === 'Dr. Anna Beispiel' && document.getElementById('kontoarzt-lanr')?.value === '${A}' && document.getElementById('kontoarzt-umfang')?.value === '1'`, '2. Einstellungen: „Arzt dieses Logins“ mit Name, LANR und Versorgungsauftrag')
+      pruefe(await js(`document.querySelectorAll('#aerzte input').length === 2 && !document.getElementById('arzt-hinzufuegen') && !document.getElementById('aerzte-leer')`), '2. genau ein Arzt: kein „Hinzufügen“, kein zweites Feld')
       await js(`document.getElementById('aerzte').scrollIntoView({ block: 'center' })`)
       await bild('einstellungen-arzt')
 
@@ -318,7 +333,7 @@ dienst.listen(0, '127.0.0.1', () => {
       await reiter('einstellungen')
       pruefe(await js(`!document.getElementById('arzt-abgleichen') && !!document.getElementById('konto-abgleichen')`), '4. „Jetzt abgleichen“ gibt es einmal: unter Kundenkonto')
       await klick('#konto-abgleichen')
-      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel-Neu' && /halb/.test(document.getElementById('kontoarzt-umfang')?.textContent ?? '')`, '4. nach dem Abgleich: neuer Name rechts oben und halber Versorgungsauftrag — ohne Neustart')
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Dr. Anna Beispiel-Neu' && document.getElementById('kontoarzt-umfang')?.value === '0.5' && document.getElementById('kontoarzt-name')?.value === 'Dr. Anna Beispiel-Neu'`, '4. nach dem Abgleich: neuer Name rechts oben und halber Versorgungsauftrag — ohne Neustart')
       await reiter('pruefzeiten')
       await bis(`/Grenze 390 Std\./.test(document.getElementById('pz-quartalsprofil')?.innerText ?? '')`, '4. Prüfzeiten-Grenze folgt: 390 h')
 
@@ -351,8 +366,51 @@ dienst.listen(0, '127.0.0.1', () => {
       await reiter('pruefzeiten')
       await bis(`!!document.querySelector('#lanr-leiste.fehlt') && /noch keine LANR/.test(document.getElementById('lanr-leiste').innerText)`, '6. der Reiter zeigt den Hinweis, dass die LANR fehlt')
       await reiter('einstellungen')
-      await bis(`/Anbieter/.test(document.getElementById('aerzte-leer')?.textContent ?? '')`, '6. die Einstellungen sagen, wer ihn einträgt')
+      await bis(`/tragen Sie hier Name und LANR ein/.test(document.getElementById('aerzte-leer')?.textContent ?? '') && document.getElementById('kontoarzt-name')?.value === ''`, '6. die Einstellungen bitten, Name und LANR hier einzutragen')
       await bild('ohne-arzt')
+
+      // ── 7. Von Hand eintragen ──
+      const C = '010000101' // 010000 → Prüfziffer 1
+      await reiter('pruefzeiten')
+      await klick('#lanr-zu-einstellungen')
+      await bis(`document.activeElement?.id === 'kontoarzt-name'`, '7. „Zu den Einstellungen“ führt ins Feld für den Namen')
+      await tippe('#kontoarzt-name', 'Carla Test')
+      await tippe('#kontoarzt-lanr', '010000 2 01')
+      await bis(`document.getElementById('kontoarzt-pruefung').className.includes('falsch') && /Prüfziffer/.test(document.getElementById('kontoarzt-pruefung').textContent)`, '7. schon beim Tippen: Prüfziffer passt nicht')
+      await klick('#kontoarzt-speichern')
+      await bis(`/Prüfziffer/.test(document.getElementById('kontoarzt-fehler')?.textContent ?? '') && document.getElementById('kontoarzt-lanr').value === '010000 2 01' && document.getElementById('kontoarzt-lanr').getAttribute('aria-invalid') === 'true'`, '7. „Speichern“ mit falscher Prüfziffer: Meldung, die Eingabe bleibt stehen und ist markiert')
+      pruefe(KONTEN[2].arzt === null, '7. am Konto ist nichts gespeichert')
+      await bild('hand-falsche-pruefziffer')
+      // Die LANR eines anderen Kontos.
+      await tippe('#kontoarzt-lanr', B)
+      await klick('#kontoarzt-speichern')
+      await bis(`/anderen Konto/.test(document.getElementById('kontoarzt-fehler')?.textContent ?? '')`, '7. die LANR eines anderen Kontos: abgelehnt, mit Meldung')
+      // Der Dienst ist nicht erreichbar: Die Eingabe bleibt, nichts gilt halb.
+      await tippe('#kontoarzt-lanr', '010000 1 01')
+      await bis(`document.getElementById('kontoarzt-pruefung').className.includes('gut')`, '7. beim Tippen: gültig')
+      gestoert = true
+      await klick('#kontoarzt-speichern')
+      await bis(`/nicht erreichbar/.test(document.getElementById('kontoarzt-fehler')?.textContent ?? '') && document.getElementById('kontoarzt-name').value === 'Carla Test'`, '7. Dienst gestört: Meldung, die Eingabe bleibt stehen')
+      pruefe((await js(`document.getElementById('angemeldeter-name')?.textContent ?? ''`)) === 'Kein Arzt im Konto', '7. und rechts oben steht weiter „Kein Arzt im Konto“')
+      gestoert = false
+      await klick('#kontoarzt-speichern')
+      await bis(`!!document.getElementById('kontoarzt-gespeichert') && !document.getElementById('kontoarzt-fehler') && !document.getElementById('aerzte-leer')`, '7. „Speichern“: gespeichert, Hinweis und Meldung sind weg')
+      pruefe(JSON.stringify(KONTEN[2].arzt) === JSON.stringify({ name: 'Carla Test', lanr: C, umfang: 1 }), `7. der Arzt steht am Konto (${JSON.stringify(KONTEN[2].arzt)})`)
+      await bis(`(document.getElementById('angemeldeter-name')?.textContent ?? '') === 'Carla Test' && (document.getElementById('angemeldeter-arzt')?.innerText ?? '').includes('LANR ${C}')`, '7. rechts oben steht Carla Test mit ihrer LANR — ohne Neustart')
+      pruefe(await js(`document.getElementById('kontoarzt-lanr').value === '${C}' && document.getElementById('kontoarzt-speichern').disabled`), '7. das Feld zeigt die LANR ohne Leerzeichen, „Speichern“ ruht')
+      await bild('hand-eingetragen')
+      await reiter('pruefzeiten')
+      await bis(`!document.querySelector('#lanr-leiste.fehlt')`, '7. der Hinweis „LANR fehlt“ ist aus dem Reiter verschwunden')
+      // Berichtigen: halber Versorgungsauftrag.
+      await reiter('einstellungen')
+      await js(`(() => { const f = document.getElementById('kontoarzt-umfang'); f.value = '0.5'; f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+      await bis(`!document.getElementById('kontoarzt-speichern').disabled`, '7. eine Änderung weckt „Speichern“')
+      await klick('#kontoarzt-speichern')
+      await bis(`!!document.getElementById('kontoarzt-gespeichert') && document.getElementById('kontoarzt-umfang').value === '0.5'`, '7. berichtigt: halber Versorgungsauftrag')
+      pruefe(KONTEN[2].arzt?.umfang === 0.5, '7. auch am Konto')
+      // Sperren und wieder entsperren: Der Arzt kommt vom Konto zurück.
+      await klick('#leiste-abmelden')
+      await bis(`${offen} && /Carla Test/.test(document.querySelector('dialog.willkommen')?.innerText ?? '')`, '7. die Maske grüßt Carla Test')
     } catch (e) {
       pruefe(false, `Ausnahme: ${e.message}`)
     }

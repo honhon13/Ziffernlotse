@@ -1897,8 +1897,8 @@ function zuEinstellungsfeld(id: string | (() => string)): void {
 
 /** Aus einem Reiter in die Einstellungen, zur Karte mit dem Arzt. */
 function zuDenAerzten(): void {
-  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist (mit Konto: nur ansehen).
-  zuEinstellungsfeld(() => (arztAusKonto() ? 'aerzte' : document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
+  // Erst nach dem Wechsel steht fest, ob schon jemand eingetragen ist (mit Konto: das Formular am Konto).
+  zuEinstellungsfeld(() => (arztAusKonto() ? (aerztequelle.aerzte().length ? 'kontoarzt-lanr' : 'kontoarzt-name') : document.getElementById('arzt-lanr-0') ? 'arzt-lanr-0' : 'arzt-neu-name'))
 }
 
 /** Karte (und Tour) mit dem, was neu ist; danach gilt alles Bekannte als gesehen. */

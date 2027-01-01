@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Lizenz } from '@kern/produkt/lizenz'
 import { eingebaut, setzeDatenbank, zeile, zeilen } from './db'
-import { entsperreGeraet, richteTestzugangEin, sorgeFuerKonto, erzeugeCode, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, meldeKontoAn, pruefeGeraet, setzeArzt, setzeKonto, setzeMitCode } from './konten'
+import { entsperreGeraet, richteTestzugangEin, sorgeFuerKonto, erzeugeCode, kontoMangel, kontoVon, loescheKonto, meldeGeraeteAb, meldeKontoAn, pruefeGeraet, setzeArzt, setzeArztVomProgramm, setzeKonto, setzeMitCode } from './konten'
 
 /** Im Test unterschreibt ein Stellvertreter — er schreibt Nummer, Bezirk und Datum in den „Schlüssel“. */
 const ausgestellt: Lizenz[] = []
@@ -141,6 +141,28 @@ describe('Kundenkonto', () => {
     // Leer: wieder „nicht eingetragen“.
     expect(await setzeArzt(zweite, { name: '', lanr: '', umfang: '' })).toBeNull()
     expect(await kontoVon(zweite)).toMatchObject({ arzt_name: '', arzt_lanr: '' })
+
+    // ── Im Programm selbst eingetragen (Einstellungen): gespeichert wird am Konto ──
+    await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region) VALUES ('ZL-3', $1, 'lizenz', '2099-12-31', '2026-12-11', 'kvwl')`, [zweite])
+    const b = await meldeKontoAn(anmeldung({ email: 'bert@beispiel.de', neu: 'Zweites-Kennwort-55', ip: '10.0.0.6' }), signiere)
+    expect(b).toMatchObject({ ok: true, arzt: null })
+    const bert = b.ok ? b.token! : ''
+    expect(await setzeArztVomProgramm('kein-gueltiger-ausweis-0123456789', { name: 'Bert Muster', lanr: '250000703', umfang: 1 })).toMatchObject({ ok: false, status: 401 })
+    expect(await setzeArztVomProgramm(bert, { name: 'Bert Muster', lanr: '250000103', umfang: 1 })).toMatchObject({ ok: false, status: 422, fehler: expect.stringMatching(/Prüfziffer/) })
+    expect(await setzeArztVomProgramm(bert, { name: '', lanr: '', umfang: 1 })).toMatchObject({ ok: false, status: 422 })
+    // Die LANR eines anderen Kontos: abgelehnt — ohne zu verraten, wem sie gehört.
+    const fremd = await setzeArztVomProgramm(bert, { name: 'Bert Muster', lanr: anna.lanr, umfang: 1 })
+    expect(fremd).toMatchObject({ ok: false, status: 409, fehler: expect.stringMatching(/anderen Konto/) })
+    expect(!fremd.ok && fremd.fehler).not.toMatch(/Kunde \d/)
+    expect(await setzeArztVomProgramm(bert, { name: ' Bert  Muster ', lanr: '250 000 703', umfang: '0.75' })).toMatchObject({ ok: true, vorher: null, arzt: { name: 'Bert Muster', lanr: '250000703', umfang: 0.75 } })
+    expect(await kontoVon(zweite)).toMatchObject({ arzt_name: 'Bert Muster', arzt_lanr: '250000703', arzt_umfang: 0.75 })
+    // Der nächste Abgleich bringt ihn mit; berichtigen geht genauso.
+    expect(await pruefeGeraet(bert, 'kvwl', signiere)).toMatchObject({ ok: true, arzt: { name: 'Bert Muster', lanr: '250000703', umfang: 0.75 } })
+    expect(await setzeArztVomProgramm(bert, { name: 'Dr. Bert Muster', lanr: '250000703', umfang: 1 })).toMatchObject({ ok: true, vorher: { name: 'Bert Muster' }, arzt: { name: 'Dr. Bert Muster', umfang: 1 } })
+    // Zugang beendet: keine Änderung mehr.
+    await zeilen('UPDATE kunden SET aktiv = false WHERE id = $1', [zweite])
+    expect(await setzeArztVomProgramm(bert, { name: 'Bert', lanr: '250000703', umfang: 1 })).toMatchObject({ ok: false, status: 403 })
+    await zeilen('UPDATE kunden SET aktiv = true WHERE id = $1', [zweite])
   })
 
   it('verwirft einen Code nach fünf falschen Versuchen', async () => {
@@ -165,6 +187,23 @@ describe('Kundenkonto', () => {
     // Noch einmal geladen: kein neues Passwort, keine zweite Lizenz.
     expect(await richteTestzugangEin(tester, 'test@praxis.de', 'kvb')).toBeNull()
     expect((await zeilen('SELECT 1 FROM lizenzen WHERE kunde_id = $1', [tester])).length).toBe(1)
+    // Noch einmal geladen, mit anderer LANR: Der eingetragene Arzt bleibt (das Formular ist ohne Anmeldung erreichbar).
+    expect(await richteTestzugangEin(tester, 'test@praxis.de', 'kvb', { name: 'Jemand Anderes', lanr: '111111101' })).toBeNull()
+    expect(await kontoVon(tester)).toMatchObject({ arzt_name: 'Dr. Test', arzt_lanr: '345678805' })
+    // Ein Testkonto ohne Arzt (von früher): Beim nächsten Laden kommen Name und LANR aus dem Formular ans Konto.
+    await setzeArzt(tester, { name: '', lanr: '', umfang: 1 })
+    expect(await richteTestzugangEin(tester, 'test@praxis.de', 'kvb', { name: `  Dr.  Test ${'x'.repeat(100)}`, lanr: '345678805' })).toBeNull()
+    expect(await kontoVon(tester)).toMatchObject({ arzt_name: `Dr. Test ${'x'.repeat(71)}`, arzt_lanr: '345678805' })
+    // Gehört die LANR schon einem anderen Konto, bleibt der Arzt leer — er lässt sich im Programm eintragen.
+    const doppelt = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, status) VALUES ('Praxis Doppelt', 'doppelt@praxis.de', 'test') RETURNING id`))!.id
+    expect(await richteTestzugangEin(doppelt, 'doppelt@praxis.de', 'kvwl', { name: 'Dr. Doppelt', lanr: '345678805' })).toMatchObject({ email: 'doppelt@praxis.de' })
+    expect(await kontoVon(doppelt)).toMatchObject({ arzt_name: '', arzt_lanr: '' })
+    // Ein zahlender Kunde ohne Arzt: Die Website trägt nichts ein.
+    const zahlt = (await zeile<{ id: number }>(`INSERT INTO kunden (praxis, email, status) VALUES ('Praxis Zahlt', 'zahlt@praxis.de', 'kunde') RETURNING id`))!.id
+    await zeilen(`INSERT INTO lizenzen (nr, kunde_id, tarif, bis, ausgestellt, region) VALUES ('ZL-9', $1, 'lizenz', '2099-12-31', '2026-12-11', 'kvwl')`, [zahlt])
+    expect(await setzeKonto(zahlt, 'zahlt@praxis.de', START)).toBeNull()
+    expect(await richteTestzugangEin(zahlt, 'zahlt@praxis.de', 'kvwl', { name: 'Dr. Zahlt', lanr: '111111101' })).toBeNull()
+    expect(await kontoVon(zahlt)).toMatchObject({ arzt_lanr: '' })
     // Mit dem Startpasswort lässt sich das Programm öffnen.
     const a = await meldeKontoAn(anmeldung({ email: 'test@praxis.de', passwort: z!.passwort, neu: 'Eigenes-Kennwort-77', region: 'kvb', ip: '10.0.0.7' }), signiere)
     expect(a).toMatchObject({ ok: true })

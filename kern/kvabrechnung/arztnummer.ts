@@ -15,9 +15,12 @@
  * ── Ein Arzt je Login (seit 2026-12-16) ─────────────────────────────────────
  * Jedes Kundenkonto gehört genau einer Ärztin oder einem Arzt — mit eigener
  * Lizenz, eigener Gebühr und eigenem Datenordner im Programm. Name, LANR und
- * Versorgungsauftrag trägt der Anbieter im Admin am Konto ein; das Programm
- * bekommt sie bei jeder Anmeldung mit (`arztAusKonto`) und zeigt sie nur an.
- * Einen zweiten Arzt gibt es in einem Login nicht mehr (`MAX_AERZTE`).
+ * Versorgungsauftrag stehen am Konto: Das Testformular der Website bringt
+ * Name und LANR mit, der Anbieter kann sie im Admin eintragen, und die Ärztin
+ * oder der Arzt trägt sie in den Einstellungen des Programms selbst ein oder
+ * berichtigt sie (seit 2027-01; gespeichert wird am Konto, nicht am Rechner).
+ * Das Programm bekommt den Arzt bei jeder Anmeldung mit (`arztAusKonto`).
+ * Einen zweiten Arzt gibt es in einem Login nicht (`MAX_AERZTE`).
  * Nur ein Bau ohne Dienst (Entwicklung, Proben) hält den einen Arzt in
  * `einstellungen.json` (Schlüssel `aerzte`), geprüft mit `pruefeAerzte`.
  * Jeder Reiter liest ihn aus der `Aerztequelle` und zeichnet neu, sobald er
@@ -41,7 +44,9 @@ export interface Arzt {
 
 /** Ein Login, ein Arzt. */
 export const MAX_AERZTE = 1
-const MAX_NAME = 80
+/** So lang darf der Name des Arztes höchstens sein. */
+export const MAX_ARZTNAME = 80
+const MAX_NAME = MAX_ARZTNAME
 const GEWICHTE = [4, 9, 4, 9, 4, 9]
 
 /** Prüfziffer (Stelle 7) zu den Stellen 1–6. */

@@ -6,7 +6,7 @@ import { merkmaleVon } from '@kern/produkt/tarife'
 import { zeile, zeilen } from './db'
 import { testEnde } from '@kern/produkt/lizenzstand'
 import { naechsteNummer } from './daten'
-import { arztAusKonto, pruefeAerzte, type Arzt } from '@kern/kvabrechnung/arztnummer'
+import { MAX_ARZTNAME, arztAusKonto, pruefeAerzte, type Arzt } from '@kern/kvabrechnung/arztnummer'
 import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from './passwort'
 
 /**
@@ -35,8 +35,11 @@ import { hashePasswort, passwortMangel, pruefePasswort, zufallsPasswort } from '
  * ── Ein Arzt je Konto (seit 2026-12-16) ──────────────────────────────────────
  * Jedes Konto gehört genau einer Ärztin oder einem Arzt mit eigener Lizenz
  * und eigener Gebühr. Name, LANR und Versorgungsauftrag trägt der Admin am
- * Konto ein (`setzeArzt`); jede Antwort an das Programm bringt sie mit
- * (`arzt`), und das Programm zeigt sie nur an. Eine LANR gehört höchstens
+ * Konto ein (`setzeArzt`), das Testformular der Website bringt Name und LANR
+ * gleich mit (`richteTestzugangEin`), und die Ärztin oder der Arzt kann sie in
+ * den Einstellungen des Programms selbst eintragen und berichtigen
+ * (`setzeArztVomProgramm`, seit 2027-01). Die eine Quelle bleibt das Konto:
+ * Jede Antwort an das Programm bringt den Arzt mit (`arzt`). Eine LANR gehört höchstens
  * einem Konto.
  *
  * An den Dienst gehen dabei nur E-Mail, Passwort, KV-Bezirk und eine kurze
@@ -140,10 +143,14 @@ export async function arztMangel(kundeId: number, roh: ArztEingabe): Promise<str
   const p = pruefeAerzte([{ name, lanr, umfang: Number(roh.umfang) || 1 }])
   if (!p.ok) return p.meldung
   const a = p.aerzte[0]
-  const belegt = await zeile<{ kunde_id: number }>('SELECT kunde_id FROM konten WHERE arzt_lanr = $1 AND kunde_id <> $2', [a.lanr, kundeId])
-  if (belegt) return `Die LANR ${a.lanr} gehört schon zu einem anderen Konto (Kunde ${belegt.kunde_id}). Jede Ärztin und jeder Arzt hat genau ein Konto.`
+  const belegt = await lanrBelegt(a.lanr, kundeId)
+  if (belegt !== null) return `Die LANR ${a.lanr} gehört schon zu einem anderen Konto (Kunde ${belegt}). Jede Ärztin und jeder Arzt hat genau ein Konto.`
   return a
 }
+
+/** Der Kunde, an dessen Konto die LANR schon steht — `null`, wenn sie frei ist (oder am eigenen Konto steht). */
+const lanrBelegt = async (lanr: string, kundeId: number): Promise<number | null> =>
+  (await zeile<{ kunde_id: number }>('SELECT kunde_id FROM konten WHERE arzt_lanr = $1 AND kunde_id <> $2', [lanr, kundeId]))?.kunde_id ?? null
 
 /** Der Arzt eines Kontos für das Programm — `null`, solange nichts (Gültiges) eingetragen ist. */
 const arztVon = (k: { arzt_name: string; arzt_lanr: string; arzt_umfang: number }): Arzt | null => arztAusKonto({ name: k.arzt_name, lanr: k.arzt_lanr, umfang: Number(k.arzt_umfang) })
@@ -175,11 +182,21 @@ export async function richteTestzugangEin(kundeId: number, email: string, region
     )
   }
   const zugang = await sorgeFuerKonto(kundeId, email)
-  // Ein Login, ein Arzt: Name und LANR aus dem Formular ans neue Konto — nur, wenn die LANR noch keinem Konto gehört
-  // (sonst trägt der Admin den Arzt ein; die Website verrät nicht, welche LANR schon vergeben sind).
-  if (zugang && arzt) await setzeArzt(kundeId, { ...arzt, umfang: 1 })
+  // Ein Login, ein Arzt: Name und LANR aus dem Formular gehen ohne Handgriff ans Konto und stehen nach der Anmeldung im Programm.
+  // Das gilt für das neue Konto — und für eines, das schon da ist, aber noch keinen Arzt hat (Testversion ein zweites Mal
+  // geladen, Konto von früher), solange der Kunde nur testet. Ein eingetragener Arzt wird von der Website aus nie überschrieben:
+  // Das Formular ist ohne Anmeldung erreichbar; ändern lässt er sich im Programm (angemeldet) oder im Admin.
+  // Gehört die LANR schon einem anderen Konto, bleibt der Arzt leer (die Website verrät nicht, welche LANR vergeben sind).
+  if (arzt && (zugang || (await arztFehltBeimTester(kundeId)))) await setzeArzt(kundeId, { name: arzt.name.replace(/\s+/g, ' ').trim().slice(0, MAX_ARZTNAME), lanr: arzt.lanr, umfang: 1 })
   return zugang
 }
+
+/** Hat der Kunde ein Konto ohne Arzt und keine andere Lizenz als die Testlizenz von der Website? */
+const arztFehltBeimTester = async (kundeId: number): Promise<boolean> =>
+  !!(await zeile(
+    `SELECT 1 FROM konten ko WHERE ko.kunde_id = $1 AND ko.arzt_lanr = '' AND NOT EXISTS (SELECT 1 FROM lizenzen l WHERE l.kunde_id = ko.kunde_id AND l.quelle <> 'test')`,
+    [kundeId]
+  ))
 
 /** Löscht das Konto; seine Rechner werden bei der nächsten Prüfung abgemeldet. */
 export const loescheKonto = async (kundeId: number) => (await zeilen('DELETE FROM konten WHERE kunde_id = $1 RETURNING id', [kundeId])).length > 0
@@ -370,6 +387,25 @@ export async function pruefeGeraet(token: string, region: string, signiere: (l: 
   if (!('schluessel' in s)) return nein(s.status, s.fehler)
   await zeilen('UPDATE konto_geraete SET zuletzt = now() WHERE token_hash = $1', [sha(token)])
   return { ok: true, schluessel: s.schluessel, email: konto.email, kunde: konto.kunde_id, arzt: arztVon(konto) }
+}
+
+/**
+ * Die Ärztin oder der Arzt trägt Name, LANR und Versorgungsauftrag in den Einstellungen des Programms selbst ein
+ * oder berichtigt sie. Der Rechner weist sich mit seinem Ausweis aus; gespeichert wird am Konto — es bleibt die
+ * eine Quelle, und der Admin sieht denselben Stand. Geprüft wie im Admin (Prüfziffer, eine LANR je Konto).
+ */
+export async function setzeArztVomProgramm(token: string, roh: ArztEingabe): Promise<{ ok: true; arzt: Arzt; email: string; kunde: number; vorher: Arzt | null } | Extract<Antwort, { ok: false }>> {
+  const nichts = (status: number, fehler: string) => ({ ok: false as const, status, fehler })
+  const konto = await zeile<KontoZeile>(`${KONTO_MIT_KUNDE} JOIN konto_geraete g ON g.konto_id = ko.id WHERE g.token_hash = $1`, [sha(token)])
+  if (!konto) return nichts(401, 'Diese Anmeldung gilt nicht mehr. Bitte melden Sie sich erneut an.')
+  if (!konto.aktiv) return nichts(403, BEENDET)
+  const p = pruefeAerzte([{ name: roh.name, lanr: roh.lanr, umfang: Number(roh.umfang) || 1 }])
+  if (!p.ok) return nichts(422, p.meldung)
+  const a = p.aerzte[0]
+  // Welchem Kunden die LANR gehört, erfährt das Programm nicht.
+  if ((await lanrBelegt(a.lanr, konto.kunde_id)) !== null) return nichts(409, `Die LANR ${a.lanr} ist schon bei einem anderen Konto hinterlegt. Jede Ärztin und jeder Arzt hat genau ein Konto — bitte wenden Sie sich an den Anbieter.`)
+  await zeilen('UPDATE konten SET arzt_name = $2, arzt_lanr = $3, arzt_umfang = $4, geaendert = now() WHERE id = $1', [konto.id, a.name, a.lanr, a.umfang])
+  return { ok: true, arzt: a, email: konto.email, kunde: konto.kunde_id, vorher: arztVon(konto) }
 }
 
 /** Meldet einen Rechner ab (der Ausweis wird ungültig). */
