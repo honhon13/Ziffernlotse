@@ -651,20 +651,6 @@ export const NEUERUNGEN: readonly Neuerung[] = [
     kurz: 'Der KI-Lotse antwortet genauer: Er nennt zuerst die gefragte Zahl, zählt keine langen Ziffernlisten mehr auf und erklärt unsichere Vorschläge verständlich. „Wie viel Zeit bleibt mir heute noch bis zur Tagesgrenze?“ und „Fasse die Lage zusammen“ beantwortet jetzt das Programm selbst.',
   },
   {
-    kennung: '2026-12-30-pruefung-noch-offen',
-    datum: '2026-12-30',
-    art: 'funktion',
-    kurz: 'Im Reiter „Prüfung“ zeigt oben rechts das Fenster „Noch offen“ vier Balken, die mit jedem Haken sinken. Beim Rollen bleiben sie als schmale Leiste über der Liste stehen.',
-    tour: [
-      {
-        ansicht: 'pruefung',
-        ziel: 'reiter:pruefung',
-        titel: 'Sehen, was noch offen ist',
-        text: 'Vier Balken stehen für Entfernen, Fehlend, Prüfen und Potenzial. Jeder Haken lässt den passenden Balken sinken; ist eine Art fertig, erscheint ein grünes Häkchen.',
-      },
-    ],
-  },
-  {
     kennung: '2027-01-01-lanr-selbst-eintragen',
     datum: '2027-01-01',
     art: 'funktion',
@@ -675,6 +661,20 @@ export const NEUERUNGEN: readonly Neuerung[] = [
         ziel: '#aerzte',
         titel: 'LANR selbst eintragen',
         text: 'Fehlt die LANR oder stimmt etwas nicht, tragen Sie es hier ein und drücken „Speichern“. Gespeichert wird an Ihrem Kundenkonto — dafür braucht es eine Internetverbindung; danach rechnen alle Reiter mit dem neuen Stand.',
+      },
+    ],
+  },
+  {
+    kennung: '2027-01-02-pruefung-balken-im-feld',
+    datum: '2027-01-02',
+    art: 'funktion',
+    kurz: 'Im Reiter „Prüfung“ zeigt jedes der vier Felder, wie viele Vorschläge noch offen sind, mit einem Balken, der mit jedem Haken sinkt. Beim Rollen bleiben die Balken als schmale Leiste über der Liste stehen.',
+    tour: [
+      {
+        ansicht: 'pruefung',
+        ziel: 'reiter:pruefung',
+        titel: 'Sehen, was noch offen ist',
+        text: 'In jedem Feld stehen die offenen Vorschläge, der offene Betrag und rechts ein Balken. Jeder Haken lässt den passenden Balken sinken; ist eine Art fertig, erscheint ein Häkchen.',
       },
     ],
   },

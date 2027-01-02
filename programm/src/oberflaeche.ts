@@ -305,14 +305,14 @@ function stand(zs: Zeile[]): { gesamt: number; erledigt: number; offen: number; 
   }
 }
 
-/** Kurze Namen unter den Balken — die Kacheln darunter nennen die Arten ausgeschrieben. */
+/** Kurze Namen in der schmalen Leiste — die Felder nennen die Arten ausgeschrieben. */
 const BALKENNAME: Record<Hinweiskategorie, string> = { ENTFERNEN: 'Entfernen', NACHTRAGEN: 'Fehlend', PRUEFEN: 'Prüfen', POTENZIAL: 'Potenzial' }
 
 /** Höhe jedes Balkens beim letzten Zeichnen: Ein Haken zeichnet alles neu, der Balken soll dabei sichtbar sinken. */
 const letzteHoehe = new Map<string, number>()
 
 /** Ein Balken, der mit jedem Haken sinkt: voll = alles offen, leer = alles abgehakt. */
-function saeule(k: Hinweiskategorie, offen: number, gesamt: number, ort: 'fenster' | 'leiste'): HTMLElement {
+function saeule(k: Hinweiskategorie, offen: number, gesamt: number, ort: 'feld' | 'leiste'): HTMLElement {
   // Ein einzelner offener Hinweis unter hunderten bliebe sonst unsichtbar.
   const hoehe = offen === 0 ? 0 : Math.max(4, (offen / gesamt) * 100)
   const fuellung = h('span', { class: 'fuellung' })
@@ -321,7 +321,7 @@ function saeule(k: Hinweiskategorie, offen: number, gesamt: number, ort: 'fenste
   fuellung.style.height = `${letzteHoehe.get(schluessel) ?? hoehe}%`
   if ((letzteHoehe.get(schluessel) ?? hoehe) !== hoehe) requestAnimationFrame(() => requestAnimationFrame(() => (fuellung.style.height = `${hoehe}%`)))
   letzteHoehe.set(schluessel, hoehe)
-  return h('span', { class: 'rohr' }, fuellung)
+  return h('span', { class: 'rohr', 'aria-hidden': 'true' }, fuellung)
 }
 
 function haekchen(): HTMLElement {
@@ -338,37 +338,50 @@ function haekchen(): HTMLElement {
 /** Offen und gesamt je Art — immer über alle Vorschläge, unabhängig von Suche, Datum und Kachelwahl. */
 const standJeArt = (alle: Zeile[]) => KATEGORIEN.map((k) => ({ k, ...stand(alle.filter((z) => z.kategorie === k)) }))
 
-/** Fenster oben rechts im Reiter: was je Art noch offen ist. */
-function offenfenster(alle: Zeile[]): HTMLElement {
+/**
+ * Die vier Felder über der Liste: je Art, was noch offen ist, rechts der Balken dazu. Zugleich der Filter nach Art.
+ * Gezählt wird immer alles — Suche, Datum und „Erledigte zeigen“ ändern die Felder nicht; den Ausschnitt nennt der Stand unter dem Titel.
+ */
+function offenfelder(alle: Zeile[]): HTMLElement {
   const zahl = (n: number) => n.toLocaleString('de-DE')
-  const s = stand(alle)
   return h(
-    'section',
-    { class: 'offenfenster', id: 'noch-offen', 'aria-label': 'Noch offen' },
-    h('header', {}, h('b', {}, 'Noch offen'), h('span', { class: 'summe' }, s.offen === 0 ? 'alles abgehakt' : `${zahl(s.offen)} von ${zahl(s.gesamt)}`)),
-    h(
-      'div',
-      { class: 'saeulen' },
-      ...standJeArt(alle).map(({ k, offen, gesamt }) => {
-        const fertig = gesamt > 0 && offen === 0
-        return h(
-          'div',
-          { class: `saeule ${k}`, role: 'img', 'data-offen': String(offen), 'data-gesamt': String(gesamt), 'aria-label': `${KATEGORIE_UEBERSCHRIFT[k]}: ${gesamt === 0 ? 'keine' : fertig ? `alle ${zahl(gesamt)} abgehakt` : `${zahl(offen)} von ${zahl(gesamt)} offen`}` },
-          h('span', { class: 'n' }, fertig ? haekchen() : zahl(offen)),
-          saeule(k, offen, gesamt, 'fenster'),
-          h('span', { class: 'name' }, BALKENNAME[k]),
-          h('span', { class: 'von' }, gesamt === 0 ? 'keine' : fertig ? 'fertig' : `von ${zahl(gesamt)}`)
-        )
-      })
-    )
+    'div',
+    { class: 'kacheln', id: 'noch-offen', role: 'group', 'aria-label': 'Noch offen je Art – antippen filtert nach Art' },
+    ...standJeArt(alle).map(({ k, offen, gesamt, offenCent }) => {
+      const aktiv = zustand.filter.has(k)
+      const fertig = gesamt > 0 && offen === 0
+      return h(
+        'button',
+        {
+          class: `kachel ${k}${zustand.filter.size > 0 && !aktiv ? ' blass' : ''}`,
+          'aria-pressed': String(aktiv),
+          'data-offen': String(offen),
+          'data-gesamt': String(gesamt),
+          title: `${KATEGORIE_ERKLAERUNG[k]} Antippen zeigt nur diese Art.`,
+          click: () => {
+            if (aktiv) zustand.filter.delete(k)
+            else zustand.filter.add(k)
+            zeichne()
+          },
+        },
+        h(
+          'span',
+          { class: 'text' },
+          h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
+          h('span', { class: 'zahl' }, ...(fertig ? [haekchen()] : gesamt === 0 ? ['0'] : [zahl(offen), ' ', h('small', {}, `von ${zahl(gesamt)} offen`)])),
+          h('span', { class: 'betrag' }, ...(gesamt === 0 ? ['keine Vorschläge'] : fertig ? [`alle ${zahl(gesamt)} abgehakt`] : offenCent > 0 ? [h('span', { class: 'nr' }, 'noch '), `rund\u00a0${euro(offenCent).replace(' ', '\u00a0')}`] : ['ohne Betrag']))
+        ),
+        saeule(k, offen, gesamt, 'feld')
+      )
+    })
   )
 }
 
-/** Dieselben Balken als schmale Leiste über der Liste — sichtbar, sobald das Fenster nach oben hinausgerollt ist. */
+/** Dieselben Balken als schmale Leiste über der Liste — sichtbar, sobald die Felder nach oben hinausgerollt sind. */
 function offenleiste(alle: Zeile[]): HTMLElement {
   return h(
     'div',
-    // Wiederholt nur das Fenster; Vorleseprogramme brauchen es nicht doppelt.
+    // Wiederholt nur die Felder; Vorleseprogramme brauchen es nicht doppelt.
     { class: 'offenleiste', id: 'noch-offen-leiste', 'aria-hidden': 'true' },
     h(
       'div',
@@ -383,18 +396,18 @@ function offenleiste(alle: Zeile[]): HTMLElement {
 }
 
 /**
- * Nach jedem Zeichnen und beim Rollen: Die Leiste steht nur da, solange das Fenster nicht zu sehen ist —
- * und erst, wenn sie oben haftet. Vorher läge sie auf den Kacheln (zwischen Titel und Ergebnis kann ein Hinweis stehen).
+ * Nach jedem Zeichnen und beim Rollen: Die Leiste steht nur da, solange die Felder nicht zu sehen sind —
+ * und erst, wenn sie oben haftet.
  */
 function richteOffenleiste(): void {
-  const fenster = document.getElementById('noch-offen')
+  const felder = document.getElementById('noch-offen')
   const leiste = document.getElementById('noch-offen-leiste')
-  if (!fenster || !leiste) return
-  leiste.classList.toggle('sichtbar', fenster.getBoundingClientRect().bottom < 0 && leiste.getBoundingClientRect().top < 1)
+  if (!felder || !leiste) return
+  leiste.classList.toggle('sichtbar', felder.getBoundingClientRect().bottom < 0 && leiste.getBoundingClientRect().top < 1)
 }
 
 /**
- * Links unter dem Titel: wie viel schon abgehakt ist und welche Beträge offen bleiben.
+ * Eine Zeile unter dem Titel: wie viel schon abgehakt ist und welche Beträge offen bleiben.
  * Zählt auch ausgeblendete Erledigte mit, beachtet aber Kachelwahl, Datum und Suche — also genau den Ausschnitt, den man abarbeitet.
  */
 function pruefstand(imBlick: Zeile[]): HTMLElement {
@@ -434,13 +447,12 @@ function pruefstand(imBlick: Zeile[]): HTMLElement {
   )
 }
 
-/** Titel des Reiters; liegt ein Prüfergebnis vor, links der Stand und oben rechts das Fenster „Noch offen“. */
+/** Titel des Reiters; liegt ein Prüfergebnis vor, darunter der Stand als eine Zeile. Die Balken stehen in den Feldern (offenfelder). */
 function pruefkopf(): HTMLElement {
   const titel = seitentitel('pruefung')
   const alle = zustand.bestand && zustand.gewaehlt.length > 0 ? zeilen() : []
   if (alle.length === 0) return titel
-  titel.classList.add('mit-stand')
-  titel.replaceChildren(h('div', { class: 'links' }, ...titel.children, pruefstand(zeilenImBlick())), offenfenster(alle))
+  titel.append(pruefstand(zeilenImBlick()))
   return titel
 }
 
@@ -774,39 +786,8 @@ function ergebnis(): HTMLElement | null {
     return karte
   }
 
-  const summe = (k: Hinweiskategorie) => {
-    const z = sichtbar.filter((x) => x.kategorie === k)
-    return { anzahl: z.length, cent: z.reduce((s, x) => s + x.cent, 0) }
-  }
-
-  // Der Stand steht oben im Titel (pruefkopf); die Kacheln zählen je Art und sind zugleich der Filter.
-  karte.append(offenleiste(alle))
-  karte.append(
-    h(
-      'div',
-      { class: 'kacheln', role: 'group', 'aria-label': 'Nach Art filtern' },
-      ...KATEGORIEN.map((k) => {
-        const s = summe(k)
-        const aktiv = zustand.filter.has(k)
-        return h(
-          'button',
-          {
-            class: `kachel ${k}${zustand.filter.size > 0 && !aktiv ? ' blass' : ''}`,
-            'aria-pressed': String(aktiv),
-            title: `${KATEGORIE_ERKLAERUNG[k]} Antippen zeigt nur diese Art.`,
-            click: () => {
-              if (aktiv) zustand.filter.delete(k)
-              else zustand.filter.add(k)
-              zeichne()
-            },
-          },
-          h('span', { class: 'titel' }, KATEGORIE_UEBERSCHRIFT[k]),
-          h('span', { class: 'zahl' }, s.anzahl.toLocaleString('de-DE')),
-          h('span', { class: 'betrag' }, s.cent > 0 ? `rund ${euro(s.cent)}` : 'ohne Betrag')
-        )
-      })
-    )
-  )
+  // Der Stand steht oben im Titel (pruefkopf); die Felder zählen je Art, zeigen den Balken und sind zugleich der Filter.
+  karte.append(offenleiste(alle), offenfelder(alle))
   // Mehrere Kacheln lassen sich zugleich wählen; wer gewählt hat, soll mit einem Griff zurück zu allen.
   if (zustand.filter.size > 0) {
     karte.append(

@@ -1094,34 +1094,50 @@ button.lotse-kachel:focus-visible { outline: 3px solid var(--fokus); outline-off
   body:has(.rahmen.schmal .lotse-raster > #lotse) .kaefer { right: calc(427px + max(0px, (100vw - 68px - 1560px) / 2)); }
 }
 
-/* ── Prüfung: Fenster „Noch offen“ mit vier Balken, die mit jedem Haken sinken ── */
-.seitentitel.mit-stand { display: flex; justify-content: space-between; align-items: stretch; gap: 16px 28px; margin-bottom: 16px; }
-.seitentitel.mit-stand .links { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.pruefstand { margin-top: auto; padding-top: 12px; font-variant-numeric: tabular-nums; }
-.pruefstand .gross { display: block; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+/* ── Prüfung: Stand als eine Zeile unter dem Titel, Balken in den vier Feldern, die mit jedem Haken sinken ── */
+.pruefstand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-top: 10px; font-variant-numeric: tabular-nums; }
+.pruefstand .gross { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; }
 .pruefstand .zahlen { color: var(--tinte-2); font-size: 14px; }
-.pruefstand .betraege { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 1px 14px; margin: 10px 0 0; font-size: 13.5px; }
+.pruefstand .betraege { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0 0 0 auto; font-size: 14px; }
 .pruefstand dt { color: var(--tinte-3); }
-.pruefstand dd { margin: 0; font-weight: 600; text-align: right; }
-.pruefstand .fuss { margin-top: 6px; }
+.pruefstand dd { margin: 0; font-weight: 600; }
+.pruefstand dd + dt { margin-left: 14px; }
+.pruefstand .fuss { flex-basis: 100%; margin-top: 4px; }
 .saeule.ENTFERNEN { --akzent: var(--rot); --hell: var(--rot-hell); }
 .saeule.NACHTRAGEN { --akzent: var(--gruen); --hell: var(--gruen-hell); }
 .saeule.PRUEFEN { --akzent: var(--gelb); --hell: var(--gelb-hell); }
 .saeule.POTENZIAL { --akzent: var(--lila); --hell: var(--lila-hell); }
 .saeule { background: none; border: 0; color: var(--tinte); }
-.saeule .rohr { position: relative; display: block; background: var(--hell); border-bottom: 2px solid var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; overflow: hidden; print-color-adjust: exact; }
-.saeule .fuellung { position: absolute; left: 0; right: 0; bottom: 0; background: var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; transition: height 0.35s ease-out; print-color-adjust: exact; }
-@media (prefers-reduced-motion: reduce) { .saeule .fuellung { transition: none; } }
-.offenfenster { flex: none; width: 400px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--ecke-gross); box-shadow: 0 4px 14px rgba(11, 18, 32, 0.09); padding: 12px 16px; font-variant-numeric: tabular-nums; }
-.offenfenster header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-.offenfenster header b { font-size: 15px; }
-.offenfenster .summe { font-size: 12.5px; color: var(--tinte-3); }
-.saeulen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.saeulen .saeule { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.saeulen .n { height: 24px; font-size: 19px; font-weight: 700; line-height: 1.2; }
-.saeulen .rohr { width: 44px; height: 92px; margin: 4px 0 7px; }
-.saeulen .name { font-size: 13px; font-weight: 600; line-height: 1.3; }
-.saeulen .von { font-size: 12px; color: var(--tinte-3); }
+.rohr { position: relative; display: block; background: var(--hell); border-bottom: 2px solid var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; overflow: hidden; print-color-adjust: exact; }
+.rohr .fuellung { position: absolute; left: 0; right: 0; bottom: 0; background: var(--akzent); border-radius: var(--ecke) var(--ecke) 0 0; transition: height 0.35s ease-out; print-color-adjust: exact; }
+@media (prefers-reduced-motion: reduce) { .rohr .fuellung { transition: none; } }
+#noch-offen .kachel { display: flex; align-items: stretch; justify-content: space-between; gap: 10px; padding: 14px 16px 14px 22px; }
+#noch-offen .text { min-width: 0; display: flex; flex-direction: column; }
+#noch-offen .zahl { line-height: 1.25; margin-top: 2px; min-height: 36px; white-space: nowrap; }
+#noch-offen .zahl small { font-size: 14px; font-weight: 500; color: var(--tinte-2); }
+#noch-offen .betrag { margin-top: auto; white-space: nowrap; }
+#noch-offen .rohr { flex: none; align-self: stretch; width: 40px; min-height: 88px; background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--akzent) 35%, transparent); }
+#noch-offen .haekchen svg { width: 30px; height: 30px; stroke: var(--akzent); }
+/* Schmale Felder (neben dem offenen KI-Lotsen, kleines Fenster): Zahl über „von … offen“, Betrag ohne „noch“, der Balken bleibt rechts. */
+#noch-offen .kachel { container-type: inline-size; }
+@container (max-width: 200px) {
+  #noch-offen .betrag { white-space: normal; }
+  #noch-offen .rohr { width: 28px; }
+  #noch-offen .zahl small { display: block; font-size: 13px; line-height: 1.35; }
+  #noch-offen .titel { hyphens: auto; }
+  #noch-offen .nr { display: none; }
+}
+@container (max-width: 150px) { #noch-offen .rohr { width: 22px; } }
+.lotse-links #noch-offen { gap: 10px; }
+.lotse-links #noch-offen .kachel { padding: 12px 12px 12px 18px; }
+.haekchen svg { width: 30px; height: 30px; stroke: var(--akzent); }
+/* Neben dem offenen KI-Lotsen sind die Felder schmal: Zahl über „von … offen“, der Balken bleibt rechts. */
+@container (max-width: 150px) { #noch-offen .rohr { width: 22px; } }
+.lotse-links #noch-offen { gap: 10px; }
+.lotse-links #noch-offen .kachel { padding: 12px 12px 12px 18px; }
+.lotse-links #noch-offen .rohr { width: 28px; }
+.lotse-links #noch-offen .zahl small { display: block; font-size: 13px; line-height: 1.35; }
+.lotse-links #noch-offen .titel { hyphens: auto; }
 .haekchen svg { display: block; width: 22px; height: 22px; fill: none; stroke: var(--gruen); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 /* Haftet ohne eigene Höhe über der Liste; die Liste rückt beim Ein- und Ausblenden nicht. */
 .offenleiste { position: sticky; top: 0; z-index: 6; height: 0; visibility: hidden; container-type: inline-size; }
@@ -1138,5 +1154,4 @@ button.lotse-kachel:focus-visible { outline: 3px solid var(--fokus); outline-off
 @container (max-width: 500px) { .offenleiste .titel { display: none; } }
 /* Wer mit der Tabulatortaste durch die Liste geht, soll das Ziel nicht unter der Leiste suchen. */
 .pruefergebnis :is(input, button, summary) { scroll-margin-top: 64px; }
-@media (max-width: 860px) { .seitentitel.mit-stand { flex-direction: column; } .offenfenster { width: auto; max-width: 400px; } }
 @media print { .offenleiste { display: none !important; } }
